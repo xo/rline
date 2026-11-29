@@ -286,6 +286,17 @@ func (b *Buffer) RowColAtPos(termWidth, promptWidth, contWidth, pos int) (int, R
 	return RowColAtPos(b.buf, termWidth, promptWidth, contWidth, pos)
 }
 
+// ForEachRowFull calls fn for each screen row in readline's layout.
+func (b *Buffer) ForEachRowFull(termWidth, promptWidth, contWidth int, fn rowFunc) int {
+	return ForEachRowFull(b.buf, termWidth, promptWidth, contWidth, fn)
+}
+
+// RowColAtPosFull returns the number of rows and where pos sits, in
+// readline's layout.
+func (b *Buffer) RowColAtPosFull(termWidth, promptWidth, contWidth, pos int) (int, RowCol) {
+	return RowColAtPosFull(b.buf, termWidth, promptWidth, contWidth, pos)
+}
+
 // PosAtRowCol returns the position at row and col, or -1 when there is no
 // such row.
 func (b *Buffer) PosAtRowCol(termWidth, promptWidth, contWidth, row, col int) int {
@@ -789,10 +800,64 @@ func ForEachRow(s []byte, termWidth, promptWidth, contWidth int, fn rowFunc) int
 	return count + 1
 }
 
+// ForEachRowFull is ForEachRow with readline's layout. A row fills the
+// terminal to its edge. A row that only wraps starts at the left edge, with
+// no continuation prompt, and a row after a newline starts after contWidth.
+// Text that ends at the edge has an empty row after it, where the cursor
+// goes, as readline puts it there.
+func ForEachRowFull(s []byte, termWidth, promptWidth, contWidth int, fn rowFunc) int {
+	count, col, start := 0, 0, 0
+	startWidth := promptWidth
+	for i := 0; i < len(s); {
+		next, w := NextOfs(s, i)
+		if next <= 0 {
+			break
+		}
+		if termWidth != 0 && i != start && col+w+startWidth > termWidth {
+			if fn != nil && fn(s, count, start, i-start, startWidth, true) {
+				return count
+			}
+			count, start, col, startWidth = count+1, i, 0, 0
+		}
+		if s[i] == '\n' {
+			if fn != nil && fn(s, count, start, i-start, startWidth, false) {
+				return count
+			}
+			count, start, col, startWidth = count+1, i+1, 0, contWidth
+			i += next
+			continue
+		}
+		i += next
+		col += w
+	}
+	if termWidth != 0 && col > 0 && col+startWidth >= termWidth {
+		if fn != nil && fn(s, count, start, len(s)-start, startWidth, true) {
+			return count
+		}
+		count, start, startWidth = count+1, len(s), 0
+	}
+	if fn != nil && fn(s, count, start, len(s)-start, startWidth, false) {
+		return count
+	}
+	return count + 1
+}
+
+// RowColAtPosFull is RowColAtPos with the layout of ForEachRowFull. A
+// position at the end of a row that fills the terminal sits at the start of
+// the next row.
+func RowColAtPosFull(s []byte, termWidth, promptWidth, contWidth, pos int) (int, RowCol) {
+	return rowColAtPos(ForEachRowFull, s, termWidth, promptWidth, contWidth, pos)
+}
+
 // RowColAtPos returns the number of rows that s takes, and where pos sits.
 func RowColAtPos(s []byte, termWidth, promptWidth, contWidth, pos int) (int, RowCol) {
+	return rowColAtPos(ForEachRow, s, termWidth, promptWidth, contWidth, pos)
+}
+
+// rowColAtPos is RowColAtPos with the layout of each.
+func rowColAtPos(each func([]byte, int, int, int, rowFunc) int, s []byte, termWidth, promptWidth, contWidth, pos int) (int, RowCol) {
 	var rc RowCol
-	rows := ForEachRow(s, termWidth, promptWidth, contWidth,
+	rows := each(s, termWidth, promptWidth, contWidth,
 		func(s []byte, row, rowStart, rowLen, _ int, isWrap bool) bool {
 			if pos < rowStart || pos > rowStart+rowLen {
 				return false // keep going, so that every row is counted

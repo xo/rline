@@ -736,7 +736,7 @@ func TestRunAtPromptWakesTheTerminal(t *testing.T) {
 	if !out.waitFor("$ ", 2*time.Second) {
 		t.Fatal("no prompt was drawn")
 	}
-	s.RunAtPrompt(func(w io.Writer) { _, _ = io.WriteString(w, "woken\n") })
+	s.RunAtPrompt(writeAtPrompt("woken\n", nil))
 	if !out.waitFor("woken", 2*time.Second) {
 		t.Fatalf("RunAtPrompt did not wake the read, and the terminal got %q", out.String())
 	}

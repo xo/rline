@@ -680,9 +680,12 @@ func TestCompletionMenu(t *testing.T) {
 	// F1 shows the help, and the menu stays open, so 2 still picks alpine.
 	// Outside the menu F1 runs nothing, and the 2 would be typed.
 	_, _, _, out = feedSession(t, "al"+kTab+"\x1bOP2"+kEnter, menu)
-	if drawn := stripEscapes(out); !strings.Contains(drawn, "In the completion menu:") ||
-		!strings.HasSuffix(strings.TrimRight(drawn, "\r\n"), "> alpine") {
-		t.Errorf("F1 in the menu did not show the help and keep the menu\ndrawn: %q", drawn)
+	// The prompt is written once (D90), so the line is read off the screen:
+	// the last row that the closed menu did not leave empty.
+	screen := slices.DeleteFunc(screenOf(out, 80), func(r string) bool { return r == "" })
+	if !strings.Contains(stripEscapes(out), "In the completion menu:") ||
+		len(screen) == 0 || screen[len(screen)-1] != "> alpine" {
+		t.Errorf("F1 in the menu did not show the help and keep the menu\nscreen: %q", screen)
 	}
 
 	// Ctrl-C closes the menu, and the edit loop then gives the line up.
@@ -1811,13 +1814,16 @@ func TestModeStringInThePrompt(t *testing.T) {
 			ev.editLine("")
 			ev.term.flush()
 			drawn := stripEscapes(sink.String())
+			// The prompt is written once, and a draw after that moves past it
+			// (D90), so what a row shows is read off the screen as well.
+			screen := strings.Join(screenOf(sink.String(), 80), "\n")
 			// The first prompt, drawn before any key, already holds the mode.
 			if !strings.HasPrefix(drawn, test.first) {
 				t.Errorf("the first prompt is not %q\ndrawn: %q", test.first, drawn)
 			}
 			for _, w := range test.want {
-				if !strings.Contains(drawn, w) {
-					t.Errorf("%q was not drawn\ndrawn: %q", w, drawn)
+				if !strings.Contains(drawn, w) && !strings.Contains(screen, w) {
+					t.Errorf("%q was not drawn\ndrawn: %q\nscreen: %q", w, drawn, screen)
 				}
 			}
 			for _, a := range test.absent {
@@ -1866,9 +1872,9 @@ func TestModeStringLinesUpTheRows(t *testing.T) {
 	ev.vars = map[string]any{"show-mode-in-prompt": true, "emacs-mode-string": "EM"}
 	ev.editLine("")
 	ev.term.flush()
-	drawn := stripEscapes(sink.String())
-	if !strings.Contains(drawn, "EM> a") || !strings.Contains(drawn, "\n  > b") {
-		t.Errorf("the second row does not line up under the first\ndrawn: %q", drawn)
+	// The prompt is written once (D90), so the rows are read off the screen.
+	if screen := screenOf(sink.String(), 80); !slices.Equal(screen, []string{"EM> a", "  > b"}) {
+		t.Errorf("the second row does not line up under the first\nscreen: %q", screen)
 	}
 }
 
@@ -3993,8 +3999,9 @@ func TestTheEndOfALineDrawsNothingMore(t *testing.T) {
 		screen, row, col := screenAt(sink.String(), 80)
 		return sink.String(), screen, row, col
 	}
+	// Each draw of the line writes its text and clears the rest of the row.
 	out, screen, row, col := draws("ab"+kEnter, feedOpts{}, nil)
-	if n := strings.Count(out, "$ ab"); n != 1 || !slices.Equal(screen, []string{"$ ab"}) || row != 1 || col != 0 {
+	if n := strings.Count(out, "ab\x1b[K"); n != 1 || !slices.Equal(screen, []string{"$ ab"}) || row != 1 || col != 0 {
 		t.Errorf("a finished line was drawn %d times, with %q and the cursor at row %d column %d, want once, %q, row 1 column 0:\n%q",
 			n, screen, row, col, []string{"$ ab"}, out)
 	}
@@ -4025,7 +4032,131 @@ func TestTheEndOfALineDrawsNothingMore(t *testing.T) {
 			ev.bb.styleDef(st[0], st[1])
 		}
 	})
-	if n := strings.Count(out, "$ (a)"); n != 2 {
+	if n := strings.Count(out, "(a)\x1b[K"); n != 2 {
 		t.Errorf("a line with a highlighted brace was drawn %d times, want twice, the last without the highlight:\n%q", n, out)
+	}
+}
+
+// TestThePromptIsWrittenOnce checks that the prompt is written once, and that
+// each draw after that moves the cursor past it, as readline does, unless
+// something took it off the screen or changed it (D90). hail's harness took
+// a prompt written again for the next one.
+func TestThePromptIsWrittenOnce(t *testing.T) {
+	t.Parallel()
+	for _, tc := range []struct {
+		name, keys string
+		opt        feedOpts
+		writes     int
+		last       string
+	}{
+		{"typing", "abc" + kEnter, feedOpts{}, 1, "$ abc"},
+		{"moving", "abc" + kLeft + kLeft + "X" + kEnter, feedOpts{}, 1, "$ aXbc"},
+		// A clear of the screen wipes it, so it is written again.
+		{"after a clear", "ab\x0cc" + kEnter, feedOpts{}, 2, "$ abc"},
+		// A list of completions goes below it, and it is written again below
+		// the list.
+		{"after a list", "s" + kTab + kTab + kEnter, feedOpts{Completer: wordsCompleter([]string{"select", "show"})}, 2, "$ s"},
+		// A search writes its own prompt, and the program's is written
+		// again when the search ends.
+		{"after a search", "\x12x\x07" + kEnter, feedOpts{}, 2, "$"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			ev, sink := feedEnv(t, tc.keys, tc.opt)
+			ev.promptMarker = "$ "
+			readLines(t, ev, sink, 1)
+			out := sink.String()
+			if n := strings.Count(out, "$ "); n != tc.writes {
+				t.Errorf("the prompt was written %d times, want %d:\n%q", n, tc.writes, out)
+			}
+			if screen := screenOf(out, 80); len(screen) == 0 || screen[len(screen)-1] != tc.last {
+				t.Errorf("the screen shows %q, want the last row to be %q", screen, tc.last)
+			}
+		})
+	}
+}
+
+// TestAQueuedCompletionCountsOnlyItsOwnPresses checks that a completion that
+// a program command queues counts as a second press only after the same
+// program command, and that a Tab next to it does not, as bash's
+// complete-filename and Tab do not list after each other (D92).
+func TestAQueuedCompletionCountsOnlyItsOwnPresses(t *testing.T) {
+	t.Parallel()
+	words := wordsCompleter([]string{"zebra", "zulu"})
+	cmd := CommandFunc(func(l *Line) { l.Complete("complete", words) })
+	for _, tc := range []struct {
+		name, keys string
+		lists      bool
+	}{
+		{"the command twice", "z\x18x\x18x" + kEnter, true},
+		{"Tab twice", "z" + kTab + kTab + kEnter, true},
+		{"Tab and then the command", "z" + kTab + "\x18x" + kEnter, false},
+		{"the command and then Tab", "z\x18x" + kTab + kEnter, false},
+	} {
+		_, out := runCommandKeys(t, tc.keys, cmd, feedOpts{Completer: words})
+		screen := strings.Join(screenOf(out, 80), "\n")
+		if lists := strings.Contains(screen, "zebra") && strings.Contains(screen, "zulu"); lists != tc.lists {
+			t.Errorf("%s: the completions were listed %t, want %t:\n%s", tc.name, lists, tc.lists, screen)
+		}
+	}
+}
+
+// TestReadlineLayoutFillsTheRows checks the layout of WithWrapMark(false): a
+// row fills the terminal to its edge, a row that only wraps starts at the
+// left edge with no continuation prompt, a row after a newline starts after
+// it, and a cursor at the edge goes to the next row, as readline and bash
+// lay out a long line (D91).
+func TestReadlineLayoutFillsTheRows(t *testing.T) {
+	t.Parallel()
+	draw := func(keys, cprompt string, opt feedOpts) ([]string, int, int) {
+		ev, _ := feedEnv(t, keys, opt)
+		sink := &bytes.Buffer{}
+		ev.term = newTerm(sink, termOptions{Sizer: fixedSize{cols: 20, rows: 24}})
+		ev.bb = newBBCode(ev.term)
+		ev.promptMarker, ev.cpromptMarker = "$ ", cprompt
+		ev.multilineIndent, ev.noWrapMark = false, true
+		ev.editLine("")
+		ev.term.flush()
+		return screenAt(sink.String(), 20)
+	}
+	a := func(n int) string { return strings.Repeat("a", n) }
+	// A full row is not cleared to its end: with the cursor waiting at the
+	// last column, xterm clears that column, and the last character with it.
+	// The screen here does not do that, so the bytes are checked.
+	ev, _ := feedEnv(t, a(30)+kEnter, feedOpts{})
+	sink := &bytes.Buffer{}
+	ev.term = newTerm(sink, termOptions{Sizer: fixedSize{cols: 20, rows: 24}})
+	ev.bb = newBBCode(ev.term)
+	ev.promptMarker, ev.cpromptMarker = "$ ", ""
+	ev.multilineIndent, ev.noWrapMark = false, true
+	ev.editLine("")
+	ev.term.flush()
+	if strings.Contains(sink.String(), a(18)+"\x1b[K") {
+		t.Errorf("a full row was cleared to its end:\n%q", sink.String())
+	}
+	for _, tc := range []struct {
+		name, keys, cprompt string
+		opt                 feedOpts
+		want                []string
+		row, col            int
+	}{
+		// Each line ends with Enter, which leaves the cursor at its end.
+		{"a long line", a(30) + kEnter, "", feedOpts{}, []string{"$ " + a(18), a(12)}, 1, 12},
+		{"a line that ends at the edge", a(18) + kEnter, "", feedOpts{}, []string{"$ " + a(18)}, 1, 0},
+		{"an edit on the first row", a(30) + kCtrlA + kRight + "X" + kEnter, "", feedOpts{}, []string{"$ aX" + a(16), a(13)}, 1, 13},
+		{
+			"a newline and then a wrap", "ab" + kEnter + strings.Repeat("c", 25) + kEnter, "> ",
+			feedOpts{Continue: func(s string) bool { return !strings.Contains(s, "\n") }},
+			[]string{"$ ab", "> " + strings.Repeat("c", 18), strings.Repeat("c", 7)}, 2, 7,
+		},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			screen, row, col := draw(tc.keys, tc.cprompt, tc.opt)
+			if !slices.Equal(screen, tc.want) || row != tc.row || col != tc.col {
+				t.Errorf("the screen shows %q with the cursor at row %d column %d, want %q at row %d column %d",
+					screen, row, col, tc.want, tc.row, tc.col)
+			}
+		})
 	}
 }

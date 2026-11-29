@@ -773,11 +773,23 @@ func TestExampleOpensTheCompletionMenu(t *testing.T) {
 		" 1 case",
 		" 4 count",
 		"(press page-down (or ctrl-j) to see all 15 completions)",
-		"sql> count",
 	} {
 		if !strings.Contains(plain, want) {
 			t.Errorf("the session never drew %q.\nWhat it wrote:\n%s", want, plain)
 		}
+	}
+	// The prompt is written once and the cursor moves past it after that
+	// (D90), so the line is read off the screen as it stood after 4, not out
+	// of the bytes.
+	var upTo4 []byte
+	for _, x := range tr.Exchanges {
+		upTo4 = append(upTo4, x.Recv...)
+		if string(x.Send) == "4" {
+			break
+		}
+	}
+	if screen := strings.Join(screenOf(string(upTo4), 80), "\n"); !strings.Contains(screen, "sql> count") {
+		t.Errorf("after 4 the screen did not show %q:\n%s", "sql> count", screen)
 	}
 
 	// With -vi the line starts in vi's insert mode, where Tab opens the menu

@@ -223,11 +223,14 @@ func menuReplay(t *testing.T) []string {
 	var sink bytes.Buffer
 	tm := newTerm(&sink, termOptions{Color: true, Sizer: fixedSize{cols: 41, rows: 6}})
 	ev := &env{
-		term:          tm,
-		bb:            newBBCode(tm),
-		completions:   &completions{},
-		promptMarker:  "> ",
-		cpromptMarker: "| ",
+		// The C writes the prompt on every draw, and the corpus holds those
+		// bytes. rline writes it once (D90), which only this replay turns off.
+		promptEachDraw: true,
+		term:           tm,
+		bb:             newBBCode(tm),
+		completions:    &completions{},
+		promptMarker:   "> ",
+		cpromptMarker:  "| ",
 		opts: editor.EditOptions{
 			MatchPairs:   "()[]{}",
 			AutoPairs:    "()[]{}",

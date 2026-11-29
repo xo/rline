@@ -414,10 +414,11 @@ func WithTerminal(terminal Terminal) Option {
 
 // WithWrapMark draws a mark at the end of a row that filled the terminal, so
 // that it reads differently from a row that the line breaks itself. It is on
-// by default, as isocline draws it. WithWrapMark(false) leaves the row plain,
-// as readline leaves it, and with WithMultilineIndent(false) and empty
-// markers the rows after the first start at the left edge, as bash shows
-// them (D86).
+// by default, as isocline draws it, with each row ending two columns before
+// the edge. WithWrapMark(false) lays the rows out as readline does: a row
+// fills the terminal to its edge, and a row that only wraps starts at the
+// left edge with no continuation marker. With WithMultilineIndent(false) and
+// empty markers, a long line then looks as it does in bash (D86, D91).
 func WithWrapMark(wrapMark bool) Option {
 	return func(c *config) { c.wrapMark = wrapMark }
 }
@@ -1018,9 +1019,9 @@ func (s *Session) ReadInputrc(name string) error {
 	return s.env.readInputrcFile(name)
 }
 
-// RunAtPrompt runs fn at the prompt, as bash runs a trap or writes a job
-// notice while readline waits for a key (D87). It is safe to call from any
-// goroutine, as from a signal handler.
+// RunAtPrompt runs fn at the prompt, as bash runs a trap while readline
+// waits for a key (D87, D93). It is safe to call from any goroutine, as from
+// a signal handler.
 //
 // While ReadLine waits for a key, it wakes, takes the line off the screen,
 // and calls fn on its own goroutine, with w writing where the line was. It
@@ -1029,7 +1030,11 @@ func (s *Session) ReadInputrc(name string) error {
 // read, fn runs when ReadLine next starts, before the prompt is drawn. A
 // terminal that cannot be woken, which is none of those rline knows, runs fn
 // after the next key.
-func (s *Session) RunAtPrompt(fn func(w io.Writer)) {
+//
+// When fn returns an error, the line is given up and ReadLine returns that
+// error, with the terminal put back, as a trap that calls exit ends bash's
+// line. What else RunAtPrompt asked for waits for the next line (D94).
+func (s *Session) RunAtPrompt(fn func(w io.Writer) error) {
 	if fn == nil || s.env == nil {
 		return
 	}
@@ -1057,7 +1062,10 @@ func (s *Session) ReadLineWith(prompt, text string) (string, error) {
 // is left out. That is what the C does as well.
 func (s *Session) readPlain(prompt string) (string, error) {
 	if s.env != nil {
-		s.env.runQueued()
+		if err := s.env.runQueued(); err != nil {
+			s.env.promptErr = nil
+			return "", err
+		}
 	}
 	if s.env != nil && s.env.keys != nil {
 		s.env.term.write(prompt)

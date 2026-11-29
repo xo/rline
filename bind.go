@@ -379,17 +379,27 @@ func (ev *env) runCommand(e *editor.Editor, rl *readline.Line, cmd Command, c ke
 
 // runPending runs the commands that a Command asked for with Run and
 // Complete, each as though its key were pressed after the key that ran the
-// Command (D80). The first of them sees last, the command that ran before
-// the Command, as the command that ran last, as bash's commands see
-// rl_last_func: a second press of a key whose command completes then lists,
-// and menu-complete goes on to the next completion (D84).
+// Command (D80). The first of them sees itself as the command that ran last
+// when the key before ran the same Command, and sees the Command otherwise,
+// as readline's rl_completion_mode compares rl_last_func with the function
+// that is running: a second press of the same key lists, or goes on to the
+// next completion, and a Tab next to it does not count as one. The Command
+// stays the command that ran last afterwards (D84, D92).
 func (ev *env) runPending(l *readline.Line, c key.Code, last string) {
-	if len(ev.pending) > 0 {
-		l.SetLast(last)
+	if len(ev.pending) == 0 {
+		return
 	}
-	for len(ev.pending) > 0 {
+	cmd := l.Last()
+	for i := 0; len(ev.pending) > 0; i++ {
 		p := ev.pending[0]
 		ev.pending = ev.pending[1:]
+		if i == 0 {
+			if last == cmd {
+				l.SetLast(p.name)
+			} else {
+				l.SetLast(cmd)
+			}
+		}
 		if !p.complete {
 			l.Run(p.name, c)
 			continue
@@ -399,6 +409,7 @@ func (ev *env) runPending(l *readline.Line, c key.Code, last string) {
 		l.Run(p.name, c)
 		ev.completions.setCompleter(prev, arg)
 	}
+	l.SetLast(cmd)
 }
 
 // acceptHint puts in the only completion, which is what a hint shows. With

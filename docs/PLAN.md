@@ -117,12 +117,17 @@ that holds it.
 | [D81](#d81-a-program-command-can-have-the-terminal-while-it-runs-decided) | A program command can have the terminal while it runs | Decided |
 | [D82](#d82-a-program-command-sees-the-mark-and-whether-a-count-was-typed-decided) | A program command sees the mark and whether a count was typed | Decided |
 | [D83](#d83-a-program-command-can-kill-text-onto-the-kill-ring-decided) | A program command can kill text onto the kill ring | Decided |
-| [D84](#d84-a-queued-command-sees-the-command-before-the-programs-and-a-list-comes-after-the-typed-line-decided) | A queued command sees the command before the program's, and a list comes after the typed line | Decided |
+| [D84](#d84-a-queued-command-sees-the-command-before-the-programs-and-a-list-comes-after-the-typed-line-decided-amended-by-d92) | A queued command sees the command before the program's, and a list comes after the typed line | Decided. Amended by D92 |
 | [D85](#d85-a-program-command-can-print-below-the-line-and-can-finish-the-line-and-have-the-terminal-decided) | A program command can print below the line, and can finish the line and have the terminal | Decided |
-| [D86](#d86-withwrapmark-turns-off-the-mark-at-the-end-of-a-row-that-wraps-decided) | WithWrapMark turns off the mark at the end of a row that wraps | Decided |
-| [D87](#d87-runatprompt-runs-work-at-the-prompt-decided) | RunAtPrompt runs work at the prompt | Decided |
+| [D86](#d86-withwrapmark-turns-off-the-mark-at-the-end-of-a-row-that-wraps-decided-amended-by-d91) | WithWrapMark turns off the mark at the end of a row that wraps | Decided. Amended by D91 |
+| [D87](#d87-runatprompt-runs-work-at-the-prompt-decided-amended-by-d93-and-d94) | RunAtPrompt runs work at the prompt | Decided. Amended by D93 and D94 |
 | [D88](#d88-raw-mode-reads-the-terminals-settings-each-time-decided) | Raw mode reads the terminal's settings each time | Decided |
 | [D89](#d89-the-end-of-a-line-draws-nothing-more-when-the-line-is-drawn-as-it-stands-decided) | The end of a line draws nothing more when the line is drawn as it stands | Decided |
+| [D90](#d90-the-prompt-is-written-once-and-a-draw-moves-past-it-decided) | The prompt is written once, and a draw moves past it | Decided |
+| [D91](#d91-without-the-wrap-mark-rows-follow-readlines-layout-decided-amends-d86) | Without the wrap mark, rows follow readline's layout | Decided. Amends D86 |
+| [D92](#d92-a-queued-completion-counts-only-a-press-of-the-same-command-decided-amends-d84) | A queued completion counts only a press of the same command | Decided. Amends D84 |
+| [D93](#d93-bash-runs-a-trap-at-the-prompt-only-for-the-signals-that-readline-catches-decided-amends-d87) | bash runs a trap at the prompt only for the signals that readline catches | Decided. Amends D87 |
+| [D94](#d94-runatprompt-can-end-the-line-decided-amends-d87) | RunAtPrompt can end the line | Decided. Amends D87 |
 
 ## Purpose
 
@@ -1734,7 +1739,7 @@ The methods of `Line` that change the line, the mark or the kill ring now
 act at once, inside the undo step of the command. `Replace` used to wait
 until the command returned. Undo takes back the same changes as before.
 
-### D84. A queued command sees the command before the program's, and a list comes after the typed line. Decided.
+### D84. A queued command sees the command before the program's, and a list comes after the typed line. Decided. Amended by D92.
 
 hail found on 2026-11-28 that a second press of bash's `\e/` did not list,
 and that menu-complete through `Line.Complete` never went on to the next
@@ -1766,7 +1771,7 @@ again, which neither does. Ken accepted the shape on 2026-11-28.
    whatever the continue function of the program says, and draws nothing
    more: no newline and no prompt follow what fn wrote.
 
-### D86. WithWrapMark turns off the mark at the end of a row that wraps. Decided.
+### D86. WithWrapMark turns off the mark at the end of a row that wraps. Decided. Amended by D91.
 
 isocline draws a mark at the end of a row that filled the terminal, and
 bash draws none. Ken chose on 2026-11-28 an option over a new default.
@@ -1775,7 +1780,7 @@ and empty markers, the rows after the first then start at the left edge.
 rline still ends such a row one column before the edge, where readline
 fills it, and backlog 87 holds that.
 
-### D87. RunAtPrompt runs work at the prompt. Decided.
+### D87. RunAtPrompt runs work at the prompt. Decided. Amended by D93 and D94.
 
 bash runs a trap, or writes a job notice under `set -b`, while readline
 waits for a key, and draws the line again afterwards. hail could do such
@@ -1823,6 +1828,80 @@ while rline was out of raw mode.
    away.
 
 Ken accepted the decision on 2026-11-29.
+
+### D90. The prompt is written once, and a draw moves past it. Decided.
+
+readline writes the prompt once and afterwards only moves the cursor past
+it. rline wrote the prompt again on every draw, so that a program that
+waits for the prompt, as hail's harness does on a pseudo-terminal, took the
+copy for the next prompt and sent a key too soon. Under TinyGo, which is
+slower, about five of hail's cases lost a key in most runs. hail sent a
+prototype, and Ken accepted the change on 2026-11-29.
+
+1. rline keeps the first row of the prompt as the screen shows it: the mode
+   string, the prompt text and the marker. A draw that would write the same
+   moves the cursor past it instead.
+2. It forgets it where the screen may no longer show it: when the rows are
+   cleared, before the lines of a prompt of several lines, when the width
+   of the terminal changes, at the start of each line, and when a draw
+   scrolls the first row off the screen. A change of the prompt, such as a
+   search, writes it again because it is not the same.
+3. The tests that replay the bytes that the C wrote turn this off, because
+   the C writes the prompt on every draw, and the corpora hold those bytes.
+
+### D91. Without the wrap mark, rows follow readline's layout. Decided. Amends D86.
+
+hail found that a row ended two columns before the edge, not the one
+column that D86 said, and that a row that only wraps started with the
+continuation prompt, where bash starts it at the left edge. Ken accepted the
+change on 2026-11-29.
+
+With `WithWrapMark(false)`, rows follow readline's layout. A row fills the
+terminal to its edge. A row that only wraps starts at the left edge with no
+continuation prompt, and a row after a newline starts after it. Text that
+ends at the edge has an empty row after it, where the cursor goes. A full
+row is not cleared to its end, because xterm would clear its last character
+too. The default layout stays isocline's, which usql uses. A resize still
+measures the rows as isocline lays them out, so that a resize in readline's
+layout can leave a row of the old draw on the screen.
+
+### D92. A queued completion counts only a press of the same command. Decided. Amends D84.
+
+hail found that Tab after bash's `\e/`, and `\e/` after Tab, listed at once,
+where bash lists in neither case. D84 let a queued command see any command
+that ran before. readline's rl_completion_mode compares rl_last_func with
+the function that is running. Ken accepted the change on 2026-11-29.
+
+1. The first command that `Line.Run` or `Line.Complete` queued sees itself
+   as the command that ran last when the key before ran the same program
+   command, and sees the program command otherwise.
+2. The program command is the command that ran last afterwards, so that a
+   Tab after it does not count as a second press.
+
+### D93. bash runs a trap at the prompt only for the signals that readline catches. Decided. Amends D87.
+
+hail checked D87's reason against bash 5.3.20, and it did not hold. bash
+runs a trap at once, while readline waits for a key, only for the signals
+that readline catches itself, such as WINCH and INT. trap.c tests
+RL_STATE_SIGHANDLER. bash then writes the output after the typed line and
+does not draw the prompt or the line again. A trap of any other signal,
+such as USR1 or CHLD, runs after Enter and before the command. rline's
+redraw stays, because hail wants it, and it is rline's own choice, not
+bash's. Ken accepted the correction on 2026-11-29.
+
+### D94. RunAtPrompt can end the line. Decided. Amends D87.
+
+hail found that a trap that calls exit at the prompt left it to restore the
+terminal and to end the program itself. Ken chose on 2026-11-29 to change the
+signature of `RunAtPrompt` rather than to add a second method. v0.14.0 had
+it for a day, before 1.0, and hail was its only user.
+
+1. `RunAtPrompt(fn func(w io.Writer) error)`.
+2. When fn returns an error, the line is given up, nothing is drawn again,
+   the terminal leaves raw mode, and `ReadLine` returns the error. Before a
+   line, the error ends it before its prompt. With no terminal, the plain
+   read returns it.
+3. What else `RunAtPrompt` asked for waits for the next line.
 
 ## Open questions for Ken
 

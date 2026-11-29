@@ -3,7 +3,9 @@ package rline
 import (
 	"bytes"
 	"errors"
+	"fmt"
 	"io"
+	"slices"
 	"strings"
 	"sync"
 	"testing"
@@ -266,7 +268,7 @@ func TestRunAtPromptWhileTheLineWaits(t *testing.T) {
 		done <- line
 	}()
 	f.typed(t, "ab")
-	p.RunAtPrompt(func(w io.Writer) { _, _ = io.WriteString(w, "[1]+  Done\n") })
+	p.RunAtPrompt(writeAtPrompt("[1]+  Done\n", nil))
 	deadline := time.Now().Add(5 * time.Second)
 	// The line is drawn again below the notice before the next key.
 	for screen := screenOf(f.output(), 80); len(screen) < 2 || screen[0] != "[1]+  Done" || screen[1] != "$ > ab"; screen = screenOf(f.output(), 80) {
@@ -289,7 +291,7 @@ func TestRunAtPromptWhileTheLineWaits(t *testing.T) {
 func TestRunAtPromptBeforeTheLine(t *testing.T) {
 	f := newFakeTerminal()
 	p := newHostSession(t, f)
-	p.RunAtPrompt(func(w io.Writer) { _, _ = io.WriteString(w, "notice\n") })
+	p.RunAtPrompt(writeAtPrompt("notice\n", nil))
 	if line, err := readLineFrom(t, p, f, "x\r"); err != nil || line != "x" {
 		t.Fatalf("the line is %q, %v, want %q", line, err, "x")
 	}
@@ -299,5 +301,92 @@ func TestRunAtPromptBeforeTheLine(t *testing.T) {
 	// It ran before the prompt was drawn, not over a prompt drawn first.
 	if out := f.output(); strings.Index(out, "notice") > strings.Index(out, "$ ") {
 		t.Errorf("the prompt was drawn before the notice:\n%q", out)
+	}
+}
+
+// writeAtPrompt returns a function for RunAtPrompt that writes text and
+// then returns end, which ends the line when it is not nil.
+func writeAtPrompt(text string, end error) func(io.Writer) error {
+	return func(w io.Writer) error {
+		if _, err := io.WriteString(w, text); err != nil {
+			return fmt.Errorf("writing at the prompt: %w", err)
+		}
+		return end
+	}
+}
+
+// errTrapExit stands for a trap that calls exit.
+const errTrapExit Error = "trap exit"
+
+// TestRunAtPromptCanEndTheLine checks that an error from what RunAtPrompt
+// runs gives up the line and that ReadLine returns it, with raw mode ended,
+// as a trap that calls exit ends bash's line. What else was asked for waits
+// for the next line (D94).
+func TestRunAtPromptCanEndTheLine(t *testing.T) {
+	f := newFakeTerminal()
+	p := newHostSession(t, f)
+	done := make(chan error, 1)
+	go func() {
+		_, err := p.ReadLine("$ ")
+		done <- err
+	}()
+	f.typed(t, "ab")
+	p.RunAtPrompt(writeAtPrompt("bye\n", errTrapExit))
+	select {
+	case err := <-done:
+		if !errors.Is(err, errTrapExit) {
+			t.Errorf("ReadLine gave %v, want the error of the function", err)
+		}
+	case <-time.After(5 * time.Second):
+		t.Fatal("the error did not end the line")
+	}
+	f.mu.Lock()
+	raw := append([]bool(nil), f.raw...)
+	f.mu.Unlock()
+	if len(raw) == 0 || raw[len(raw)-1] {
+		t.Errorf("raw mode went %v, want it to end off", raw)
+	}
+	if screen := screenOf(f.output(), 80); len(screen) == 0 || screen[0] != "bye" || slices.Contains(screen, "$ > ab") {
+		t.Errorf("the terminal shows %q, want %q and no line drawn again", screen, "bye")
+	}
+
+	// Before a line: the error ends it before the prompt, and the function
+	// after it runs at the next line.
+	g := newFakeTerminal()
+	q := newHostSession(t, g)
+	q.RunAtPrompt(writeAtPrompt("first\n", errTrapExit))
+	q.RunAtPrompt(writeAtPrompt("second\n", nil))
+	ended := make(chan error, 1)
+	go func() {
+		_, err := q.ReadLine("$ ")
+		ended <- err
+	}()
+	select {
+	case err := <-ended:
+		if !errors.Is(err, errTrapExit) {
+			t.Errorf("ReadLine gave %v, want the error of the function", err)
+		}
+	case <-time.After(5 * time.Second):
+		t.Fatal("the error did not end the line before its prompt")
+	}
+	if strings.Contains(g.output(), "$ ") || strings.Contains(g.output(), "second") {
+		t.Errorf("the prompt or the next function came after the error:\n%q", g.output())
+	}
+	if line, err := readLineFrom(t, q, g, "x\r"); err != nil || line != "x" {
+		t.Fatalf("the next line is %q, %v, want %q", line, err, "x")
+	}
+	if !strings.Contains(g.output(), "second") {
+		t.Errorf("the function after the error did not run at the next line:\n%q", g.output())
+	}
+
+	// With no terminal, the error comes back from the plain read.
+	r, err := New(WithStdin(strings.NewReader("typed\n")), WithStdout(io.Discard))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = r.Close() }()
+	r.RunAtPrompt(writeAtPrompt("", errTrapExit))
+	if _, err := r.ReadLine(""); !errors.Is(err, errTrapExit) {
+		t.Errorf("the plain read gave %v, want the error of the function", err)
 	}
 }
