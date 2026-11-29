@@ -43,7 +43,9 @@ Three are renames usql makes in its adapter, and each is the better shape.
 line was given up rather than ended. `Prompt(string)` sets a whole prompt
 where `SetPrompt` takes a marker and a continuation marker, which is what a
 statement spanning rows needs. `Save(string) error` does two things where
-`AddHistory` and `SaveHistory` do one each.
+`AddHistory` and `SaveHistory` do one each. `WithRowPrompt` gives each row
+after a newline its own prompt, which psql's `%R` and `%l` in PROMPT2 need
+(D96).
 
 `Cygwin` is a concept this package should not have. The Windows console is
 handled natively, so there is nothing for usql to ask. It drops the method.

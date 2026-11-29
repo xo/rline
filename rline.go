@@ -289,6 +289,9 @@ type config struct {
 	completer   Completer
 	cont        func(string) bool
 
+	// rowPrompt gives the prompt of each row after a newline (D96).
+	rowPrompt func(string) string
+
 	// Editing settings.
 	opts editor.EditOptions
 
@@ -505,6 +508,23 @@ func WithCompleter(completer Completer) Option {
 // Without this, Enter always finishes the line.
 func WithContinue(cont func(text string) bool) Option {
 	return func(c *config) { c.cont = cont }
+}
+
+// WithRowPrompt gives each row that starts after a newline its own prompt,
+// in place of the continuation marker (D96). rowPrompt is handed all the text
+// of the line before that row, the newline included, and returns the prompt
+// of the row, such as psql's PROMPT2 with "%l" and "%R" filled in. A row that
+// only wraps keeps the continuation marker.
+//
+// rowPrompt is called again whenever the text changes, so an edit on an
+// earlier row or a paste changes the prompts after it. It is called once for
+// each row on each change, so it must be quick.
+//
+// The rows after the first are all as wide as the widest of their prompts, and
+// a narrower prompt is padded on the left, as the continuation marker is. So
+// when a longer prompt appears, the rows above it move to the right.
+func WithRowPrompt(rowPrompt func(before string) string) Option {
+	return func(c *config) { c.rowPrompt = rowPrompt }
 }
 
 // WithColor writes color when the terminal supports it. Turning it off writes
@@ -784,6 +804,7 @@ func New(opts ...Option) (*Prompt, error) {
 		cpromptMarker:   c.cpromptMarker,
 		highlighter:     c.highlighter,
 		cont:            c.cont,
+		rowPrompt:       c.rowPrompt,
 		opts:            c.opts,
 		multilineIndent: c.multilineIndent,
 		braceMatching:   c.braceMatching,

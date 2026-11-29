@@ -152,13 +152,6 @@ something from rline before usql can fix them.
     "What rline offers usql" in [USQL.md](USQL.md) says that usql's
     highlighting rests on it. From: a question from the usql session on
     2026-10-01.
-33. A continuation prompt that follows the text. usql draws `%R` on each row,
-    which says whether the row is inside a string or a parenthesis. rline has
-    one continuation marker for every row, set by `WithPrompt` or
-    `SetPrompt`. Nothing says what happens if `SetPrompt` runs during an
-    edit, and nothing tests it. Supporting `%R` needs new API, such as a
-    function that is given the text and returns the prompt of each row, and
-    Ken decides it. From: the usql session, 2026-10-01. usql said on 2026-10-30 that it still needs this, as a function that is given the text before a row and returns the prompt of that row. Ken will consider it later (2026-10-30).
 ## Found in phase 1 of the readline work
 
 39. `yank-nth-arg` and `yank-last-arg` split an earlier line at spaces.

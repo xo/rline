@@ -129,6 +129,7 @@ that holds it.
 | [D93](#d93-bash-runs-a-trap-at-the-prompt-only-for-the-signals-that-readline-catches-decided-amends-d87) | bash runs a trap at the prompt only for the signals that readline catches | Decided. Amends D87 |
 | [D94](#d94-runatprompt-can-end-the-line-decided-amends-d87) | RunAtPrompt can end the line | Decided. Amends D87 |
 | [D95](#d95-rline-compiles-for-wasi-preview-2-with-tinygo-decided) | rline compiles for WASI preview 2 with TinyGo | Decided |
+| [D96](#d96-each-row-after-a-newline-can-have-its-own-prompt-decided) | Each row after a newline can have its own prompt | Decided |
 
 ## Purpose
 
@@ -1927,6 +1928,36 @@ not compile for it. Ken chose on 2026-11-29 to support the target.
 
 `tinygo build -target=wasip2` of `_examples/bash` was checked by hand up to
 the link step. The link needs wasm-tools, which was not on the host.
+
+### D96. Each row after a newline can have its own prompt. Decided.
+
+usql draws psql's PROMPT2 on each row of an entry. Its `%R` shows the state
+of the text before the row, such as `'` inside a string, and its `%l` shows
+the number of the row. rline had one continuation marker for every row
+(backlog 33). readline has nothing like this, so this is rline's own API, for
+usql (D16). Ken accepted the design on 2026-11-30.
+
+1. `WithRowPrompt(rowPrompt func(before string) string)`. rline calls it for
+   each row that starts after a newline, with all the text of the line
+   before that row, the newline included. What it returns is the prompt of
+   that row, in place of the continuation marker. The program reads its own
+   settings inside the function, so the Session has no setter.
+2. A row that only wraps keeps what it had: the continuation marker in
+   isocline's layout, and nothing in readline's (D91).
+3. rline calls the function again whenever the text changes, so an edit on
+   an earlier row or a paste changes the prompts after it, and again for
+   each line that is read. D90 writes only the prompt of the first row once,
+   so the two do not meet.
+4. Every row after the first is as wide as the widest of their prompts, and
+   a narrower prompt is padded on the left, as the continuation marker is.
+   With `multilineIndent` on, the rows still line up under the first
+   prompt. So the layout in `internal/text`, which the corpus of the C
+   tests, keeps one width for the rows after the first. The cost is that
+   when a wider prompt appears, as when the row count gains a digit, the
+   rows above it move to the right. psql does not do that. Ken chose this
+   over a width for each row, which would change the layout.
+5. The prompt is plain text, written in the style of the continuation
+   marker, as the marker is.
 
 ## Open questions for Ken
 

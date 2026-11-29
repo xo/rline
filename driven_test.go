@@ -4160,3 +4160,95 @@ func TestReadlineLayoutFillsTheRows(t *testing.T) {
 		})
 	}
 }
+
+// psqlRowPrompt stands for usql's PROMPT2 of "%l%R> ": the number of the row,
+// then "'" inside a string and "-" outside one.
+func psqlRowPrompt(before string) string {
+	state := "-"
+	if strings.Count(before, "'")%2 == 1 {
+		state = "'"
+	}
+	return strconv.Itoa(strings.Count(before, "\n")+1) + state + "> "
+}
+
+// TestRowPromptFollowsTheText checks that each row after a newline is drawn
+// with the prompt that WithRowPrompt gives for the text before it, padded to
+// the width of the rows after the first, and that an edit on an earlier row
+// changes the prompts after it (D96). It is usql's case: psql shows "2'> "
+// and "3'> " for "select 'a", "b" and "c".
+func TestRowPromptFollowsTheText(t *testing.T) {
+	t.Parallel()
+	draw := func(keys string, indent bool, width int) ([]string, int, int, []string) {
+		return drawRowPrompts(t, keys, indent, width, psqlRowPrompt)
+	}
+
+	screen, row, col, asked := draw("select 'a\rb\rc", true, 80)
+	want := []string{"(nc)=> select 'a", "   2'> b", "   3'> c"}
+	if !slices.Equal(screen, want) {
+		t.Errorf("the rows are %q, want %q", screen, want)
+	}
+	if row != 2 || col != len(want[2]) {
+		t.Errorf("the cursor is at row %d column %d, want row 2 column %d", row, col, len(want[2]))
+	}
+	if n := len(asked); n < 2 || asked[n-2] != "select 'a\n" || asked[n-1] != "select 'a\nb\n" {
+		t.Errorf("the prompts were asked for %q, want the text before each row last", asked)
+	}
+
+	// A quote typed on the first row opens a string that the rows after it
+	// are in.
+	screen, _, _, _ = draw("select a\rb\rc"+kLeft+kLeft+kLeft+kLeft+"'", true, 80)
+	if want := []string{"(nc)=> select a'", "   2'> b", "   3'> c"}; !slices.Equal(screen, want) {
+		t.Errorf("after a quote on the first row the rows are %q, want %q", screen, want)
+	}
+
+	// Without the indent, every row after the first is as wide as the widest
+	// prompt, so "2-> " is padded when "10-> " appears.
+	screen, _, _, _ = draw(strings.Repeat("x\r", 9)+"x", false, 80)
+	if len(screen) != 10 || screen[1] != " 2-> x" || screen[9] != "10-> x" {
+		t.Errorf("ten rows are drawn as %q, want \" 2-> x\" second and \"10-> x\" last", screen)
+	}
+
+	// An earlier row with a wider prompt sets the width of the rows after it
+	// too.
+	wide := func(before string) string {
+		if strings.Count(before, "\n") == 1 {
+			return "wide> "
+		}
+		return "> "
+	}
+	screen, _, _, _ = drawRowPrompts(t, "x\ry\rz", false, 80, wide)
+	if want := []string{"(nc)=> x", "wide> y", "    > z"}; !slices.Equal(screen, want) {
+		t.Errorf("with a wider prompt first the rows are %q, want %q", screen, want)
+	}
+
+	// A row that only wraps keeps the continuation marker, padded the same
+	// way, and the row after it gets the prompt of the third row.
+	screen, _, _, _ = draw("a\r"+strings.Repeat("b", 20)+"\rc", true, 20)
+	if len(screen) != 4 || !strings.HasPrefix(screen[1], "   2-> b") ||
+		!strings.HasPrefix(screen[2], "    -> b") || screen[3] != "   3-> c" {
+		t.Errorf("a wrapped row is drawn as %q, want \"   2-> b\", \"    -> b\" and \"   3-> c\"", screen)
+	}
+}
+
+// drawRowPrompts runs the edit loop over keys with rowPrompt giving the
+// prompt of each row, and returns the screen, where the cursor ends, and the
+// texts that rowPrompt was given.
+func drawRowPrompts(t *testing.T, keys string, indent bool, width int, rowPrompt func(string) string) ([]string, int, int, []string) {
+	t.Helper()
+	ev, sink := feedEnv(t, keys, feedOpts{Continue: func(string) bool { return true }})
+	ev.term = newTerm(sink, termOptions{Sizer: fixedSize{cols: width, rows: 24}})
+	ev.bb = newBBCode(ev.term)
+	ev.promptMarker, ev.cpromptMarker = "(nc)=> ", "-> "
+	ev.multilineIndent = indent
+	var asked []string
+	ev.rowPrompt = func(before string) string {
+		asked = append(asked, before)
+		return rowPrompt(before)
+	}
+	// The edit loop alone, so that the screen holds what it drew last rather
+	// than the line that Ctrl-C at the end of the keys erased.
+	ev.runEditLoop(&editor.Editor{Opts: ev.opts, TermW: width, CurRows: 1})
+	ev.term.flush()
+	screen, row, col := screenAt(sink.String(), width)
+	return screen, row, col, asked
+}

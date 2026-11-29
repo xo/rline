@@ -325,7 +325,7 @@ func (ev *env) showAllCompletions(e *editor.Editor, count *int, moreAvailable bo
 	}
 	_, rc := ev.rowCol(e)
 	ev.clear(e)
-	ev.writePrompt(e, 0, false)
+	ev.writePrompt(e, 0, "", false)
 	ev.term.writeln("")
 	for i := range *count {
 		if display, _, ok := ev.completions.displayAt(i); ok {

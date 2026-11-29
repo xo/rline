@@ -390,3 +390,50 @@ func TestRunAtPromptCanEndTheLine(t *testing.T) {
 		t.Errorf("the plain read gave %v, want the error of the function", err)
 	}
 }
+
+// TestWithRowPromptReachesTheRows checks that the option reaches a Session,
+// and that the rows of a line that ends keep their prompts (D96).
+func TestWithRowPromptReachesTheRows(t *testing.T) {
+	t.Parallel()
+	f := newFakeTerminal()
+	// prefix is read by the Session's goroutine only while a line is read,
+	// and set here only between lines.
+	prefix := ""
+	s := newHostSession(t, f,
+		WithPrompt("=> ", "-> "),
+		WithContinue(func(text string) bool { return !strings.HasSuffix(text, ";") }),
+		WithRowPrompt(func(before string) string { return prefix + psqlRowPrompt(before) }))
+	line, err := readLineFrom(t, s, f, "select 'a\r", "b\r", "c';\r")
+	if err != nil || line != "select 'a\nb\nc';" {
+		t.Fatalf("ReadLine gave %q, %v", line, err)
+	}
+	screen := screenOf(f.output(), 80)
+	want := []string{"$ => select 'a", " 2'> b", " 3'> c';"}
+	if len(screen) < 3 || !slices.Equal(screen[:3], want) {
+		t.Errorf("the rows are %q, want %q", screen, want)
+	}
+
+	// The program changes its prompt between lines, and starts the next
+	// line with the same text, which must ask for the prompts again.
+	prefix = "~"
+	before := len(f.output())
+	done := make(chan error, 1)
+	go func() {
+		_, err := s.ReadLineWith("$ ", "select 'a\nb\nc';")
+		done <- err
+	}()
+	f.typed(t, "\r")
+	select {
+	case err := <-done:
+		if err != nil {
+			t.Fatal(err)
+		}
+	case <-time.After(10 * time.Second):
+		t.Fatal("the second ReadLine did not return")
+	}
+	screen = screenOf(f.output()[before:], 80)
+	want = []string{"$ => select 'a", "~2'> b", "~3'> c';"}
+	if len(screen) < 3 || !slices.Equal(screen[:3], want) {
+		t.Errorf("after the prompt changed the rows are %q, want %q", screen, want)
+	}
+}

@@ -122,6 +122,16 @@ type env struct {
 	// makes Enter always finish, as the C does.
 	cont func(string) bool
 
+	// rowPrompt gives the prompt of each row after a newline, or is nil
+	// (D96). rowPrompts holds what it gave for the text rowPromptText, one
+	// for each newline, rowPromptW is the widest of them, and hasRowPrompts
+	// says whether they are for the line being read.
+	rowPrompt     func(string) string
+	rowPromptText string
+	rowPrompts    []string
+	rowPromptW    int
+	hasRowPrompts bool
+
 	// Editing settings, shared with the operations in editor.go.
 	opts editor.EditOptions
 
@@ -210,6 +220,12 @@ func (ev *env) promptWidth(e *editor.Editor, inExtra bool) (int, int) {
 	}
 	promptw := ev.firstWidth(e)
 	cmarkerw := shownWidth(ev.cpromptMarker)
+	if ev.rowPrompt != nil {
+		// Every row after the first is as wide as the widest of their
+		// prompts, so that the layout has one width for them (D96).
+		_, w := ev.rowPromptsFor(e.Input.String())
+		cmarkerw = max(cmarkerw, w)
+	}
 	cpromptw := ev.alignWidth(e)
 	if !ev.multilineIndent || cpromptw < cmarkerw {
 		cpromptw = cmarkerw
@@ -217,6 +233,26 @@ func (ev *env) promptWidth(e *editor.Editor, inExtra bool) (int, int) {
 	// The first row starts where the program's output left the cursor. The
 	// rows after it start at the left edge, as psql's do.
 	return ev.indent + promptw, cpromptw
+}
+
+// rowPromptsFor returns the prompt of each row of s that starts after a
+// newline, in order, and the width of the widest (D96). It calls rowPrompt
+// only when s is not the text it was last asked about.
+func (ev *env) rowPromptsFor(s string) ([]string, int) {
+	if ev.hasRowPrompts && s == ev.rowPromptText {
+		return ev.rowPrompts, ev.rowPromptW
+	}
+	ev.rowPrompts, ev.rowPromptW = ev.rowPrompts[:0], 0
+	for i := range len(s) {
+		if s[i] != '\n' {
+			continue
+		}
+		p := ev.rowPrompt(s[:i+1])
+		ev.rowPrompts = append(ev.rowPrompts, p)
+		ev.rowPromptW = max(ev.rowPromptW, shownWidth(p))
+	}
+	ev.rowPromptText, ev.hasRowPrompts = s, true
+	return ev.rowPrompts, ev.rowPromptW
 }
 
 // firstWidth returns how many columns the prompt takes in front of the first
@@ -283,8 +319,9 @@ func (ev *env) posIsAtRowEnd(e *editor.Editor) bool {
 	return rc.LastOnRow
 }
 
-// writePrompt draws the prompt in front of one row.
-func (ev *env) writePrompt(e *editor.Editor, row int, inExtra bool) {
+// writePrompt draws the prompt in front of one row. marker is the prompt of a
+// row after the first, or empty for the continuation marker.
+func (ev *env) writePrompt(e *editor.Editor, row int, marker string, inExtra bool) {
 	if inExtra {
 		return
 	}
@@ -302,20 +339,20 @@ func (ev *env) writePrompt(e *editor.Editor, row int, inExtra bool) {
 	// writes is, so a bracket in them is not a tag (D67). An escape sequence
 	// in them goes to the terminal as it is.
 	ev.bb.styleOpen("rline-prompt")
-	switch {
-	case row == 0:
-		ev.writeShown(e.PromptText)
-	case ev.multilineIndent:
-		// Pad the continuation marker out so the text lines up under the
-		// first row.
-		cmarkerw := shownWidth(ev.cpromptMarker)
-		if w := ev.alignWidth(e); cmarkerw < w {
-			ev.term.writeRepeat(" ", w-cmarkerw)
-		}
-	}
-	marker := ev.cpromptMarker
 	if row == 0 {
+		ev.writeShown(e.PromptText)
 		marker = ev.promptMarker
+	} else {
+		// Pad the marker out to the width of the rows after the first, so
+		// the text lines up under the first row, or under the widest prompt
+		// of a row (D96).
+		if marker == "" {
+			marker = ev.cpromptMarker
+		}
+		_, cpromptw := ev.promptWidth(e, false)
+		if w := shownWidth(marker); w < cpromptw {
+			ev.term.writeRepeat(" ", cpromptw-w)
+		}
 	}
 	ev.writeShown(marker)
 	ev.bb.styleClose("")
@@ -433,9 +470,23 @@ func (ev *env) refreshRows(e *editor.Editor, input *text.Buffer, attrs *ansi.Att
 	promptw, cpromptw int, inExtra bool, firstRow, lastRow int,
 ) {
 	afterWrap := false
+	// lines counts the rows that start after a newline, to find each one's
+	// prompt (D96).
+	var rowPrompts []string
+	if ev.rowPrompt != nil && !inExtra {
+		rowPrompts, _ = ev.rowPromptsFor(input.String())
+	}
+	lines := 0
 	ev.eachRow(input, e.TermW, promptw, cpromptw, func(s []byte, row, rowStart, rowLen, startWidth int, isWrap bool) bool {
 		wrapped := afterWrap
 		afterWrap = isWrap
+		marker := ""
+		if rowStart > 0 && s[rowStart-1] == '\n' {
+			lines++
+			if lines <= len(rowPrompts) {
+				marker = rowPrompts[lines-1]
+			}
+		}
 		if row < firstRow {
 			return false
 		}
@@ -444,7 +495,7 @@ func (ev *env) refreshRows(e *editor.Editor, input *text.Buffer, attrs *ansi.Att
 		}
 		// In readline's layout a row that only wraps has no prompt (D91).
 		if !ev.noWrapMark || !wrapped {
-			ev.writePrompt(e, row, inExtra)
+			ev.writePrompt(e, row, marker, inExtra)
 		}
 		rowText := string(s[rowStart : rowStart+rowLen])
 		// A row that fills the terminal is not cleared to its end, because
@@ -1236,6 +1287,9 @@ func (ev *env) editLine(promptText string) (string, bool, key.Code) {
 	}
 	ev.modeString = ev.modeStringFor(mode)
 	ev.promptLines = lines
+	// rowPrompt can answer differently for the next line, as when the
+	// program changed its PROMPT2 (D96).
+	ev.hasRowPrompts = false
 	// What RunAtPrompt asked for while no line was read runs before the
 	// prompt is drawn (D87), and an error from it ends the line before the
 	// prompt (D94).
@@ -1249,7 +1303,7 @@ func (ev *env) editLine(promptText string) (string, bool, key.Code) {
 		ev.outCol = 0
 	}
 	ev.startAfterOutput(e)
-	ev.writePrompt(e, 0, false)
+	ev.writePrompt(e, 0, "", false)
 
 	// The line being typed is always the newest history entry, so that walking
 	// back and returning lands on it again.
