@@ -1,4 +1,4 @@
-//go:build (linux || darwin || freebsd || netbsd || dragonfly) && !aix
+//go:build ((linux && !wasip2) || darwin || freebsd || netbsd || dragonfly) && !aix
 
 package rline
 

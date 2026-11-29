@@ -1,4 +1,4 @@
-//go:build unix && !aix
+//go:build unix && !aix && !wasip2
 
 package rline
 

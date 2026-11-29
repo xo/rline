@@ -40,10 +40,11 @@ something from rline before usql can fix them.
     gives no notice. inputrc's parser reads on past it and keeps the fault,
     and `ParseFile` returns nil, so `Notices` does not say why a binding
     does nothing. `ReadInputrc` returns those faults. From: D76.
-86. Build a program that uses `WithTerminal` with TinyGo for js and wasm in
-    CI. D79 was checked by hand with TinyGo 0.44, and CI has no TinyGo, so a
-    change that TinyGo cannot build would go unseen until hail builds it.
-    From: D79.
+86. Build a program that uses `WithTerminal` with TinyGo for js and wasm,
+    and for wasip2, in CI. D79 and D95 were checked by hand with TinyGo
+    0.44, and CI has no TinyGo, so a change that TinyGo cannot build would
+    go unseen until hail builds it. `TestNoSystemCallsUnderWASIP2` covers
+    only the build lines. From: D79 and D95.
 88. Test the wake of D87 on Windows. It waits on an event beside the
     console, and only `go vet` for windows checked it here. From: D87.
 89. Measure the rows in readline's layout when the terminal is resized. With

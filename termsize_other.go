@@ -1,4 +1,4 @@
-//go:build (!unix || aix) && !windows
+//go:build (!unix || aix || wasip2) && !windows
 
 package rline
 

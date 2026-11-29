@@ -11,6 +11,8 @@ import (
 	"encoding/json"
 	"fmt"
 	"go/build"
+	"go/parser"
+	"go/token"
 	"io/fs"
 	"maps"
 	"os"
@@ -475,7 +477,19 @@ func TestEveryFileBuildsSomewhere(t *testing.T) {
 		// A cross build has cgo off, as the vet step runs it.
 		ctxts[i].CgoEnabled = false
 	}
-	checked := 0
+	for _, path := range moduleGoFiles(t) {
+		if !matchesAny(t, ctxts, path) {
+			t.Errorf("%s compiles in none of the systems in %s, so nothing vets it", path, systemsPath)
+		}
+	}
+}
+
+// moduleGoFiles returns the path of every Go file of the module, test files
+// among them. It leaves out the examples, testdata, the C source and every
+// other module.
+func moduleGoFiles(t *testing.T) []string {
+	t.Helper()
+	var paths []string
 	err := filepath.WalkDir(".", func(path string, d fs.DirEntry, err error) error {
 		if err != nil {
 			return err
@@ -485,8 +499,6 @@ func TestEveryFileBuildsSomewhere(t *testing.T) {
 			if path == "." {
 				return nil
 			}
-			// The examples, testdata, the C source and every other module
-			// are not part of this module.
 			if strings.HasPrefix(name, "_") || strings.HasPrefix(name, ".") ||
 				name == "testdata" || name == "isocline" {
 				return filepath.SkipDir
@@ -496,26 +508,73 @@ func TestEveryFileBuildsSomewhere(t *testing.T) {
 			}
 			return nil
 		}
-		if !strings.HasSuffix(name, ".go") {
-			return nil
+		if strings.HasSuffix(name, ".go") {
+			paths = append(paths, path)
 		}
-		checked++
-		for _, ctxt := range ctxts {
-			ok, err := ctxt.MatchFile(filepath.Dir(path), name)
-			if err != nil {
-				return fmt.Errorf("reading the build tags of %s: %w", path, err)
-			}
-			if ok {
-				return nil
-			}
-		}
-		t.Errorf("%s compiles in none of the systems in %s, so nothing vets it", path, systemsPath)
 		return nil
 	})
 	if err != nil {
 		t.Fatal(err)
 	}
-	if checked < 50 {
-		t.Errorf("checked %d files, which is too few: the walk missed the package", checked)
+	if len(paths) < 50 {
+		t.Fatalf("found %d Go files, which is too few: the walk missed the package", len(paths))
+	}
+	return paths
+}
+
+// matchesAny reports whether the file at path compiles in one of ctxts.
+func matchesAny(t *testing.T, ctxts []build.Context, path string) bool {
+	t.Helper()
+	for _, ctxt := range ctxts {
+		ok, err := ctxt.MatchFile(filepath.Dir(path), filepath.Base(path))
+		if err != nil {
+			t.Fatalf("reading the build tags of %s: %v", path, err)
+		}
+		if ok {
+			return true
+		}
+	}
+	return false
+}
+
+// TestNoSystemCallsUnderWASIP2 checks that rline compiles for WASI preview 2
+// with TinyGo, which CI cannot build (D95). TinyGo builds that target as
+// GOOS=linux and GOARCH=arm, with the build tag wasip2, and
+// golang.org/x/sys/unix does not compile there. So no file that the target
+// takes can import it, and the files for a system with no terminal must
+// be taken.
+func TestNoSystemCallsUnderWASIP2(t *testing.T) {
+	t.Parallel()
+	// The tags are what "tinygo info -target=wasip2" printed for TinyGo
+	// 0.44.0.
+	ctxt := build.Default
+	ctxt.GOOS, ctxt.GOARCH = "linux", "arm"
+	ctxt.CgoEnabled = false
+	ctxt.BuildTags = []string{
+		"tinygo.wasm", "wasip2", "tinygo", "purego", "osusergo",
+		"math_big_pure_go", "gc.precise", "scheduler.asyncify",
+		"tinygo.unwind.asyncify", "serial.none", "tinygo.unicore",
+	}
+	taken := map[string]bool{}
+	fset := token.NewFileSet()
+	for _, path := range moduleGoFiles(t) {
+		if !matchesAny(t, []build.Context{ctxt}, path) {
+			continue
+		}
+		taken[path] = true
+		f, err := parser.ParseFile(fset, path, nil, parser.ImportsOnly)
+		if err != nil {
+			t.Fatalf("reading the imports of %s: %v", path, err)
+		}
+		for _, imp := range f.Imports {
+			if imp.Path.Value == `"golang.org/x/sys/unix"` {
+				t.Errorf("%s imports golang.org/x/sys/unix and compiles for wasip2, where that package does not compile", path)
+			}
+		}
+	}
+	for _, path := range []string{"tty_other.go", "termsize_other.go"} {
+		if !taken[path] {
+			t.Errorf("%s does not compile for wasip2, which then has no way to read a line", path)
+		}
 	}
 }

@@ -128,6 +128,7 @@ that holds it.
 | [D92](#d92-a-queued-completion-counts-only-a-press-of-the-same-command-decided-amends-d84) | A queued completion counts only a press of the same command | Decided. Amends D84 |
 | [D93](#d93-bash-runs-a-trap-at-the-prompt-only-for-the-signals-that-readline-catches-decided-amends-d87) | bash runs a trap at the prompt only for the signals that readline catches | Decided. Amends D87 |
 | [D94](#d94-runatprompt-can-end-the-line-decided-amends-d87) | RunAtPrompt can end the line | Decided. Amends D87 |
+| [D95](#d95-rline-compiles-for-wasi-preview-2-with-tinygo-decided) | rline compiles for WASI preview 2 with TinyGo | Decided |
 
 ## Purpose
 
@@ -1902,6 +1903,30 @@ it for a day, before 1.0, and hail was its only user.
    line, the error ends it before its prompt. With no terminal, the plain
    read returns it.
 3. What else `RunAtPrompt` asked for waits for the next line.
+
+### D95. rline compiles for WASI preview 2 with TinyGo. Decided.
+
+hail builds for WASI preview 2 with TinyGo 0.44.0. TinyGo builds that target
+as GOOS=linux and GOARCH=arm, with the build tag `wasip2`. So every file
+tagged `unix` or `linux` compiled there, and `golang.org/x/sys/unix` does
+not compile for it. Ken chose on 2026-11-29 to support the target.
+
+1. Each file that imports `golang.org/x/sys/unix` leaves out `wasip2`:
+   `tty_posix.go` and `sys_unix.go` are `unix && !aix && !wasip2`, and
+   `tty_sysv.go` and `tty_sti.go` say `(linux && !wasip2)` where they said
+   `linux`. The tests that go with them change the same way.
+2. `tty_other.go` and `termsize_other.go` are
+   `(!unix || aix || wasip2) && !windows`. wasip2 reads plain lines, as
+   wasip1 and plan9 do, and a program can give a terminal with
+   `WithTerminal` (D79).
+3. Go has no GOOS for wasip2, so `tools/systems.txt` cannot hold it, and CI
+   has no TinyGo. `TestNoSystemCallsUnderWASIP2` reads every build line
+   with the tags that TinyGo 0.44.0 sets for the target. It fails when a
+   file that the target takes imports `golang.org/x/sys/unix`, or when the
+   two files of item 2 are left out.
+
+`tinygo build -target=wasip2` of `_examples/bash` was checked by hand up to
+the link step. The link needs wasm-tools, which was not on the host.
 
 ## Open questions for Ken
 

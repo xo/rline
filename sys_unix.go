@@ -1,4 +1,4 @@
-//go:build unix && !aix
+//go:build unix && !aix && !wasip2
 
 // What Linux and macOS do: reading a password with the echo turned off, and
 // asking

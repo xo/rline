@@ -1,4 +1,4 @@
-//go:build linux || solaris
+//go:build (linux && !wasip2) || solaris
 
 package rline
 

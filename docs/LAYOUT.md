@@ -122,8 +122,9 @@ this: the reading, the clearing and the echo back are one untagged function,
 and only turning the echo off is per system.
 
 Code shared by a group of systems takes the broad tag for that group.
-`tty_posix.go` is `unix && !aix`, and holds everything the Unix systems do
-the same way.
+`tty_posix.go` is `unix && !aix && !wasip2`, and holds everything the Unix
+systems do the same way. TinyGo builds WASI preview 2 as linux with the tag
+`wasip2`, which has no system calls (D95).
 
 Values that differ per system take a narrow tag, and the file is named for
 what it covers. `tty_sysv.go` and `tty_bsd.go` hold two ioctl numbers
@@ -205,10 +206,10 @@ in one Go file and the header of each says which.
 Per system, one file each where the tags allow it. `sys_darwin.go`,
 `sys_nondarwin.go`, `sys_unix.go` and `sys_windows.go` each hold everything
 that shares their tag. Four files keep their own tags because no other file
-shares them: `tty_posix.go` is `unix && !aix`, `tty_sysv.go` is
-`linux || solaris`, `tty_bsd.go` is the five BSDs including darwin, and
-`tty_other.go` and `termsize_other.go` are both
-`(!unix || aix) && !windows`, which is the fallback.
+shares them: `tty_posix.go` is `unix && !aix && !wasip2`, `tty_sysv.go` is
+`(linux && !wasip2) || solaris`, `tty_bsd.go` is the five BSDs including
+darwin, and `tty_other.go` and `termsize_other.go` are both
+`(!unix || aix || wasip2) && !windows`, which is the fallback.
 
 Test files follow the source files rather than the old one-to-one pairing,
 with one exception: `driven_test.go` holds the keystroke harness and the tests

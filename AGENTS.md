@@ -73,7 +73,8 @@ files (D15):
   tests it.
 - `host.go`: a terminal that the program gives with `WithTerminal`, such as
   xterm.js in a web page (D79). It has no build tag.
-- `tty_*.go`: the terminal device. `tty_posix.go` is `unix && !aix`.
+- `tty_*.go`: the terminal device. `tty_posix.go` is
+  `unix && !aix && !wasip2` (D95).
   `tty_sysv.go` and `tty_bsd.go` hold the ioctl numbers of each family,
   and read the output speed as that family keeps it.
   `tty_sti.go` and `tty_nosti.go` split on the `TIOCSTI` ioctl.
