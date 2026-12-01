@@ -365,10 +365,7 @@ func readInputrc(t *testing.T, km map[string]*Keymap, lines []string) map[string
 	}
 	p := inputrc.New(inputrc.WithApp("rline-probe"))
 	if err := p.Parse(strings.NewReader(strings.Join(lines, "\n")+"\n"), h); err != nil {
-		t.Fatal(err)
-	}
-	if errs := p.Errs(); len(errs) > 0 {
-		t.Fatalf("reading %q: %v", lines, errs)
+		t.Fatalf("reading %q: %v", lines, err)
 	}
 	return h.vars
 }

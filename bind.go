@@ -600,7 +600,10 @@ func (ev *env) readInputrc(c *config) {
 	} else {
 		err = inputrc.UserDefault(homeUser(), cfg, ev.parseOptions()...)
 	}
-	if err != nil {
+	// From inputrc v0.10.0 the parser returns the faults of the lines as
+	// one error that holds a list. A line at fault gives no notice here, as
+	// before, so only a file that could not be read does.
+	if _, lines := err.(interface{ Unwrap() []error }); err != nil && !lines {
 		ev.notices = append(ev.notices, fmt.Sprintf("reading the inputrc file: %v", err))
 	}
 	ev.vars = nil
@@ -902,6 +905,11 @@ func (ev *env) parseAndBind(line string) error {
 	}
 	opts := append(ev.parseOptions(), inputrc.WithHaltOnErr(true), inputrc.WithStrict(true))
 	if err := inputrc.ParseBytes([]byte(text), rec, opts...); err != nil {
+		// From inputrc v0.11.0 the parser itself refuses a variable that
+		// readline does not have.
+		if errors.Is(err, inputrc.ErrUnknownVariable) {
+			return fmt.Errorf("parsing %q: %w", line, ErrUnknownVariable)
+		}
 		return fmt.Errorf("parsing %q: %w", line, err)
 	}
 	for name := range rec.set {
@@ -957,11 +965,11 @@ func (ev *env) readInputrcFile(name string) error {
 	cfg := inputrc.NewConfig()
 	cfg.ReadFileFunc = os.ReadFile
 	// The parser reads on past a line it cannot parse, as readline does, and
-	// keeps the faults.
+	// returns all the faults as one error.
 	p := inputrc.New(append(ev.parseOptions(), inputrc.WithName(name))...)
 	err = p.Parse(f, cfg)
 	ev.apply(cfg)
-	if err = errors.Join(append([]error{err}, p.Errs()...)...); err != nil {
+	if err != nil {
 		return fmt.Errorf("reading the inputrc file %s: %w", name, err)
 	}
 	return nil

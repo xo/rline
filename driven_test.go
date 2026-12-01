@@ -3581,7 +3581,9 @@ func TestParseAndBindRefusesALineAtFault(t *testing.T) {
 			t.Errorf("%q gave %v, want %v", tc.line, err, tc.want)
 		}
 	}
-	for _, line := range []string{"set keymap emacs-fancy", `"\C-a" end-of-line`, "set editing-mode ed"} {
+	// bash 5.3 refuses each of these lines. It binds `"\C-a" end-of-line`,
+	// with a space and no colon, and refuses the line with neither.
+	for _, line := range []string{"set keymap emacs-fancy", `"\C-a"end-of-line`, "set editing-mode ed"} {
 		if err := s.ParseAndBind(line); err == nil {
 			t.Errorf("%q gave no error", line)
 		}
