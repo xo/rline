@@ -70,5 +70,25 @@ if (-not (Test-Path $bin)) {
         Remove-Item -Force -ErrorAction SilentlyContinue
 }
 Set-Location $root
-& $bin run @args
-exit $LASTEXITCODE
+# Arguments are passed through. With none, the pattern ./... leaves out a
+# folder whose name starts with an underscore, so the examples that are in
+# this module are named (D37).
+if ($args.Count -gt 0) {
+    & $bin run @args
+    exit $LASTEXITCODE
+}
+& $bin run ./... ./_examples/sql ./_examples/bash ./_examples/isocline
+$status = $LASTEXITCODE
+# The config module (D101) and the transit example (D7) each have a go.mod
+# of their own, so ./... leaves them out. The linter runs inside each one,
+# and finds .golangci.yml in a folder above it.
+foreach ($module in @('config', '_examples/transit')) {
+    Push-Location (Join-Path $root $module)
+    try {
+        & $bin run ./...
+        if ($LASTEXITCODE -ne 0) { $status = $LASTEXITCODE }
+    } finally {
+        Pop-Location
+    }
+}
+exit $status

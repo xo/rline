@@ -247,3 +247,62 @@ func mustU32(t *testing.T, s string) uint32 {
 	}
 	return uint32(v)
 }
+
+// TestReductionFindsAnExactColor holds that a color that the palette has is
+// reduced to an entry of that color: each of entries 16 to 255 by toANSI256,
+// which searches those, and each of entries 0 to 15 by toANSI16. A color the
+// palette has needs no rounding, so any other answer changes a color that
+// the terminal can show exactly.
+func TestReductionFindsAnExactColor(t *testing.T) {
+	t.Parallel()
+	for i := 16; i < 256; i++ {
+		c := RGBHex(ansi256[i])
+		if got := toANSI256(c); ansi256[got] != ansi256[i] {
+			t.Errorf("toANSI256(#%06x) = %d, which is #%06x", ansi256[i], got, ansi256[got])
+		}
+	}
+	for i := range 16 {
+		c := RGBHex(ansi256[i])
+		got := toANSI16(c)
+		n := got - 30
+		if got >= 90 {
+			n = got - 90 + 8
+		}
+		if n < 0 || n >= 16 || ansi256[n] != ansi256[i] {
+			t.Errorf("toANSI16(#%06x) = %d, which is not that color", ansi256[i], got)
+		}
+	}
+}
+
+// TestGraysReduceInOrder holds that a lighter gray never reduces to a darker
+// one, for each palette that reduces, so that a ramp of grays keeps its
+// order on a terminal with fewer colors.
+func TestGraysReduceInOrder(t *testing.T) {
+	t.Parallel()
+	level := func(index int) int {
+		r, g, b := RGBHex(ansi256[index]).rgb()
+		return r + g + b
+	}
+	for _, tc := range []struct {
+		name   string
+		reduce func(Code) int
+	}{
+		{"256 colors", toANSI256},
+		{"16 colors", func(c Code) int {
+			n := toANSI16(c)
+			if n >= 90 {
+				return n - 90 + 8
+			}
+			return n - 30
+		}},
+	} {
+		last, lastV := -1, 0
+		for v := range 256 {
+			got := level(tc.reduce(RGB(v, v, v)))
+			if got < last {
+				t.Errorf("%s: gray %d reduces to a level of %d, darker than %d for gray %d", tc.name, v, got, last, lastV)
+			}
+			last, lastV = got, v
+		}
+	}
+}

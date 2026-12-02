@@ -1,0 +1,97 @@
+# rline capture screens v1
+session: narrow
+about: wrap a long line in a narrow terminal
+size: 40x10
+default: 07
+
+## step 0
+send:
+
+screen:
+|- Press F1 for help on editing commands.
+|- Use shift-tab for multiline input. (or
+| ctrl-enter, or ctrl-j)
+|- Type 'p' (or 'id', 'f', or 'h') follow
+|ed by tab for completion.
+|- Type 'fun' or 'int' to see syntax high
+|lighting
+|- Use ctrl-r to search the history.
+|
+|isoclinε>
+cursor: 9,10
+colors:
+0: 07*8 08*2 07*30
+1: 07*6 08*9 07*25
+2: 07*1 08*10 07*5 08*6 07*18
+7: 07*6 08*6 07*28
+9: 04*10 07*30
+
+## step 1
+send:
+0123456789012345678901234567890123456789012345
+
+screen:
+|- Use shift-tab for multiline input. (or
+| ctrl-enter, or ctrl-j)
+|- Type 'p' (or 'id', 'f', or 'h') follow
+|ed by tab for completion.
+|- Type 'fun' or 'int' to see syntax high
+|lighting
+|- Use ctrl-r to search the history.
+|
+|isoclinε> 0123456789012345678901234567←
+|        > 890123456789012345
+cursor: 9,28
+colors:
+0: 07*6 08*9 07*25
+1: 07*1 08*10 07*5 08*6 07*18
+6: 07*6 08*6 07*28
+8: 04*10 0e*28 07*2
+9: 04*10 0e*18 07*12
+
+## step 2
+send:
+\r
+
+screen:
+|lighting
+|- Use ctrl-r to search the history.
+|
+|isoclinε> 0123456789012345678901234567←
+|        > 890123456789012345
+|-----
+|0123456789012345678901234567890123456789
+|012345
+|-----
+|isoclinε>
+cursor: 9,10
+colors:
+1: 07*6 08*6 07*28
+3: 04*10 0e*28 07*2
+4: 04*10 0e*18 07*12
+5: 08*5 07*35
+8: 08*5 07*35
+9: 04*10 07*30
+
+## step 3
+send:
+exit\r
+
+screen:
+|-----
+|0123456789012345678901234567890123456789
+|012345
+|-----
+|isoclinε> exit
+|-----
+|exit
+|-----
+|done
+|
+cursor: 9,0
+colors:
+0: 08*5 07*35
+3: 08*5 07*35
+4: 04*10 07*30
+5: 08*5 07*35
+7: 08*5 07*35

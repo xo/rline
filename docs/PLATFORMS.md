@@ -28,8 +28,10 @@ here. hail is the program that runs it.
 
 TinyGo also builds rline for WASI preview 2 (D95). It builds that target as
 linux with the tag `wasip2`, so the Unix files leave that tag out, and the
-target reads plain lines as wasip1 does. CI has no TinyGo, and
-`TestNoSystemCallsUnderWASIP2` reads the build lines in its place.
+target reads plain lines as wasip1 does. The job `tinygo` in CI builds
+`_examples/bash` with TinyGo for js/wasm, wasip1 and wasip2 (D115).
+`TestNoSystemCallsUnderWASIP2` reads the build lines for wasip2 in every job
+of `go test`, and names the file at fault.
 
 Compiling is not support, and this list says which is which rather than
 leaving a user of FreeBSD to guess. DeepSeek argued for keeping the narrow
@@ -120,9 +122,10 @@ rather than a failure.
 `cmd.exe` and PowerShell. Linux is the only target for now, to keep the work
 simple. macOS and Windows come later, on hosts that run those systems.
 
-The capture harness records on Linux and on macOS. On every other platform
-`Record` returns `ErrUnsupported`. Windows has no pseudo-terminal device file,
-so it needs a pseudo console, which it creates with `CreatePseudoConsole`.
+The capture harness records bytes on Linux and on macOS with `Record`. On
+Windows it records the screen of a console after each step with
+`RecordScreens` (D135). "Recording on Windows" below says why and how. On
+every other platform both return `ErrUnsupported`.
 
 `record_unix.go` holds everything the two systems share. Only `openPTY`
 differs, and it sits in `record_linux.go` and `record_darwin.go`. Both open
@@ -136,15 +139,26 @@ The golden files are kept per system, in `internal/capture/testdata/<goos>/`,
 because isocline itself writes different bytes on each. `term_update_ansi16`
 in `term.c` is guarded by `#if __APPLE__`, so on macOS the demo asks the
 terminal for its color palette with an OSC 4 sequence and waits for an answer.
-A bare pseudo-terminal never answers, so the demo waits out its timeout, which
-both adds the query to the output and pushes the rest of the startup text into
-the next exchange. On Linux the query is not compiled in at all, because
+A bare pseudo-terminal never answers, so the demo waits out its timeout of
+400ms, and the query is in the output. `Record` waits until the program
+writes again after a query, before it sends the first step. Until
+2026-12-02 it did not wait, and the demo lost the first step of every
+session on macOS: it read the first byte as the answer, and threw the rest
+away when it turned raw mode on. hail-macos (macOS 15.8.1, Intel) recorded
+the whole macOS set again on 2026-12-02, with the recorder that waits. Its
+recording of `completion-menu` lists a folder of that Mac, and backlog item
+149 holds that. On Linux the query is not compiled in at all, because
 `GIO_CMAP` is.
 
-Every system compares bytes, and a set that is missing for the system the test
-runs on is a failure rather than a skip. A skip would put back the hole this
-layout exists to close. `go test ./internal/capture -update` records the set
-for whichever system it runs on.
+Linux and macOS compare bytes, and Windows compares screens (D135). A set
+that is missing for the system the test runs on is a failure rather than a
+skip. `Session.Systems` names the systems that record a session, when not
+every system does, because a new session can be recorded only on the
+systems that someone ran it on. Only `resize` is not recorded on every
+system yet: Windows does not record it, and backlog item 144 holds that.
+A skip would put back the hole this layout exists to close.
+`go test ./internal/capture -update` records the set for whichever system it
+runs on.
 
 Recording is timing sensitive in one place, and the fix belongs with the
 session rather than with the harness. The demo cannot tell the Escape key from
@@ -156,13 +170,81 @@ next. The `completion-menu` session, which is the only one that sends Escape,
 waits 600ms on that step. Six runs in a row agree with that, where one in
 three failed without it.
 
+## What differs on macOS
+
+rline behaves on macOS as on Linux, with two differences (D113, D114):
+
+1. The help screen names three other keys, as the C does on macOS.
+   `TestHelpMatchesC` replays `testdata/darwin/help.txt` there, and
+   `testdata/default/help.txt` on every other system.
+2. isocline's completion menu waits 200ms for the byte after an escape,
+   where every other system waits 100ms. A terminal on macOS sends Option
+   and a key as an escape and the key.
+
+The bare locale name UTF-8 is the C locale on macOS, as on every other
+system. glibc has no locale of that name, and bash 5.3 on Linux reads it as
+C. macOS has one, and Ken chose C there too. So a Mac with `LC_CTYPE=UTF-8`
+and no other locale variable gets the C locale in rline.
+
+The mark at the end of a wrapped row is a left arrow on macOS, as on every
+other system. The C draws a return symbol on macOS. So macOS replays the
+redraws and the menus that are recorded on Linux, in `testdata/default/`.
+Only Linux records them. On macOS, the CI job runs those replays.
+
+## Dumb terminals
+
+rline decides how to edit from `TERM`, as bash 5.3 decides on Linux (D119):
+
+| `TERM` | What rline does |
+| --- | --- |
+| `emacs` | It does not edit. It reads each line as the terminal sends it. |
+| `dumb` or not set, with `INSIDE_EMACS` set or `EMACS=t` | It does not edit, because the program runs inside Emacs. |
+| `dumb`, empty, or not set | It edits as on a dumb terminal. |
+| any other name, `cons25` included | It edits with escape sequences. |
+
+On Windows, a console has no `TERM`, and rline edits there with escape
+sequences. D113 does not reach Windows.
+
+A dumb terminal cannot move the cursor up or right, and cannot clear a row.
+On such a terminal, rline edits in one row that scrolls sideways, as
+readline does. It writes only the text, carriage returns, backspaces, spaces
+and newlines. A `<` at the left edge says that the line goes on to the left,
+and a `>` at the right edge says that it goes on to the right. rline writes
+no color, and bracketed paste mode is off unless an inputrc file turns it
+on. Hints, the inline help and isocline's completion menu are off. Brace
+matching and the highlighter show nothing, because they show color. The
+user's inputrc file still applies.
+
+`set horizontal-scroll-mode on` in an inputrc file gives the same row on any
+other terminal (D126). There rline moves the cursor and clears the row with
+escape sequences, and shows color, hints, and isocline's menu below the row.
+
+When rline does not edit, it writes nothing that the program did not write
+(D120).
+
+bash edits as on a dumb terminal for a name that terminfo has no entry for,
+such as `xterm-kitty` on a host without that entry. rline edits with escape
+sequences there (D123). An entry is often missing over SSH, and escape
+sequences work in nearly every terminal.
+
 ## Windows
 
 The port does not carry the console emulation in `term.c`. About 400 lines
 there translate escape sequences into console API calls, for a console that
 cannot read escape sequences itself. The port writes escape sequences on every
-system and asks the console to read them, which two `SetConsoleMode` calls in
-`sys_windows.go` arrange as raw mode is entered and left.
+system and asks the console to read them. `outputMode` in `sys_windows.go`
+does that with `SetConsoleMode`, for the file that rline writes to. That is
+`os.Stdout`, or the file that `WithStdout` gives. The flag is on from `New`
+to `Close`, and each read turns it on again if something turned it off.
+`Close` puts back the mode that the console had, and `Release` gives the
+other program that mode too.
+
+Until 2026-12-02 the flag was on only while a line was read, and only for
+the standard output. The recorder of D135 found the fault: the banner that
+`_examples/isocline` writes before its first read, and the lines that it
+writes after each read, showed their escape sequences as text. The C does
+the same as rline does now: it turns the flag on at its first output in
+color, and turns it off only when it ends.
 
 That is now known to be necessary rather than precautionary, and the evidence
 took two readings to get right.
@@ -213,7 +295,7 @@ typed at, and it covers the whole chain at once: a key pressed on a keyboard,
 through the console input buffer, `ReadConsoleInput`, the virtual key
 translation, the sequence builder, the escape decoder, the editor, the
 highlighter, the redraw, and out through a console output handle that reads
-escape sequences only because `startOutputEscapes` asked it to. Every one of
+escape sequences only because rline asked it to. Every one of
 those had been verified on its own first.
 
 What the log shows: highlighting applied as a word completes rather than on
@@ -276,7 +358,47 @@ wait is not dead on Windows, it is one keypress away. The practical stake is
 small — a zero wait there would make a lone Escape resolve sooner rather than
 wrong, because a whole sequence is already pending and is returned regardless
 of the timeout — and the wording is the point: "nothing here ever waits" reads
-as permission to treat the value as dead, and it is not.
+as permission to treat the value as dead, and it is not. Since D98 a lone
+escape no longer waits `escInitialTimeout`. It waits as the line says: until
+the next key in emacs mode, and `keyseq-timeout` in vi insert mode.
+
+### Recording on Windows
+
+A recording on Windows holds the screen of the console after each step, and
+not bytes (D135). Windows has no pseudo-terminal. Its pseudo console passes on
+the drawing of conhost, the program that keeps the console, and not the bytes
+of the program, and that drawing can change with timing.
+
+`RecordScreens` frees the console of the process, makes a new one with
+`AllocConsole` of the size of the session, and runs the program on it. It
+types each step as key events with `WriteConsoleInputW`, and reads the screen
+with `ReadConsoleOutputW` until the screen stays the same for the quiet
+period. So the standard output of the test binary must not be a console
+that a person reads. Run it over SSH, or send its output to a file.
+
+The Windows 11 VM has no Go and no C compiler, so everything is built on
+Linux. From the root of the repository:
+
+```sh
+CC=x86_64-w64-mingw32-gcc tools/build-demo.sh
+GOOS=windows GOARCH=amd64 go build -o .build/isocline.exe ./_examples/isocline
+GOOS=windows GOARCH=amd64 go test -c -o .build/capture.test.exe ./internal/capture
+```
+
+Copy the three programs from `.build` to one folder on the VM, such as
+`C:\rline2`. Then run these in pwsh in that folder. Each one writes its
+output to a file, and `$LASTEXITCODE` is its exit status:
+
+```powershell
+.\capture.test.exe -test.run TestRecordScreensTypesIntoCmd -test.v > cmd.txt 2>&1; $LASTEXITCODE
+.\capture.test.exe -test.run '^TestRecordScreens$' -test.v -update -demo C:\rline2\example.exe > record.txt 2>&1; $LASTEXITCODE
+.\capture.test.exe -test.run 'TestRecordScreensIsStable|TestGoldenSetIsPresent' -test.v -demo C:\rline2\example.exe > stable.txt 2>&1; $LASTEXITCODE
+.\capture.test.exe -test.run TestExampleMatchesTheC -test.v -example C:\rline2\isocline.exe > compare.txt 2>&1; $LASTEXITCODE
+```
+
+The second command writes `testdata\windows\` in that folder. Copy that
+folder, as it is, to `internal/capture/testdata/windows/`. A recording is
+never edited by hand.
 
 ## Continuous integration
 
@@ -304,7 +426,9 @@ tagged `!linux && !darwin` and exists to check that very platform. The only
 automated Windows environment anyone has would have stopped running the one
 test written for Windows, which is the tagged-out shape from the list in LESSONS.md,
 chosen deliberately this time. `-skip TestGoldenSetIsPresent` costs nothing
-and they measured it green there.
+and they measured it green there. Since D135, Windows has its recordings of
+the screen in `internal/capture/testdata/windows`, recorded on Windows 11 on
+2026-12-02, and CI no longer skips the test.
 
 Two more things the first run found, both about assuming the runner is like
 this machine. The vet loop pins `GOARCH=amd64`, because it is about build
@@ -321,6 +445,31 @@ toolchain on Windows. Everything else is arranged so that a Windows
 contributor needs no compiler, and someone running these steps by hand
 without one will be told `-race requires cgo` and think they have broken
 something. The hosted runner ships mingw-w64.
+
+Two modules have a `go.mod` of their own, so `./...` leaves them out: the
+config module in `config/` (D101) and the transit example in
+`_examples/transit` (D7). Each job runs `go vet ./...` and `go test ./...`
+inside each one, and `tools/lint.sh` and `tools/lint.ps1` lint both. Each
+asks for a newer Go than the module of rline, and `go` fetches that
+toolchain.
+
+`tools/lint.sh` also runs actionlint v1.7.12 over the workflows, so the
+jobs on Linux and macOS read `.github/workflows/test.yml` before a change
+to it reaches CI. actionlint v1.7.12 does not know the label
+`ubuntu-26.04-arm`, and `.github/actionlint.yaml` names it. `tools/lint.ps1`
+does not run actionlint, because the workflows are the same on every
+system.
+
+A fifth job, `tinygo`, runs on Linux on amd64 only (D115). It installs Go
+1.27.4, TinyGo 0.44.0 and wasm-tools 1.262.0, and builds `_examples/bash`
+with TinyGo for the targets `wasm`, `wasip1` and `wasip2`. The target
+`wasm` is GOOS=js and GOARCH=wasm. TinyGo 0.44.0 takes Go 1.25 to Go 1.27.
+The link for wasip2 runs wasm-tools, which TinyGo does not ship. TinyGo and
+wasm-tools come from the archives of their GitHub releases. The workflow
+holds the SHA-256 checksum of each archive, and the job stops when an
+archive does not match it. To change a version, change the version and the
+checksum in the `env` of the job together. The checksum is on the page of
+the release, beside the archive.
 
 One thing to know before trusting a green run: the arm64 Linux runner is
 free for public repositories and needs a paid plan for private ones. On a

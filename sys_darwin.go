@@ -1,7 +1,6 @@
 //go:build darwin
 
-// What macOS does differently: the terminal device, the key names the help
-// screen shows, and the mark drawn where a line wraps.
+// What macOS does differently: the key names the help screen shows.
 
 package rline
 
@@ -12,8 +11,7 @@ package rline
 //
 // The C chooses these at compile time with "#if __APPLE__", so the port
 // keeps the branch rather than asking at run time. See helpkeys_other.go for
-// the other side, and wrapmark_darwin.go for why a compile time choice in
-// the C stays one here.
+// the other side. Ken chose to keep these names on macOS (D114).
 
 // helpPrevWord and helpNextWord are the keys that move a word at a time.
 const (
@@ -33,21 +31,8 @@ var helpNewlineRows = []helpRow{
 // port.
 const helpOverviewArrows = "         │     alt-left   │   alt-right   │\n"
 
-// --------------------------------------------------------------------------
-// ttydev_darwin.go
-
-// --------------------------------------------------------------------------
-// wrapmark_darwin.go
-
-// wrapMark is drawn at the end of a row that filled the terminal rather than
-// being ended by the user.
-//
-// The C picks the glyph at compile time: a return symbol on macOS and a left
-// arrow everywhere else. The port keeps the branch, because a recorded redraw
-// holds whichever glyph the build that produced it drew.
-const wrapMark = "[rline-dim]↵"
-
-// corpusVariant names the recordings this build compares against. It is the
-// branch above rather than the system, because the branch is what changes the
-// bytes. See refreshCorpusPath.
-const corpusVariant = "darwin"
+// helpVariant names the recording of the help screen that this build
+// compares against. The help is the only recording with one file for each
+// branch, because it is the only one that differs between them (D114). See
+// helpCorpusPath.
+const helpVariant = "darwin"

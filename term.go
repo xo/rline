@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"io"
 	"os"
+	"runtime"
 	"strings"
 
 	"github.com/xo/terminfo"
@@ -101,6 +102,13 @@ type termOptions struct {
 	// PassThrough says the output is not a terminal, so writeOutput changes
 	// nothing that a program writes (D57).
 	PassThrough bool
+
+	// Quiet leaves out the sequence that puts the attributes back to the
+	// default, which the C writes when it starts. New sets it when rline
+	// does not edit, or edits on a dumb terminal, so that the program
+	// writes nothing that it did not write itself, as bash writes nothing
+	// then (D120).
+	Quiet bool
 }
 
 // newTerm returns a term that writes to out.
@@ -134,7 +142,9 @@ func newTerm(out io.Writer, opts termOptions) *term {
 		t.height = v
 	}
 	t.updateDim()
-	t.attrReset()
+	if !opts.Quiet {
+		t.attrReset()
+	}
 	return t
 }
 
@@ -225,24 +235,67 @@ func containsAny(s string, parts ...string) bool {
 	return false
 }
 
-// isInteractive reports whether the terminal can be edited on. It cannot when
-// TERM names a terminal that the C knows to be dumb, or is empty, as readline
-// takes an empty TERM to be dumb. An unset TERM can be edited on, as in the C.
+// termKind says how rline edits on a terminal.
+type termKind int
+
+// termKind values.
+const (
+	// termEdit edits with escape sequences that move the cursor.
+	termEdit termKind = iota
+	// termDumb edits in one row that scrolls sideways, with only carriage
+	// returns, backspaces and spaces, as readline edits on a dumb terminal
+	// (D119).
+	termDumb
+	// termNoEdit does not edit, and reads the lines as the terminal sends
+	// them.
+	termNoEdit
+)
+
+// termKindOf says how rline edits on the terminal that TERM names, as bash
+// 5.3 decides on Linux (D119). goos is the system, as runtime.GOOS names it.
 //
-// The C passes its two arguments to strstr the wrong way round, so it asks
-// whether TERM is part of the list rather than whether the list holds TERM.
-// So any piece of a name answered no as well, such as "umb" or "25|CONS". The
-// port compares whole names (D68).
+// bash does not edit when TERM is emacs, nor inside Emacs, which sets
+// INSIDE_EMACS or sets EMACS to t, when TERM is dumb or not set. readline
+// edits on a dumb terminal, which is TERM=dumb, an empty TERM or no TERM at
+// all. cons25 is a terminal like any other.
+//
+// bash also edits as on a dumb terminal when terminfo has no entry for the
+// name. rline does not look for the entry, and edits with escape sequences
+// there, because they work in nearly every terminal, and an entry is often
+// missing over SSH. This departs from bash (D123). bash does the same for an
+// entry that has no sequence to move the cursor up, such as glasstty or lpr,
+// and rline edits with escape sequences there too (D124).
+//
+// A Windows console has no TERM, and rline edits on it with escape sequences
+// as before, because D113 does not reach Windows.
+//
+// The C refuses to edit for dumb, cons25 and emacs in either case, and for
+// an empty TERM. It also passes its two arguments to strstr the wrong way
+// round, so any piece of a name answered no, such as "umb" or "25|CONS".
+// The port compares whole names (D68).
+func termKindOf(goos string) termKind {
+	name, set := os.LookupEnv("TERM")
+	if !set && goos == "windows" {
+		return termEdit
+	}
+	_, insideEmacs := os.LookupEnv("INSIDE_EMACS")
+	inEmacs := insideEmacs || os.Getenv("EMACS") == "t"
+	switch {
+	case name == "emacs":
+		return termNoEdit
+	case (!set || name == "dumb") && inEmacs:
+		return termNoEdit
+	case name == "" || name == "dumb":
+		// TERM that is not set is empty here.
+		return termDumb
+	}
+	return termEdit
+}
+
+// isInteractive reports whether rline edits on the terminal that TERM names,
+// with escape sequences or as on a dumb terminal.
 func isInteractive() bool {
-	eterm, ok := os.LookupEnv("TERM")
-	if !ok {
-		return true
-	}
-	switch eterm {
-	case "", "dumb", "DUMB", "cons25", "CONS25", "emacs", "EMACS":
-		return false
-	}
-	return true
+	return termKindOf(runtime.GOOS) != termNoEdit
 }
 
 // updateDim works out the size of the terminal and reports whether it changed.
@@ -314,6 +367,14 @@ func (t *term) writeOutput(b []byte) {
 	}
 	t.buf.AppendString(string(b))
 	t.checkFlush(bytes.IndexByte(b, '\n') >= 0)
+}
+
+// writeRaw adds s as it is: no escape sequence in it is read and none is
+// dropped, with color off too. The colors of the active region go out so, as
+// readline writes them (D107).
+func (t *term) writeRaw(s string) {
+	t.buf.AppendString(s)
+	t.checkFlush(false)
 }
 
 // writeln adds s and then a line break.

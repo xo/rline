@@ -1,8 +1,10 @@
 package readline
 
 import (
+	"time"
 	"unicode"
 
+	rtext "github.com/xo/rline/internal/text"
 	"github.com/xo/rline/key"
 )
 
@@ -92,6 +94,7 @@ func (l *Line) Key(c key.Code) {
 	if fn := l.readNext; fn != nil {
 		l.readNext = nil
 		fn(c)
+		l.endCommand("")
 		l.viClamp()
 		return
 	}
@@ -133,18 +136,27 @@ func (l *Line) Key(c key.Code) {
 			return
 		}
 	}
+	// With convert-meta on, a byte above 0x7f is Esc and the byte without
+	// its eighth bit, as readline converts it. A command that reads the next
+	// key itself, such as quoted-insert, took the byte whole above, as bash
+	// 5.3 inserts it after Ctrl-V (D112).
+	if b, ok := rtext.RawByte(rune(c)); ok && b > 0x7F && l.vars.convertMeta {
+		l.dispatch(key.Esc)
+		l.dispatch(key.Code(b & 0x7F))
+		return
+	}
+	l.dispatch(c)
+}
+
+// dispatch runs what the key c, after the keys that are pending, is bound to
+// in the keymap.
+func (l *Line) dispatch(c key.Code) {
 	seq := append(append([]key.Code(nil), l.pending...), c)
 	n, prefix := l.keymap.find(seq)
-	if prefix && l.mode == modeViInsert && len(seq) == 1 && c == key.Esc {
-		// In vi insert mode a lone Esc leaves insert mode at once. readline
-		// waits keyseq-timeout for more of a sequence, and the decoder has
-		// already waited for that.
-		if k, b := l.keymap.boundPrefix(append(seq, 0)); k == 1 {
-			l.runNode(b, c)
-			return
-		}
-	}
 	if prefix {
+		// A sequence that is bound and starts a longer one waits as well:
+		// the reader waits keyseq-timeout for the next key, as PendingWait
+		// says, and Timeout runs it when none comes (D98).
 		l.pending = seq
 		return
 	}
@@ -164,15 +176,7 @@ func (l *Line) Key(c key.Code) {
 	}
 	if n != nil {
 		if n.macro != nil {
-			// A macro runs its keys as though they were typed, as many
-			// times as the argument says.
-			count, _ := l.arg.count()
-			l.arg = argument{}
-			for range max(count, 1) {
-				for _, k := range n.macro {
-					l.Key(k)
-				}
-			}
+			l.runMacro(n)
 			return
 		}
 		name = n.name
@@ -190,8 +194,125 @@ func (l *Line) Key(c key.Code) {
 			return
 		}
 	}
-	l.seqLen = len(seq)
+	l.seqLen, l.seqKeys = len(seq), seq
 	l.run(name, seq[len(seq)-1])
+}
+
+// runMacro runs the keys of the macro that n is bound to as though they were
+// typed, as many times as the argument says.
+func (l *Line) runMacro(n *node) {
+	count, _ := l.arg.count()
+	l.arg = argument{}
+	for range max(count, 1) {
+		for _, k := range n.macro {
+			l.Key(k)
+		}
+	}
+}
+
+// isearchEscWait is how long an incremental search waits after Esc for the
+// next key. A key within it makes a sequence with the Esc, so that M-f ends
+// the search and moves forward a word, and without one the Esc ends the
+// search. It does not follow keyseq-timeout. bash 5.3, run under a
+// pseudo-terminal, read Esc and f 100 ms apart as M-f, and 105 ms apart as
+// the two keys, with keyseq-timeout at 0, 50, 500 and 2000.
+const isearchEscWait = 100 * time.Millisecond
+
+// SeqWait returns how long a reader that has read keys, after the keys that
+// are pending, waits for the next key of a longer sequence before it hands
+// keys over as they are (D98). A negative wait lasts until the next key
+// arrives. The decoder asks this after an Esc, which starts the sequences
+// that the keys of a terminal send.
+//
+// Keys that do something on their own wait keyseq-timeout, and keys that
+// only start a longer sequence wait for the next key, as readline's manual
+// says. With keyseq-timeout at zero, the wait lasts until the next key as
+// well, except for a lone Esc in vi insert mode, which then acts at once, as
+// bash 5.3 showed under a pseudo-terminal. A command that reads the next key
+// itself, as quoted-insert does, and a prompt of the line's own take the
+// key as it comes, and do not wait. An incremental search waits
+// isearchEscWait after Esc.
+func (l *Line) SeqWait(keys ...key.Code) time.Duration {
+	switch {
+	case l.readNext != nil, l.viOp != nil, l.reading != nil:
+		return 0
+	case l.searching != nil && len(l.pending) == 0 && len(keys) == 1 &&
+		containsKey(l.vars.isearchTerminators, keys[0]):
+		return isearchEscWait
+	}
+	return l.waitFor(append(append([]key.Code(nil), l.pending...), keys...))
+}
+
+// PendingWait reports whether the keys that are pending are bound on their
+// own and also start a longer sequence, and how long the reader waits for
+// the next key before it calls Timeout (D98).
+func (l *Line) PendingWait() (time.Duration, bool) {
+	switch {
+	case len(l.pending) == 0:
+		return 0, false
+	case l.searching != nil && len(l.pending) == 1 &&
+		containsKey(l.vars.isearchTerminators, l.pending[0]):
+		return isearchEscWait, true
+	}
+	d := l.waitFor(l.pending)
+	return d, d >= 0
+}
+
+// waitFor returns how long the reader waits after the keys seq for the next
+// key of a longer sequence.
+func (l *Line) waitFor(seq []key.Code) time.Duration {
+	if l.keymap.bound(seq) == nil {
+		return -1
+	}
+	switch {
+	case l.vars.keyseqTimeout > 0:
+		return time.Duration(l.vars.keyseqTimeout) * time.Millisecond
+	case l.mode == modeViInsert && len(seq) == 1 && seq[0] == key.Esc:
+		return 0
+	}
+	return -1
+}
+
+// Timeout runs the keys that are pending as the sequence they are, because
+// no key came within the wait that PendingWait gave, as readline uses the
+// shorter sequence after keyseq-timeout (D98). It returns the last of the
+// keys, and key.None when none was pending.
+func (l *Line) Timeout() key.Code {
+	seq := l.pending
+	if len(seq) == 0 {
+		return key.None
+	}
+	top := l.depth == 0
+	l.depth++
+	defer func() {
+		l.depth--
+		if top {
+			l.viKeyDone()
+		}
+	}()
+	l.pending = nil
+	c := seq[len(seq)-1]
+	if l.searching != nil {
+		l.searchSeq(seq, true)
+		return c
+	}
+	l.runBound(seq)
+	return c
+}
+
+// runBound runs what the keys seq are bound to, as a whole sequence.
+func (l *Line) runBound(seq []key.Code) {
+	n := l.keymap.bound(seq)
+	switch {
+	case n == nil:
+		l.arg = argument{}
+		l.ding()
+	case n.macro != nil:
+		l.runMacro(n)
+	default:
+		l.seqLen, l.seqKeys = len(seq), seq
+		l.run(n.name, seq[len(seq)-1])
+	}
 }
 
 // runNode runs what the keymap node b is bound to, for the key c.
@@ -202,7 +323,7 @@ func (l *Line) runNode(b *node, c key.Code) {
 		}
 		return
 	}
-	l.seqLen = 1
+	l.seqLen, l.seqKeys = 1, []key.Code{c}
 	l.run(b.name, c)
 }
 
@@ -238,6 +359,7 @@ func (l *Line) run(name string, c key.Code) {
 	prevCmd, prevCall := l.cmd, l.call
 	l.cmd, l.call = cmd, call{count: count, explicit: explicit, key: c, arg: arg}
 	l.undo.begin()
+	l.regionKept = false
 	switch {
 	case l.handler != nil && l.handler(name, c):
 	case cmd != nil:
@@ -245,6 +367,7 @@ func (l *Line) run(name string, c key.Code) {
 	default:
 		l.ding()
 	}
+	l.endCommand(name)
 	l.undo.end()
 	l.cmd, l.call = prevCmd, prevCall
 	l.last, l.lastKill = l.this, l.thisKill

@@ -14,7 +14,9 @@ import (
 	"os"
 	"path/filepath"
 	"slices"
+	"strconv"
 	"strings"
+	"time"
 
 	"github.com/xo/rline/internal/text"
 )
@@ -54,10 +56,49 @@ type history struct {
 	// allowDuplicates says whether the same line may appear twice.
 	allowDuplicates bool
 
+	// control and filter decide which lines add leaves out, as HISTCONTROL
+	// and HISTIGNORE do in bash (D99). A nil filter leaves out none.
+	control HistoryControl
+	filter  func(line, previous string) bool
+
+	// everyLine says that ReadLine adds every line that is not empty, as
+	// bash does, and not only a line of two characters or more, as isocline
+	// does. WithHistoryControl turns it on (D103).
+	everyLine bool
+
+	// fileLimited says that the file holds at most the newest fileMax
+	// entries, as HISTFILESIZE says in bash (D99). Without it the file
+	// holds every entry of the list.
+	fileLimited bool
+	fileMax     int
+
 	// err is what went wrong the last time the file was read or written,
 	// and nil when that worked.
 	err error
 }
+
+// HistoryControl says which lines the history leaves out, as HISTCONTROL
+// does in bash (D99). WithHistoryControl sets it. The zero value leaves out
+// no line.
+type HistoryControl uint8
+
+// The values of HistoryControl, which combine with |. Each one has the
+// meaning of the value of HISTCONTROL that it is named for.
+const (
+	// HistoryIgnoreSpace leaves out a line that starts with a space, as
+	// ignorespace does. A line that starts with a tab goes in, as in bash.
+	HistoryIgnoreSpace HistoryControl = 1 << iota
+	// HistoryIgnoreDups leaves out a line that is the same as the newest
+	// entry, as ignoredups does.
+	HistoryIgnoreDups
+	// HistoryEraseDups takes each earlier copy of a line out of the history
+	// before the line goes in, as erasedups does.
+	HistoryEraseDups
+
+	// HistoryIgnoreBoth is HistoryIgnoreSpace and HistoryIgnoreDups, as
+	// ignoreboth is.
+	HistoryIgnoreBoth = HistoryIgnoreSpace | HistoryIgnoreDups
+)
 
 // count returns how many entries the list holds.
 func (h *history) count() int {
@@ -108,15 +149,40 @@ func (h *history) deleteAt(idx int) {
 	h.entries = append(h.entries[:idx], h.entries[idx+1:]...)
 }
 
+// add adds entry as ReadLine and AddHistory add a line: after the control
+// and the filter keep it, in the order in which bash tests HISTCONTROL and
+// HISTIGNORE (D99). It reports whether the entry went in.
+func (h *history) add(entry string) bool {
+	if h.max <= 0 {
+		return false
+	}
+	previous, _ := h.get(0)
+	switch {
+	case h.control&HistoryIgnoreSpace != 0 && strings.HasPrefix(entry, " "):
+		return false
+	case h.control&HistoryIgnoreDups != 0 && len(h.entries) > 0 && entry == previous:
+		return false
+	case h.filter != nil && !h.filter(entry, previous):
+		return false
+	}
+	return h.insert(entry, h.control&HistoryEraseDups != 0 || !h.allowDuplicates)
+}
+
 // push adds entry as the most recent line. It reports false when the list
 // cannot hold anything, which is the case until loadFrom has been called.
 //
 // The oldest entry goes when the list is full.
 func (h *history) push(entry string) bool {
+	return h.insert(entry, !h.allowDuplicates)
+}
+
+// insert does the work of push and add. erase takes every earlier copy of
+// entry out first.
+func (h *history) insert(entry string, erase bool) bool {
 	if h.max <= 0 {
 		return false
 	}
-	if !h.allowDuplicates {
+	if erase {
 		// Every earlier copy goes. The C walks on after it removes one without
 		// looking again at the index, so when two neighbours both matched,
 		// only the first went. The port removes them all (D68). Reaching it
@@ -284,7 +350,9 @@ func (h *history) write() error {
 	if dir == "" {
 		dir = "."
 	}
-	f, err := os.CreateTemp(dir, "."+base+".")
+	pattern := tempPattern(base)
+	removeLeftovers(dir, pattern, time.Now())
+	f, err := os.CreateTemp(dir, pattern)
 	if err != nil {
 		// The C gives up without saying anything when it cannot open the
 		// file. The caller decides what to do here instead.
@@ -322,7 +390,13 @@ func (h *history) write() error {
 	// way to use it, and checking each one would add a branch per line that
 	// can only repeat what Flush is about to say.
 	w := bufio.NewWriter(f)
-	for _, entry := range h.entries {
+	entries := h.entries
+	if h.fileLimited {
+		// The newest entries, as bash keeps the newest lines when it
+		// truncates the file to HISTFILESIZE (D99).
+		entries = entries[len(entries)-min(max(h.fileMax, 0), len(entries)):]
+	}
+	for _, entry := range entries {
 		line := escapeEntry(entry)
 		if line == "" {
 			// An entry with nothing left after escaping writes no line at
@@ -345,6 +419,66 @@ func (h *history) write() error {
 		return fmt.Errorf("replacing the history file %s: %w", h.name, err)
 	}
 	return nil
+}
+
+// leftoverAge is how old a temporary file of write must be before
+// removeLeftovers takes it away (D105).
+const leftoverAge = time.Hour
+
+// tempPattern returns the pattern that write gives os.CreateTemp for the
+// temporary file beside the history file called base.
+func tempPattern(base string) string {
+	return "." + base + "."
+}
+
+// removeLeftovers removes the temporary files that an earlier write left in
+// dir, as a program that was killed between making the file and renaming it
+// leaves one. It removes only a regular file whose name os.CreateTemp makes
+// from pattern, and only when the file last changed more than leftoverAge
+// before now, so that the file of a save that runs at the same time stays.
+// It works as well as it can: what it cannot read or remove stays. rline
+// sets no signal handler to remove the file when it is killed, so the next
+// save does it (D105).
+func removeLeftovers(dir, pattern string, now time.Time) {
+	d, err := os.Open(dir)
+	if err != nil {
+		return
+	}
+	// The names alone, so that only a name that matches costs a stat.
+	names, _ := d.Readdirnames(-1)
+	_ = d.Close()
+	for _, name := range names {
+		if !isTempName(name, pattern) {
+			continue
+		}
+		path := filepath.Join(dir, name)
+		info, err := os.Lstat(path)
+		if err != nil || !info.Mode().IsRegular() || now.Sub(info.ModTime()) <= leftoverAge {
+			continue
+		}
+		_ = os.Remove(path)
+	}
+}
+
+// isTempName reports whether os.CreateTemp can make the name from pattern.
+// It puts a random number of 32 bits, in decimal, in place of the last "*"
+// of pattern, or at its end when pattern has no "*". FormatUint writes the
+// number with no sign and no leading zero, so a name with either is not one
+// of its names.
+func isTempName(name, pattern string) bool {
+	prefix, suffix := pattern, ""
+	if i := strings.LastIndexByte(pattern, '*'); i >= 0 {
+		prefix, suffix = pattern[:i], pattern[i+1:]
+	}
+	digits, ok := strings.CutPrefix(name, prefix)
+	if !ok {
+		return false
+	}
+	if digits, ok = strings.CutSuffix(digits, suffix); !ok {
+		return false
+	}
+	n, err := strconv.ParseUint(digits, 10, 32)
+	return err == nil && strconv.FormatUint(n, 10) == digits
 }
 
 // readEntry reads one line and adds it to the list.

@@ -37,6 +37,14 @@ type Terminal struct {
 	// terminal that tmux runs in.
 	Needs []string
 
+	// Setup, when set, runs before the terminal opens, with the home
+	// directory of the run. It returns more of the terminal's environment.
+	Setup func(home string) ([]string, error)
+
+	// Stop, when set, runs after each run and before the first, and ends
+	// what the terminal leaves running when its window is killed.
+	Stop func()
+
 	// ByNameOnly leaves the terminal out of a run that names no terminal.
 	// It is outside the matrix of D60 and is kept for one job, such as foot
 	// for the README GIF.

@@ -17,12 +17,27 @@
 set -u
 file=$1 find=$2 replace=$3 pattern=${4:-}
 [ -f "$file" ] || { echo "no such file: $file"; exit 2; }
+file=$(cd "$(dirname "$file")" && pwd)/$(basename "$file") || exit 2
+
+# The tests that run are those of the module that holds the file. config/ and
+# _examples/transit are modules of their own, and `go test ./...` in the root
+# does not reach into them, so a mutation there was once reported NOT CAUGHT
+# while the tests of config caught it. The nearest go.mod above the file names
+# the module. The lock stays in the root of the repository, so that a run in
+# one module still owns the whole tree.
+root=$(cd "$(dirname "$0")/.." && pwd) || exit 2
+module=$(dirname "$file")
+while [ ! -f "$module/go.mod" ]; do
+    [ "$module" = / ] && { echo "no go.mod above $file"; exit 2; }
+    module=$(dirname "$module")
+done
+cd "$module" || exit 2
 
 # A run owns the tree while it lasts. Anything else reading the tree meanwhile
 # reads mutated code and reports failures that belong to neither test, which
 # has now happened once here and twice to the Windows session with its own
 # harness. A lock says so rather than leaving it to convention.
-lock=.mutate.lock
+lock=$root/.mutate.lock
 if ! mkdir "$lock" 2>/dev/null; then
     echo "another mutation run holds $lock: wait for it, or remove the directory if it is stale"
     exit 2

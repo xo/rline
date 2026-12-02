@@ -46,9 +46,19 @@ type env struct {
 	keys *keyDecoder
 	bb   *bbCode
 
+	// output is the console that term writes to, which has to be told to
+	// read escape sequences. It is nil when there is nothing to tell, which
+	// is everywhere but on a Windows console.
+	output *outputMode
+
 	// What the editor draws from.
 	history     *history
 	completions *completions
+
+	// line is the line being read, which walks the history, and nil
+	// between lines. A change that a program makes to the history while a
+	// line is read reaches it through historyChanged.
+	line *readline.Line
 
 	// The prompt, and the one used for the lines after the first.
 	promptMarker  string
@@ -78,8 +88,10 @@ type env struct {
 	// does not show (D53). It is empty when the variable is off.
 	modeString string
 
-	// highlighter marks up the line, and may be nil.
+	// highlighter marks up the line, and may be nil. highlighted is the
+	// text that it was last handed, for LineStyle.Edit (D128).
 	highlighter Highlighter
+	highlighted highlighted
 
 	// keymap turns keys into commands. A nil keymap is readline's default
 	// emacs keymap.
@@ -153,9 +165,29 @@ type env struct {
 	menu           *completionMenu
 	menuAutoTab    bool
 
-	// keepInterrupted leaves a line that Ctrl-C gave up on the screen, with
-	// ^C after it (D52).
-	keepInterrupted bool
+	// manualInterruptNewline leaves the newline after a line that Ctrl-C
+	// gave up to the program (D121).
+	manualInterruptNewline bool
+
+	// dumb says that the terminal is dumb, so that the line is drawn in one
+	// row with only carriage returns, backspaces and spaces, as readline
+	// draws it there (D119). oneRow says that the line is drawn in one row
+	// that scrolls sideways: on a dumb terminal, or with
+	// horizontal-scroll-mode on (D126). It is set when a line starts.
+	// dumbShown is what that row shows.
+	dumb      bool
+	oneRow    bool
+	dumbShown dumbState
+
+	// asking says that a question, such as whether to list many
+	// completions, shows below the line.
+	asking bool
+
+	// askedRows is the number of rows that the line had when the question
+	// was written below it, while the cursor is after the question. It is
+	// zero when the cursor is in the line, also after a resize drew the
+	// line again over the question (D136).
+	askedRows int
 
 	// manualHistory leaves every entry of the history to the program, as
 	// readline does, so that ReadLine adds no line itself (D72).
@@ -183,6 +215,26 @@ type env struct {
 	// stands (D89).
 	lineStale bool
 
+	// drawnText and drawnPos are the text and the cursor of the line as the
+	// last draw showed them, without a hint. A line that Ctrl-C gives up
+	// stays as the screen shows it, and keys typed after that draw are not
+	// drawn, as in bash (D122).
+	drawnText string
+	drawnPos  int
+
+	// moreInterrupted says that Ctrl-C came at --More--, below a list of
+	// completions, and gave the line up there (D122).
+	moreInterrupted bool
+
+	// question is the question below the line, such as whether to list
+	// many completions, when Ctrl-C gave the line up while it was asked
+	// (D122).
+	question string
+
+	// region is the active region of the line, which a draw shows between
+	// readline's two colors of it (D107).
+	region activeRegion
+
 	// drawnPrompt is the first row of the prompt as the screen shows it, or
 	// empty when it is not known to be there. A draw then moves the cursor
 	// past the prompt and does not write it again, as readline does (D90).
@@ -190,6 +242,12 @@ type env struct {
 	// that replay the bytes that the C wrote.
 	drawnPrompt    string
 	promptEachDraw bool
+
+	// skipRows is how many rows of the prompt in front of the next row that
+	// is drawn are above the screen, when a line taller than the terminal
+	// shows only some of its rows. The draw leaves out what those rows show
+	// (backlog items 105 and 106).
+	skipRows int
 
 	// atPrompt holds what RunAtPrompt asked to run, which another goroutine
 	// can add to, so promptMu guards it (D87). promptErr is the error that
@@ -209,30 +267,142 @@ type env struct {
 	hintDelay time.Duration
 }
 
-// promptWidth returns how wide the prompt is on the first row, and on the rows
-// after it.
+// promptWidth returns how wide the prompt is on the first row of the text,
+// and on the rows after it.
+//
+// A prompt wider than the terminal wraps onto rows of its own, which
+// promptRows counts, and the width on the first row of the text is what is
+// left of the prompt on the last of them, as readline lays it out.
 //
 // The continuation prompt is padded out to line up under the first one, unless
-// that is turned off or it is already wider.
+// that is turned off or it is already wider. A continuation prompt as wide as
+// the terminal or wider wraps onto rows of its own, which contRows counts, and
+// the width on the row of the text is what is left of it on the last of them,
+// as for the first prompt (backlog item 106).
 func (ev *env) promptWidth(e *editor.Editor, inExtra bool) (int, int) {
 	if inExtra {
 		return 0, 0
 	}
 	promptw := ev.firstWidth(e)
-	cmarkerw := shownWidth(ev.cpromptMarker)
-	if ev.rowPrompt != nil {
+	cpromptw := ev.contWidth(e)
+	// The first row starts where the program's output left the cursor. The
+	// rows after it start at the left edge, as psql's do.
+	promptw += ev.indent
+	if e.TermW > 0 {
+		promptw %= e.TermW
+		cpromptw %= e.TermW
+	}
+	return promptw, cpromptw
+}
+
+// contWidth returns how many columns the prompt in front of a row after the
+// first takes, before the terminal wraps it: the widest marker, or the
+// width of the first prompt that the rows line up under.
+func (ev *env) contWidth(e *editor.Editor) int {
+	cmarkerw := ev.shownWidth(ev.cpromptMarker)
+	if ev.rowPrompt != nil && !ev.oneRow {
 		// Every row after the first is as wide as the widest of their
-		// prompts, so that the layout has one width for them (D96).
+		// prompts, so that the layout has one width for them (D96). A
+		// line in one row has no rows after the first, and shows a
+		// newline as ^J (D126).
 		_, w := ev.rowPromptsFor(e.Input.String())
 		cmarkerw = max(cmarkerw, w)
 	}
 	cpromptw := ev.alignWidth(e)
+	if e.TermW > 0 {
+		cpromptw %= e.TermW
+	}
 	if !ev.multilineIndent || cpromptw < cmarkerw {
 		cpromptw = cmarkerw
 	}
-	// The first row starts where the program's output left the cursor. The
-	// rows after it start at the left edge, as psql's do.
-	return ev.indent + promptw, cpromptw
+	return cpromptw
+}
+
+// contRows returns how many rows the prompt in front of a row after the
+// first fills on its own, above the row that its text is on. It is zero
+// unless that prompt is as wide as the terminal or wider (backlog item 106).
+func (ev *env) contRows(e *editor.Editor) int {
+	if e.TermW <= 0 {
+		return 0
+	}
+	return ev.contWidth(e) / e.TermW
+}
+
+// screenRows returns the row of the screen that each row of the text is on,
+// counted from the first row of the prompt, in order: input holds the rows
+// of the line, and extra those of what is shown below it. A row of the text
+// comes after the rows that a wide prompt in front of it fills on its own
+// (backlog items 84 and 106). The second result gives the first of those
+// rows for each row of the text, which is the row itself when its prompt
+// fits.
+func (ev *env) screenRows(e *editor.Editor, input *text.Buffer, promptw, cpromptw, extraRows int) ([]int, []int) {
+	contRows := ev.contRows(e)
+	var start, block []int
+	row := ev.promptRows(e)
+	ev.eachRow(input, e.TermW, promptw, cpromptw, func(s []byte, r, rowStart, _, _ int, _ bool) bool {
+		first := 0
+		if r > 0 {
+			row++
+			first = row
+			// In readline's layout a row that only wraps has no prompt
+			// (D91).
+			if !ev.noWrapMark || (rowStart > 0 && s[rowStart-1] == '\n') {
+				row += contRows
+			}
+		}
+		start, block = append(start, row), append(block, first)
+		return false
+	})
+	for range extraRows {
+		row++
+		start, block = append(start, row), append(block, row)
+	}
+	return start, block
+}
+
+// windowTop returns the first row of the line that the screen shows, for a
+// line of rows rows with the cursor on the row cur, on a terminal height rows
+// high, when the screen showed the rows from top before. Rows are counted
+// from the first row of the prompt. A line that fits shows every row. A line
+// taller than the terminal shows the same rows while the cursor stays among
+// them, also when the line gets shorter and leaves rows empty at the bottom.
+// When the cursor leaves them, the screen shows the rows that end with
+// the row of the cursor, or the first rows of the line. bash 5.3 showed
+// these on 2026-11-30 (backlog item 105).
+func windowTop(cur, rows, height, top int) int {
+	switch {
+	case rows <= height:
+		return 0
+	case cur >= top && cur < top+height:
+		return top
+	}
+	return max(cur-height+1, 0)
+}
+
+// shownTop returns the first row of the line that the screen shows now, as
+// the last draw left it. A line that something else drew, or that the
+// terminal scrolled, has the cursor on the bottom row of the screen when it
+// is taller than the terminal.
+func shownTop(e *editor.Editor, height int) int {
+	top := e.TopRow
+	if e.CurRows <= height || e.CurRow < top || e.CurRow >= top+height {
+		top = max(e.CurRow-height+1, 0)
+		if e.CurRows <= height {
+			top = 0
+		}
+	}
+	return top
+}
+
+// promptRows returns how many rows the prompt fills on its own, above the
+// row that the text starts on. It is zero unless the prompt is as wide as the
+// terminal or wider, and then the terminal wraps it onto more rows. readline
+// counts those rows when it moves over the line, and so does rline.
+func (ev *env) promptRows(e *editor.Editor) int {
+	if e.TermW <= 0 {
+		return 0
+	}
+	return (ev.indent + ev.firstWidth(e)) / e.TermW
 }
 
 // rowPromptsFor returns the prompt of each row of s that starts after a
@@ -249,7 +419,7 @@ func (ev *env) rowPromptsFor(s string) ([]string, int) {
 		}
 		p := ev.rowPrompt(s[:i+1])
 		ev.rowPrompts = append(ev.rowPrompts, p)
-		ev.rowPromptW = max(ev.rowPromptW, shownWidth(p))
+		ev.rowPromptW = max(ev.rowPromptW, ev.shownWidth(p))
 	}
 	ev.rowPromptText, ev.hasRowPrompts = s, true
 	return ev.rowPrompts, ev.rowPromptW
@@ -258,7 +428,7 @@ func (ev *env) rowPromptsFor(s string) ([]string, int) {
 // firstWidth returns how many columns the prompt takes in front of the first
 // row: the mode string, the prompt text and the marker.
 func (ev *env) firstWidth(e *editor.Editor) int {
-	return shownWidth(ev.modeString) + shownWidth(e.PromptText) + shownWidth(ev.promptMarker)
+	return ev.shownWidth(ev.modeString) + ev.shownWidth(e.PromptText) + ev.shownWidth(ev.promptMarker)
 }
 
 // alignWidth returns the width that the rows after the first line up under:
@@ -328,19 +498,51 @@ func (ev *env) writePrompt(e *editor.Editor, row int, marker string, inExtra boo
 	if row == 0 {
 		whole := ev.modeString + "\x00" + e.PromptText + "\x00" + ev.promptMarker
 		if ev.drawnPrompt == whole && !ev.promptEachDraw {
-			// The prompt is on the screen already (D90).
+			// The prompt is on the screen already (D90). A prompt wider
+			// than the terminal ends on a row below this one, and the
+			// rows of it above the screen are not there to move past.
+			if rows := ev.promptRows(e); rows > 0 {
+				promptw, _ := ev.promptWidth(e, inExtra)
+				ev.term.down(rows - ev.skipRows)
+				ev.term.startOfLine()
+				ev.term.right(promptw)
+				ev.skipRows = 0
+				return
+			}
 			ev.term.right(ev.firstWidth(e))
 			return
 		}
-		defer func() { ev.drawnPrompt = whole }()
-		ev.writeModeString()
+		defer func() {
+			ev.drawnPrompt = whole
+			// A prompt that ends at the edge of the terminal leaves the
+			// cursor on its last column, and the next character would go
+			// to the next row. A space and a carriage return take the
+			// cursor there now, so that the row it is on is the row that
+			// the text starts on. bash 5.3 writes the same.
+			if w, _ := ev.promptWidth(e, inExtra); w == 0 && ev.promptRows(e) > 0 {
+				ev.term.write(" \r")
+			}
+		}()
+	}
+	// The rows of the prompt above the screen are left out, and the draw
+	// starts at the top of the screen with the row after them. A prompt
+	// that fills a row of its own starts at the left edge, below the
+	// program's output (D67), so that a row of it is a row of the terminal.
+	skip := ev.skipRows * e.TermW
+	ev.skipRows = 0
+	if row == 0 {
+		// The mode string goes straight to the terminal and not through
+		// the markup, because a bracket in an escape sequence is not a
+		// tag. rline sends no sequence of its own, so a cursor shape set
+		// here stays until the mode string changes it (D53).
+		ev.writeShownFrom(ev.modeString, &skip)
 	}
 	// The prompt and its markers are plain text, as everything a Session
 	// writes is, so a bracket in them is not a tag (D67). An escape sequence
 	// in them goes to the terminal as it is.
 	ev.bb.styleOpen("rline-prompt")
 	if row == 0 {
-		ev.writeShown(e.PromptText)
+		ev.writeShownFrom(e.PromptText, &skip)
 		marker = ev.promptMarker
 	} else {
 		// Pad the marker out to the width of the rows after the first, so
@@ -349,13 +551,49 @@ func (ev *env) writePrompt(e *editor.Editor, row int, marker string, inExtra boo
 		if marker == "" {
 			marker = ev.cpromptMarker
 		}
-		_, cpromptw := ev.promptWidth(e, false)
-		if w := shownWidth(marker); w < cpromptw {
-			ev.term.writeRepeat(" ", cpromptw-w)
+		if pad := ev.contWidth(e) - ev.shownWidth(marker); pad > 0 {
+			ev.writeShownFrom(strings.Repeat(" ", pad), &skip)
 		}
 	}
-	ev.writeShown(marker)
+	ev.writeShownFrom(marker, &skip)
 	ev.bb.styleClose("")
+	// A prompt of a row after the first that ends at the edge of the
+	// terminal leaves the cursor on its last column, and a space and a
+	// carriage return take it to the row of the text, as for the first
+	// prompt (backlog item 106).
+	if row > 0 && e.TermW > 0 && ev.contRows(e) > 0 && ev.contWidth(e)%e.TermW == 0 {
+		ev.term.write(" \r")
+	}
+}
+
+// writeShownFrom writes s as writeShown does, and leaves out the first *skip
+// columns of what the terminal shows, which it takes off *skip. What takes
+// no columns is written, so that the colors of a prompt stay.
+func (ev *env) writeShownFrom(s string, skip *int) {
+	if *skip <= 0 {
+		ev.writeShown(s)
+		return
+	}
+	enc := ev.charset()
+	promptParts(s, func(part string, shown bool) {
+		if !shown || *skip <= 0 {
+			ev.term.write(part)
+			return
+		}
+		b := []byte(part)
+		for i := 0; i < len(b); {
+			next, w := enc.NextOfs(b, i)
+			if next <= 0 {
+				break
+			}
+			if w == 0 || *skip <= 0 {
+				ev.term.write(part[i : i+next])
+			} else {
+				*skip -= w
+			}
+			i += next
+		}
+	})
 }
 
 // writePromptLines writes the lines of the prompt that come before its last
@@ -440,11 +678,12 @@ func promptParts(s string, fn func(part string, shown bool)) {
 
 // shownWidth returns how many columns s takes on the screen, leaving out what
 // is between the bytes 1 and 2.
-func shownWidth(s string) int {
+func (ev *env) shownWidth(s string) int {
 	w := 0
+	enc := ev.charset()
 	promptParts(s, func(part string, shown bool) {
 		if shown {
-			w += text.StrWidth([]byte(part))
+			w += enc.StrWidth([]byte(part))
 		}
 	})
 	return w
@@ -457,17 +696,113 @@ func (ev *env) writeShown(s string) {
 	})
 }
 
-// writeModeString writes the mode string in front of the prompt. It goes
-// straight to the terminal and not through the markup, because a bracket in
-// an escape sequence is not a tag. rline sends no sequence of its own, so a
-// cursor shape set here stays until the mode string changes it (D53).
-func (ev *env) writeModeString() {
-	ev.writeShown(ev.modeString)
+// activeRegion is the part of the line that readline shows as the active
+// region, from start to end in bytes, and the two strings that are written
+// before it and after it (D107). The zero value shows no region.
+type activeRegion struct {
+	start, end           int
+	startColor, endColor string
 }
 
-// refreshRows draws the rows of text between firstRow and lastRow.
+// regionOf returns the active region of l. A region that is empty, or whose
+// two colors are both empty, shows nothing, so it is the zero value, and the
+// line is drawn as it is without one.
+func regionOf(l *readline.Line) activeRegion {
+	start, end, ok := l.Region()
+	startColor, endColor := l.RegionColors()
+	if !ok || start == end || startColor == "" && endColor == "" {
+		return activeRegion{}
+	}
+	return activeRegion{start: start, end: end, startColor: startColor, endColor: endColor}
+}
+
+// writeRow writes the text of a row that starts at the byte rowStart of the
+// line, with the attributes all of the line, or plain when all is nil. The
+// part of the row in the region r is written between the two colors of the
+// region, without the attributes, as readline draws it. The colors go out as
+// they are, with color off too, because readline writes them whatever the
+// colors of the program.
+func (ev *env) writeRow(enc text.Encoding, rowText string, all []ansi.Attr, rowStart int, r activeRegion) {
+	write := func(from, to int) {
+		if from >= to {
+			return
+		}
+		if all == nil {
+			ev.term.write(shownText(enc, rowText[from:to], nil))
+			return
+		}
+		attrs := all[rowStart+from : rowStart+to]
+		ev.term.writeFormatted(shownText(enc, rowText[from:to], &attrs), attrs)
+	}
+	from := min(max(r.start-rowStart, 0), len(rowText))
+	to := min(max(r.end-rowStart, 0), len(rowText))
+	if from >= to {
+		write(0, len(rowText))
+		return
+	}
+	write(0, from)
+	ev.term.writeRaw(r.startColor)
+	ev.term.write(shownText(enc, rowText[from:to], nil))
+	ev.term.writeRaw(r.endColor)
+	write(to, len(rowText))
+}
+
+// shownText returns s as enc shows it: each byte that enc shows in octal is
+// a backslash and three octal digits, as readline writes it with
+// output-meta off (D112). When attrs is not nil, it holds an attribute for
+// each byte of s, and each of the four bytes gets the attribute of the byte
+// it stands for.
+func shownText(enc text.Encoding, s string, attrs *[]ansi.Attr) string {
+	high := false
+	for i := range len(s) {
+		high = high || s[i] > 0x7F
+	}
+	if enc&text.OctalMeta == 0 || !high {
+		return s
+	}
+	b := []byte(s)
+	var out []byte
+	var outAttrs []ansi.Attr
+	for pos := 0; pos < len(b); {
+		ofs, _ := enc.NextOfs(b, pos)
+		if ofs <= 0 {
+			break
+		}
+		for i := pos; i < pos+ofs; i++ {
+			n := 1
+			if enc.IsOctal(b[pos : pos+ofs]) {
+				out = fmt.Appendf(out, "\\%03o", b[i])
+				n = 4
+			} else {
+				out = append(out, b[i])
+			}
+			if attrs != nil {
+				for range n {
+					outAttrs = append(outAttrs, (*attrs)[i])
+				}
+			}
+		}
+		pos += ofs
+	}
+	if attrs != nil {
+		*attrs = outAttrs
+	}
+	return string(out)
+}
+
+// wrapMark is drawn at the end of a row that filled the terminal rather than
+// being ended by the user.
+//
+// The C picks the glyph at compile time: a return symbol on macOS and a left
+// arrow everywhere else. rline draws the left arrow on every system (D114),
+// so on macOS it departs from the C. The redraws in testdata/default/ were
+// recorded on Linux, and every system replays them.
+const wrapMark = "[rline-dim]←"
+
+// refreshRows draws the rows of text between firstRow and lastRow, with the
+// part of the text in the region r shown as the active region.
 func (ev *env) refreshRows(e *editor.Editor, input *text.Buffer, attrs *ansi.AttrBuf,
-	promptw, cpromptw int, inExtra bool, firstRow, lastRow int,
+	promptw, cpromptw int, inExtra bool, firstRow, lastRow int, r activeRegion,
 ) {
 	afterWrap := false
 	// lines counts the rows that start after a newline, to find each one's
@@ -501,13 +836,18 @@ func (ev *env) refreshRows(e *editor.Editor, input *text.Buffer, attrs *ansi.Att
 		// A row that fills the terminal is not cleared to its end, because
 		// the cursor waits at its last column and the clear would take the
 		// last character (D91).
-		full := ev.noWrapMark && startWidth+text.StrWidth([]byte(rowText)) >= e.TermW
-		if attrs == nil || (ev.highlighter == nil && !ev.braceMatching) {
-			ev.term.write(rowText)
-		} else {
-			all := attrs.Extend(rowStart + rowLen)
-			ev.term.writeFormatted(rowText, all[rowStart:rowStart+rowLen])
+		full := ev.noWrapMark && startWidth+input.Encoding().StrWidth([]byte(rowText)) >= e.TermW
+		// The C reads the attributes only while highlighting or brace
+		// matching is on, and draws the hint and the menu plain otherwise.
+		// rline has no switch for highlighting, so a program with no
+		// highlighter and brace matching off got a plain hint and menu.
+		// The hint and what shows below the line keep their styles here
+		// (backlog item 136).
+		var all []ansi.Attr
+		if attrs != nil && (inExtra || ev.highlighter != nil || ev.braceMatching || e.Hint.Len() > 0) {
+			all = attrs.Extend(rowStart + rowLen)
 		}
+		ev.writeRow(input.Encoding(), rowText, all, rowStart, r)
 		if row < lastRow {
 			if isWrap && ev.ttyIsUTF8() && !ev.noWrapMark {
 				// A row that ended because it filled the terminal is marked,
@@ -531,12 +871,64 @@ func (ev *env) ttyIsUTF8() bool {
 	return ev.keys == nil || ev.keys.isUTF8
 }
 
+// charset returns how the bytes that are written to the terminal make
+// characters: one byte each when it does not send UTF-8 (D111). The prompt
+// and the program's output are measured so. readline writes them as they
+// are, and shows no byte of them in octal.
+func (ev *env) charset() text.Encoding {
+	if ev.ttyIsUTF8() {
+		return text.UTF8
+	}
+	return text.SingleByte
+}
+
+// encoding returns how the bytes of the line make characters on this
+// terminal, and how they are shown. On a terminal that does not send UTF-8
+// each byte is one character (D111). In the C and POSIX locales a byte above
+// 0x7f is no letter, and with output-meta off it is shown in octal (D112).
+func (ev *env) encoding() text.Encoding {
+	enc := ev.charset()
+	if ev.keys != nil && ev.keys.cLocale {
+		enc |= text.ASCII
+	}
+	if on, _ := ev.lineVars()["output-meta"].(bool); !on {
+		enc |= text.OctalMeta
+	}
+	return enc
+}
+
+// localeVars returns the variables of readline that follow the locale, with
+// the values that readline gives them in it. bash 5.3 printed convert-meta
+// on and the other three off in the C and POSIX locales on 2026-11-30, and
+// the other way around in a locale of UTF-8 or Latin-1 (D112). No terminal
+// at all counts as UTF-8.
+func (ev *env) localeVars() map[string]any {
+	c := ev.keys != nil && ev.keys.cLocale
+	return map[string]any{
+		"convert-meta": c,
+		"input-meta":   !c,
+		"meta-flag":    !c,
+		"output-meta":  !c,
+	}
+}
+
 // refresh draws the whole line, the hint inside it and anything shown below
 // it, and puts the cursor back where it belongs.
 func (ev *env) refresh(e *editor.Editor) {
+	if ev.oneRow {
+		ev.drawnText, ev.drawnPos = e.Input.String(), e.Pos
+		ev.refreshDumb(e)
+		return
+	}
+	if ev.askedRows > 0 {
+		// The cursor is after a question on a row of its own, and the
+		// line is drawn again after the answer (D134).
+		return
+	}
+	ev.drawnText, ev.drawnPos = e.Input.String(), e.Pos
 	promptw, cpromptw := ev.promptWidth(e, false)
 
-	runHighlight(ev.bb, e.Input.String(), &e.Attrs, ev.highlighter)
+	runHighlight(ev.bb, e.Input.String(), &e.Attrs, ev.highlighter, &ev.highlighted)
 	if ev.braceMatching {
 		highlightMatchBraces(e.Input.String(), &e.Attrs, e.Pos, ev.opts.MatchPairs,
 			ev.bb.style("rline-bracematch"), ev.bb.style("rline-error"))
@@ -544,6 +936,8 @@ func (ev *env) refresh(e *editor.Editor) {
 
 	// The hint goes into the line itself while it is drawn, and comes back out
 	// at the end, so that everything below measures it as part of the text.
+	// Only a typed character brings a hint, and it ends the active region,
+	// so the two are never drawn together.
 	if e.Hint.Len() > 0 {
 		e.Attrs.InsertAt(e.Pos, e.Hint.Len(), ev.bb.style("rline-hint"))
 		e.Input.InsertAt(e.Hint.String(), e.Pos)
@@ -553,6 +947,7 @@ func (ev *env) refresh(e *editor.Editor) {
 	var extra *text.Buffer
 	if e.Extra.Length() > 0 {
 		extra = &text.Buffer{}
+		extra.SetEncoding(e.Extra.Encoding())
 		if e.HintHelp.Len() > 0 {
 			ev.bb.appendTo(e.HintHelp.String(), extra, &e.AttrsExtra)
 		}
@@ -564,51 +959,74 @@ func (ev *env) refresh(e *editor.Editor) {
 	if extra != nil {
 		rowsExtra, _ = ev.rowColAt(extra, e.TermW, 0, 0, 0)
 	}
+	// The row of the screen that each row of the text is on, counted from
+	// the first row of the prompt, and where the prompt in front of it
+	// starts. A prompt as wide as the terminal or wider fills rows of its
+	// own above the row of the text, so CurRows and CurRow count rows of the
+	// screen.
+	start, block := ev.screenRows(e, &e.Input, promptw, cpromptw, rowsExtra)
 	rows := rowsInput + rowsExtra
+	total := start[rows-1] + 1
+	cur := start[rc.Row]
 
-	// Draw at most a screen full, keeping the cursor in view.
+	// Draw at most a screen full, keeping the cursor in view. top and bottom
+	// are the first and the last row of the screen that the draw shows, and
+	// firstRow and lastRow the rows of the text on them. A row whose prompt
+	// starts above top is drawn without the rows of its prompt there. When
+	// the line goes past the bottom of the screen, a row whose prompt does
+	// not fit above bottom is not drawn.
 	termh := ev.term.height
-	firstRow, lastRow := 0, rows-1
-	if rows > termh {
-		firstRow = max(rc.Row-termh+1, 0)
-		lastRow = firstRow + termh - 1
+	oldTop := shownTop(e, termh)
+	top := windowTop(cur, total, termh, oldTop)
+	bottom := min(total, top+termh) - 1
+	firstRow, lastRow := 0, 0
+	for r := range rows {
+		if start[r] < top {
+			firstRow = r + 1
+		}
+		if start[r] <= bottom {
+			lastRow = r
+		}
 	}
-	if firstRow > 0 {
-		// The first row, and the prompt in it, are not drawn, and another
-		// row takes their place on the screen (D90).
+	// The draw starts where the last one did, which a line taller than the
+	// terminal showed from the top of the screen.
+	if top != oldTop || firstRow > 0 {
+		// The prompt is not where the last draw left it, or not on the
+		// screen at all, and another row takes its place (D90).
 		ev.drawnPrompt = ""
 	}
+	ev.skipRows = max(top-block[firstRow], 0)
 
 	was := ev.term.setBufferMode(buffered)
 
 	// Go back to the first row of what was drawn last time, and to the
 	// column it starts in.
 	ev.term.startOfLine()
-	ev.term.up(min(e.CurRow, termh-1))
-	if firstRow == 0 {
+	ev.term.up(e.CurRow - oldTop)
+	if top == 0 {
 		ev.term.right(ev.indent)
 	}
 
-	ev.refreshRows(e, &e.Input, &e.Attrs, promptw, cpromptw, false, firstRow, lastRow)
+	ev.refreshRows(e, &e.Input, &e.Attrs, promptw, cpromptw, false, firstRow, lastRow, ev.region)
 	if rowsExtra > 0 {
 		ev.refreshRows(e, extra, &e.AttrsExtra, 0, 0, true,
-			max(firstRow-rowsInput, 0), lastRow-rowsInput)
+			max(firstRow-rowsInput, 0), lastRow-rowsInput, activeRegion{})
 	}
+	ev.skipRows = 0
 
-	// Wipe any rows that were used last time and are not needed now.
-	drawn := lastRow - firstRow + 1
-	if drawn < termh && rows < e.CurRows {
-		for clear := e.CurRows - rows; drawn < termh && clear > 0; clear-- {
-			drawn++
-			ev.term.writeln("")
-			ev.term.clearLine()
-		}
+	// Wipe any rows that were used last time and are not needed now, and
+	// the rows at the bottom of the screen that the prompt of a row that is
+	// not drawn would fill.
+	at := start[lastRow]
+	for end := min(max(e.CurRows, total), top+termh) - 1; at < end; at++ {
+		ev.term.writeln("")
+		ev.term.clearLine()
 	}
 
 	// Put the cursor back where the text says it should be.
 	ev.term.startOfLine()
-	ev.term.up(firstRow + drawn - 1 - rc.Row)
-	ev.term.right(rc.Col + ev.rowStartWidth(&e.Input, rc, promptw, cpromptw))
+	ev.term.up(at - cur)
+	ev.cursorTo(e, rc, promptw, cpromptw)
 	ev.term.flush()
 	ev.term.setBufferMode(was)
 
@@ -618,14 +1036,50 @@ func (ev *env) refresh(e *editor.Editor) {
 	e.Attrs.Clear()
 	e.AttrsExtra.Clear()
 
-	e.CurRows = rows
-	e.CurRow = rc.Row
+	e.CurRows = total
+	e.CurRow = cur
+	e.TopRow = top
+}
+
+// cursorTo moves the cursor from the left edge of its row to the column of
+// the position rc, while the hint is still in the line.
+//
+// In a locale whose characters are one byte each, with output-meta on, a
+// byte above 0x7f goes out as it is, and the terminal decides how many
+// columns it takes (D112). rline counts one column for each byte, but a
+// terminal that reads UTF-8 shows the two bytes of é in one column, so a move
+// to the column that rline counted lands to the right of the cursor. readline
+// moves right by writing the text again, which leaves the cursor where the
+// terminal put it. rline does the same when the text before the cursor on
+// its row holds such a byte (D137).
+func (ev *env) cursorTo(e *editor.Editor, rc text.RowCol, promptw, cpromptw int) {
+	startw := ev.rowStartWidth(&e.Input, rc, promptw, cpromptw)
+	enc := e.Input.Encoding()
+	before := e.Input.String()[rc.RowStart:e.Pos]
+	high := false
+	for i := range len(before) {
+		high = high || before[i] > 0x7F
+	}
+	if enc&text.SingleByte == 0 || enc&text.OctalMeta != 0 || !high {
+		ev.term.right(startw + rc.Col)
+		return
+	}
+	ev.term.right(startw)
+	var all []ansi.Attr
+	if ev.highlighter != nil || ev.braceMatching || e.Hint.Len() > 0 {
+		all = e.Attrs.Extend(e.Input.Length())
+	}
+	ev.writeRow(enc, before, all, rc.RowStart, ev.region)
 }
 
 // clear wipes the rows the line is drawn on.
 func (ev *env) clear(e *editor.Editor) {
 	// The rows go, the prompt with them (D90).
 	ev.drawnPrompt = ""
+	if ev.oneRow {
+		ev.clearDumb()
+		return
+	}
 	ev.term.attrReset()
 	ev.term.up(e.CurRow)
 	for range e.CurRows {
@@ -640,6 +1094,24 @@ func (ev *env) clearScreen(e *editor.Editor) {
 	// The clear wipes what the program wrote in front of the prompt, so the
 	// prompt moves to the left edge.
 	ev.indent = 0
+	switch {
+	case ev.dumb:
+		// A dumb terminal cannot be cleared. readline goes to a new row
+		// and writes the whole line there (D119).
+		ev.term.writeln("")
+		ev.writePromptLines()
+		ev.dumbFresh()
+		ev.refresh(e)
+		return
+	case ev.oneRow:
+		// bash clears the screen and writes the row at the top, with the
+		// margin worked out again (D126).
+		ev.term.write(ansi.CSI + "H" + ansi.CSI + "2J")
+		ev.writePromptLines()
+		ev.dumbFresh()
+		ev.refresh(e)
+		return
+	}
 	rows := e.CurRows
 	e.CurRows = ev.term.height - 1
 	ev.clear(e)
@@ -668,6 +1140,10 @@ func (ev *env) release(e *editor.Editor, rl *readline.Line, fn func(io.ReadWrite
 	ev.keys.endRaw()
 	err := fn(releasedTerminal{ev: ev})
 	ev.term.flush()
+	// fn can run a program that turned escape sequences off.
+	if rerr := ev.output.ensure(); rerr != nil {
+		return errors.Join(err, rerr)
+	}
 	if rerr := ev.keys.startRaw(); rerr != nil {
 		return errors.Join(err, fmt.Errorf("switching the terminal to raw mode: %w", rerr))
 	}
@@ -718,12 +1194,19 @@ func (ev *env) bracesShown(e *editor.Editor, pos int) bool {
 // moveToEnd puts the cursor at the end of the line that is drawn, without
 // drawing it again, as readline does when a line is finished (D89).
 func (ev *env) moveToEnd(e *editor.Editor) {
+	if ev.oneRow {
+		// In one row readline leaves the cursor where it is, and the
+		// newline goes there (D119, D126).
+		return
+	}
 	promptw, cpromptw := ev.promptWidth(e, false)
 	_, rc := ev.rowColAt(&e.Input, e.TermW, promptw, cpromptw, e.Pos)
-	ev.term.down(rc.Row - e.CurRow)
+	start, _ := ev.screenRows(e, &e.Input, promptw, cpromptw, 0)
+	row := start[rc.Row]
+	ev.term.down(row - e.CurRow)
 	ev.term.startOfLine()
 	ev.term.right(rc.Col + ev.rowStartWidth(&e.Input, rc, promptw, cpromptw))
-	e.CurRow = rc.Row
+	e.CurRow = row
 	ev.term.flush()
 }
 
@@ -795,6 +1278,21 @@ func (ev *env) runAtPrompt(e *editor.Editor, rl *readline.Line) error {
 	ev.startAfterOutput(e)
 	ev.refresh(e)
 	return nil
+}
+
+// wokenInSequence runs what a wake or a change of size asked for, while the
+// decoder waits until the next byte of a key sequence comes, and reports
+// whether the wait goes on. It goes on, as readline goes on waiting after a
+// trap at its prompt, unless what ran ended the line or there is no
+// terminal that can wake.
+func (ev *env) wokenInSequence(e *editor.Editor, rl *readline.Line) bool {
+	if ev.keys.ctrl == nil {
+		return false
+	}
+	if ev.keys.resizeEvent() {
+		ev.resize(e)
+	}
+	return ev.runAtPrompt(e, rl) == nil
 }
 
 // releasedTerminal is the terminal while a command has it: it reads what the
@@ -925,10 +1423,27 @@ func (ev *env) extendHint(e *editor.Editor, hint string) {
 // resize works out the new layout after the terminal changed size, and
 // reports whether it did change.
 func (ev *env) resize(e *editor.Editor) bool {
+	oldH := ev.term.height
 	ev.term.updateDim()
+	if ev.askedRows > 0 && !ev.oneRow {
+		// bash draws the line again for a change of the rows too. With no
+		// terminal to ask, every key looks like a change, and only a real
+		// one counts.
+		if e.TermW == ev.term.width && oldH == ev.term.height {
+			return false
+		}
+		ev.resizeAtQuestion(e)
+		return true
+	}
 	newW := ev.term.width
 	if e.TermW == newW {
 		return false
+	}
+	if ev.oneRow {
+		// The line is one row, which is written again at the new width.
+		e.TermW = newW
+		ev.resizeDumb(e)
+		return true
 	}
 	// The terminal may have moved the rows, the prompt with them (D90).
 	ev.drawnPrompt = ""
@@ -938,15 +1453,20 @@ func (ev *env) resize(e *editor.Editor) bool {
 	var extra *text.Buffer
 	if e.Extra.Length() > 0 {
 		extra = &text.Buffer{}
+		extra.SetEncoding(e.Extra.Encoding())
 		if e.HintHelp.Len() > 0 {
 			ev.bb.appendTo(e.HintHelp.String(), extra, nil)
 		}
 		ev.bb.appendTo(e.Extra.String(), extra, nil)
 	}
-	rowsInput, rc := e.Input.WrappedRowColAtPos(e.TermW, newW, promptw, cpromptw, e.Pos)
+	// The rows are measured as they were drawn: in the layout in use, below
+	// the rows that a wide prompt filled on its own (D91).
+	// The prompt of each row after the first spills over them in the same
+	// way (backlog item 122).
+	rowsInput, rc := e.Input.ResizedRowColAtPos(ev.noWrapMark, e.TermW, newW, ev.promptRows(e), ev.contRows(e), promptw, cpromptw, e.Pos)
 	rowsExtra := 0
 	if extra != nil {
-		rowsExtra, _ = extra.WrappedRowColAtPos(e.TermW, newW, 0, 0, 0)
+		rowsExtra, _ = extra.ResizedRowColAtPos(ev.noWrapMark, e.TermW, newW, 0, 0, 0, 0, 0)
 	}
 	rows := rowsInput + rowsExtra
 	e.CurRow = rc.Row
@@ -978,6 +1498,34 @@ func (ev *env) readKey(e *editor.Editor) key.Code {
 	return ev.keys.read()
 }
 
+// keyTimeout is what nextKey returns when no key came within the wait for
+// more of a sequence. It is rline's own, as keyPaste is.
+const keyTimeout = key.Virt + 0x203
+
+// nextKey waits for the next key. When the keys that the line holds are bound
+// and could also go on to a longer sequence, it waits only as long as the
+// line says, and returns keyTimeout when no key came, as readline waits
+// keyseq-timeout (D98). A lone Esc already waited in the decoder, so it does
+// not wait again.
+func (ev *env) nextKey(e *editor.Editor, l *readline.Line) key.Code {
+	d, ok := l.PendingWait()
+	if !ok || ev.menu != nil {
+		return ev.readKey(e)
+	}
+	if ev.keys.waited {
+		ev.keys.waited = false
+		return keyTimeout
+	}
+	c, ok := ev.keys.readTimeout(d)
+	switch {
+	case ok:
+		return c
+	case ev.keys.ended():
+		return key.EventStop
+	}
+	return keyTimeout
+}
+
 // readLine puts the terminal into raw mode, reads one line, and puts the
 // terminal back.
 //
@@ -987,6 +1535,9 @@ func (ev *env) readKey(e *editor.Editor) key.Code {
 // the key that ends a line.
 func (ev *env) readLine(promptText string) (string, bool, error) {
 	paste := ev.keys.setPaste(ev.bracketedPaste())
+	if err := ev.output.ensure(); err != nil {
+		return "", false, err
+	}
 	if err := ev.keys.startRaw(); err != nil {
 		return "", false, fmt.Errorf("switching the terminal to raw mode: %w", err)
 	}
@@ -1003,8 +1554,14 @@ func (ev *env) readLine(promptText string) (string, bool, error) {
 	// input the cursor stays on the line, as readline leaves it, so that
 	// bash writes "exit" after the prompt (D74). With bracketed paste on,
 	// readline moves below the line there too, after it turns paste mode
-	// off, and so does rline (D78).
-	if (ok || paste) && !ev.released && ev.promptErr == nil {
+	// off, and so does rline (D78). The C always moves below the line, so
+	// on the Windows console, which has no bracketed paste, rline departs
+	// from it, as docs/PORT.md lists.
+	// With WithManualInterruptNewline the program writes the newline after
+	// a line that Ctrl-C gave up, as bash writes it after the SIGINT trap
+	// (D121).
+	manual := c == key.CtrlC && ev.manualInterruptNewline
+	if (ok || paste) && !ev.released && ev.promptErr == nil && !manual {
 		ev.term.writeln("")
 	}
 	ev.released = false
@@ -1037,15 +1594,41 @@ func (ev *env) readLine(promptText string) (string, bool, error) {
 func (ev *env) runEditLoop(e *editor.Editor) key.Code {
 	ev.ensureKeymaps()
 	ev.menu, ev.menuAutoTab = nil, false
+	ev.region = activeRegion{}
+	ev.asking, ev.askedRows = false, 0
 	hist := ev.readlineHistory()
 	l := readline.New(ev.keymap, hist)
+	ev.line = l
+	defer func() { ev.line = nil }()
 	l.SetKeymaps(ev.keymap, ev.viInsert, ev.viCommand)
 	l.SetHandler(func(name string, c key.Code) bool { return ev.command(e, l, name, c) })
 	l.SetCommandNames(append(rlineOnly(), slices.Sorted(maps.Keys(ev.commands))...))
 	l.SetCompleter(ev.candidates)
-	l.Configure(ev.lineVars())
+	vars := ev.lineVars()
+	l.Configure(vars)
+	enc := ev.encoding()
+	e.Input.SetEncoding(enc)
+	e.Extra.SetEncoding(enc)
+	l.SetEncoding(enc)
+	ev.bb.charset = ev.charset()
 	l.SetEditingMode(ev.viMode)
+	// With convert-meta on, the decoder hands over each byte above 0x7f on
+	// its own, and the line reads it as a key with Meta (D112).
+	ev.keys.convertMeta, _ = vars["convert-meta"].(bool)
+	defer func() { ev.keys.convertMeta = false }()
 	l.SetSearchString(ev.lastSearch)
+	// The decoder waits for the rest of a sequence after an escape as the
+	// line says (D98). isocline's menu takes Esc on its own, and waits for
+	// the byte after it as long as the decoder waited before D98.
+	ev.keys.seqWait = func(keys ...key.Code) time.Duration {
+		if ev.menu != nil && len(keys) == 1 {
+			return ev.keys.escInitialTimeout
+		}
+		return l.SeqWait(keys...)
+	}
+	defer func() { ev.keys.seqWait = nil }()
+	ev.keys.woken = func() bool { return ev.wokenInSequence(e, l) }
+	defer func() { ev.keys.woken = nil }()
 	if ev.hasNext {
 		// operate-and-get-next asked for this line to start with a history
 		// line.
@@ -1087,7 +1670,16 @@ func (ev *env) runEditLoop(e *editor.Editor) key.Code {
 			return key.EventStop
 		}
 		ev.term.flush()
-		c := ev.readKey(e)
+		c := ev.nextKey(e, l)
+		if ev.promptErr != nil {
+			// What ran at the prompt, while the decoder waited for the rest
+			// of a key sequence, ended the line (D94).
+			return key.EventStop
+		}
+		// A change of size ends the wait for a key with no key, and the line
+		// is drawn again at once, as bash 5.3 draws it on SIGWINCH. The C
+		// only notes the change, because its read starts again after the
+		// signal, and draws at the next key (docs/PORT.md).
 		if ev.keys.resizeEvent() {
 			ev.resize(e)
 		}
@@ -1112,12 +1704,16 @@ func (ev *env) runEditLoop(e *editor.Editor) key.Code {
 			continue
 		case c == key.CtrlC:
 			// Ctrl-C gives the line up (D13). In readline the terminal turns
-			// it into a signal, and it is no key. The line is emptied, as
-			// isocline empties it, unless the program asked for it to stay
-			// on the screen (D52).
-			if !ev.keepInterrupted {
-				e.Input.Clear()
-				e.Pos = 0
+			// it into a signal, and it is no key. The line stays on the
+			// screen as it was last drawn (D122). A hint or the prompt of a
+			// search on the screen says that it must be drawn once more.
+			stale = stale || hadHint || shownPrompt != ""
+			if ev.askedRows > 0 {
+				// The cursor is after the question. After a resize drew
+				// the line again over it, the cursor is in the line, and
+				// Ctrl-C ends the line as it ends any line, as bash 5.3
+				// does (D136).
+				ev.question = l.Asking()
 			}
 			return c
 		case c == key.EventStop:
@@ -1136,6 +1732,10 @@ func (ev *env) runEditLoop(e *editor.Editor) key.Code {
 			}
 			l.Edit(e.Input.String(), e.Pos)
 			continue
+		case c == keyTimeout:
+			// No key came after keys that are bound and could go on, so
+			// they run as they stand (D98).
+			c = l.Timeout()
 		case c == key.Right && hadHint:
 			// Right takes a hint that is shown, and moves the cursor when
 			// none is (D46).
@@ -1146,25 +1746,72 @@ func (ev *env) runEditLoop(e *editor.Editor) key.Code {
 		ev.runPending(l, c, lastBefore)
 		showLine(e, l)
 		changed := l.Text() != before || l.Point() != beforePoint
-		// A question, such as whether to list many completions, is shown
-		// below the line while the line waits for the answer.
+		// The active region shows until the next command, and its end draws
+		// the line again (D107).
+		if r := regionOf(l); r != ev.region {
+			ev.region, changed = r, true
+		}
+		// A question, such as whether to list many completions, goes on a
+		// row of its own below the line, with the cursor after it, while
+		// the line waits for the answer. After the answer the list, or the
+		// prompt and the line, go below the question, as bash writes them
+		// (D134). In one row, the row shows the question as extra text
+		// (D119, D126).
+		answered := false
 		if q := l.Asking(); q != "" || asked {
-			e.Extra.Clear()
-			if q != "" {
-				e.Extra.AppendString("[rline-info][!pre]" + q + "[/pre][/]")
+			switch {
+			case ev.oneRow:
+				e.Extra.Clear()
+				if q != "" {
+					e.Extra.AppendString("[rline-info][!pre]" + q + "[/pre][/]")
+				}
+				changed = true
+			case q != "" && !asked:
+				ev.askBelow(e, q)
+			case q == "":
+				answered = true
+				ev.askedRows = 0
 			}
 			asked = q != ""
-			changed = true
+			ev.asking = asked
 		}
 		list, out := l.Listing(), l.Output()
-		if len(list) > 0 || out != "" {
+		switch {
+		case answered && len(list) == 0:
+			// n: the prompt and the line go below the question, or below
+			// the cursor when a resize drew the line again over the
+			// question (D136).
+			ev.term.writeln("")
+			ev.writePromptLines()
+			e.CurRows, e.CurRow = 1, 0
+			ev.dumbFresh()
+			changed = true
+		case len(list) == 0 && out == "":
+		case answered:
+			// y: the list goes below the question, and the line below the
+			// list. After a resize drew the line again over the question,
+			// the cursor is in the line, and the list goes below the last
+			// row of the line, as Ken chose. bash 5.3 writes the list from
+			// the cursor, over the rows of the line below it (D136).
+		case ev.oneRow:
+			// In one row the list goes below the line as the screen shows
+			// it before the key, as bash writes it. When keys came faster
+			// than the line was drawn, that is the line as it stood before
+			// the key (D119, D126).
+			if stale {
+				ev.refreshDumbAs(e, before, beforePoint)
+			}
+		default:
 			// The line is drawn first, so that the line above the list is
 			// the one that was typed, even when keys came faster than the
 			// line was drawn.
 			ev.refresh(e)
 		}
 		if len(list) > 0 {
-			ev.showListing(e, list)
+			ev.showListing(e, l, list)
+			if ev.moreInterrupted {
+				return key.CtrlC
+			}
 		}
 		if out != "" {
 			ev.showOutput(e, out)
@@ -1194,8 +1841,16 @@ func (ev *env) runEditLoop(e *editor.Editor) key.Code {
 		}
 		// Nothing is drawn while more keys are waiting, and the line is drawn
 		// once they are all read (D67). This is a departure, because the C
-		// draws after every key.
+		// draws after every key. It also departs from bash 5.3, which draws
+		// the steps of a numeric argument and of a search while keys wait
+		// (D125).
 		stale = stale || changed || hadHint
+		// The bell rings before the line is drawn, as bash rings it before
+		// it draws what the command changed (D119).
+		if n := l.Bells(); n > bells {
+			bells = n
+			ev.term.bell()
+		}
 		switch {
 		case ev.released:
 			// The line was handed off with AcceptAndRelease, and what the
@@ -1207,10 +1862,6 @@ func (ev *env) runEditLoop(e *editor.Editor) key.Code {
 		default:
 			ev.refresh(e)
 			stale = false
-		}
-		if n := l.Bells(); n > bells {
-			bells = n
-			ev.term.bell()
 		}
 		if l.Done() {
 			if l.EOF() {
@@ -1236,8 +1887,7 @@ func (ev *env) startAfterOutput(e *editor.Editor) {
 	if col == 0 || e.TermW <= 0 {
 		return
 	}
-	promptw, _ := ev.promptWidth(e, false)
-	if col%e.TermW+promptw >= e.TermW {
+	if col%e.TermW+ev.firstWidth(e) >= e.TermW {
 		ev.term.writeln("")
 		return
 	}
@@ -1248,8 +1898,9 @@ func (ev *env) startAfterOutput(e *editor.Editor) {
 // cursor in, so that the next line can start there (D67). An escape sequence
 // takes no column. A tab goes to the next stop of eight.
 func (ev *env) noteOutput(b []byte) {
+	enc := ev.charset()
 	for pos := 0; pos < len(b); {
-		ofs, w := text.NextOfs(b, pos)
+		ofs, w := enc.NextOfs(b, pos)
 		if ofs <= 0 {
 			break
 		}
@@ -1287,6 +1938,8 @@ func (ev *env) editLine(promptText string) (string, bool, key.Code) {
 	}
 	ev.modeString = ev.modeStringFor(mode)
 	ev.promptLines = lines
+	// horizontal-scroll-mode takes effect when a line starts (D126).
+	ev.oneRow = ev.dumb || ev.horizontalScroll()
 	// rowPrompt can answer differently for the next line, as when the
 	// program changed its PROMPT2 (D96).
 	ev.hasRowPrompts = false
@@ -1303,26 +1956,46 @@ func (ev *env) editLine(promptText string) (string, bool, key.Code) {
 		ev.outCol = 0
 	}
 	ev.startAfterOutput(e)
-	ev.writePrompt(e, 0, "", false)
+	if ev.oneRow {
+		// The prompt shows in the row that the line scrolls in (D119,
+		// D126).
+		ev.dumbShown = dumbState{}
+		ev.refresh(e)
+	} else {
+		ev.writePrompt(e, 0, "", false)
+		// A prompt wider than the terminal leaves the cursor rows below
+		// where it started.
+		e.CurRow = ev.promptRows(e)
+		e.CurRows = e.CurRow + 1
+	}
 
-	// The line being typed is always the newest history entry, so that walking
-	// back and returning lands on it again.
-	ev.history.push("")
-
+	ev.drawnText, ev.drawnPos = e.Input.String(), e.Pos
 	c := ev.runEditLoop(e)
 
 	drawnPos := e.Pos
-	e.CursorToEnd()
+	if !ev.oneRow {
+		e.CursorToEnd()
+	}
 	switch {
 	case ev.released || ev.promptErr != nil:
 		// A line that a command handed off with AcceptAndRelease is drawn
 		// already, above what the command wrote (D85). A line that what ran
 		// at the prompt ended is off the screen (D94).
-	case ev.lineStale || c == key.CtrlC || ev.bracesShown(e, drawnPos):
+	case c == key.CtrlC:
+		ev.interrupt(e)
+	case ev.oneRow:
+		// In one row the cursor stays where it is, and the newline goes
+		// there, as bash writes it (D119, D126). A line that is not drawn
+		// as it stands is drawn first, and a draw of a line that is changes
+		// nothing. A highlighted brace goes, as D89 takes it away.
+		was := ev.braceMatching
+		ev.braceMatching = false
+		ev.refresh(e)
+		ev.braceMatching = was
+	case ev.lineStale || ev.bracesShown(e, drawnPos):
 		// One last draw, without brace matching, so no brace is left
 		// highlighted on the finished line. A line that is not drawn as it
-		// stands, because keys came faster or Ctrl-C emptied it, is drawn
-		// too.
+		// stands, because keys came faster, is drawn too.
 		was := ev.braceMatching
 		ev.braceMatching = false
 		ev.refresh(e)
@@ -1333,43 +2006,136 @@ func (ev *env) editLine(promptText string) (string, bool, key.Code) {
 		// again (D89).
 		ev.moveToEnd(e)
 	}
-	if c == key.CtrlC && ev.keepInterrupted && ev.echoControlCharacters() {
-		// readline echoes the key that gave the line up after it.
-		ev.term.write("^C")
-	}
 
 	line, ok := e.Input.String(), true
-	if (c == key.CtrlD && e.Input.Length() == 0) || c == key.EventStop {
-		line, ok = "", false
-	} else if !ev.ttyIsUTF8() {
-		line = string(e.Input.DecodeFromLocale())
-	}
-
 	switch {
-	case ev.manualHistory:
-		// Only the entry that stood for the line goes. Replacing it first,
-		// as below, would take out an earlier copy of the line (D72).
-		ev.history.removeLast()
-	default:
-		ev.history.update(e.Input.String())
-		if !ok || c == key.CtrlC || e.Input.Length() <= 1 {
-			// Neither an empty line nor a single character is worth
-			// keeping, nor a line that Ctrl-C gave up.
-			ev.history.removeLast()
-		}
+	case (c == key.CtrlD && e.Input.Length() == 0) || c == key.EventStop:
+		line, ok = "", false
+	case c == key.CtrlC:
+		// The line stays on the screen, and no text comes back from it.
+		line = ""
+	}
+	// The line comes back as it was typed, also from a terminal that does
+	// not send UTF-8, as readline gives it back. isocline drops from it
+	// what such a terminal cannot show (D111).
+
+	// The line goes in after the entries that the program added while it
+	// was read, as bash adds a line after what history -s added from a trap
+	// at its prompt. With WithManualHistory nothing goes in (D72). An empty
+	// line never goes in, nor a line that Ctrl-C gave up. A line of one
+	// character goes in only with WithHistoryControl, as bash keeps every
+	// line that is not empty, a line of spaces too (D103). The control and
+	// the filter decide about the rest (D99). Before D99 the line went in
+	// and came out again, and so a line given up with Ctrl-C took an
+	// earlier copy of itself out of the history.
+	shortest := 2
+	if ev.history.everyLine {
+		shortest = 1
+	}
+	if !ev.manualHistory && ok && c != key.CtrlC && e.Input.Length() >= shortest {
+		ev.history.add(e.Input.String())
 	}
 	_ = ev.history.save()
 	return line, ok, c
+}
+
+// interrupt leaves a line that Ctrl-C gave up on the screen as bash 5.3
+// leaves it (D122). The line stays as the last draw showed it, and keys
+// typed after that draw are not drawn, because the terminal throws them
+// away when it sends bash the signal. ^C goes where the cursor is, over the
+// text after it, unless an inputrc file turns echo-control-characters off.
+// Then the cursor goes to the left edge of the last row of the line, so that
+// the newline goes below the whole line.
+func (ev *env) interrupt(e *editor.Editor) {
+	if ev.moreInterrupted {
+		// The cursor is after --More--, below the list, and bash writes ^C
+		// there.
+		ev.moreInterrupted = false
+		if ev.echoControlCharacters() {
+			ev.term.write("^C")
+		}
+		return
+	}
+	question := ev.question
+	ev.question = ""
+	if question != "" && !ev.oneRow {
+		// The question is on a row of its own, with the cursor after it,
+		// and ^C goes after it, as bash writes it (D134). In one row the
+		// cursor is after the question too (D119, D126).
+		if ev.echoControlCharacters() {
+			ev.term.write("^C")
+		}
+		return
+	}
+	e.Input.Replace(ev.drawnText)
+	e.Pos = ev.drawnPos
+	if ev.oneRow || ev.lineStale || ev.bracesShown(e, e.Pos) {
+		// A hint, a highlighted brace or the prompt of a search goes, as
+		// D89 takes them away from a finished line, and bash draws its own
+		// prompt in place of the prompt of the search. In one row
+		// this draws nothing unless the screen shows something else.
+		was := ev.braceMatching
+		ev.braceMatching = false
+		ev.refresh(e)
+		ev.braceMatching = was
+	}
+	if ev.echoControlCharacters() {
+		ev.term.write("^C")
+	}
+	if ev.oneRow {
+		// The line is in one row (D119, D126).
+		return
+	}
+	// bash counts the rows from where the cursor was before ^C, and so does
+	// rline. When the cursor was in the last column, the terminal took the
+	// C to the next row, and so bash leaves an empty row below the line.
+	// rline does the same. When the line goes on below the screen, bash
+	// goes down to the row below the last row that the screen shows, and
+	// the screen scrolls one row, which stays empty. bash 5.3.20 did so on
+	// 2026-12-02, and rline does the same (D134).
+	last := min(e.CurRows-1, shownTop(e, ev.term.height)+ev.term.height)
+	if n := last - e.CurRow; n > 0 {
+		ev.term.write(strings.Repeat("\n", n) + "\r")
+		e.CurRow = last
+	}
+}
+
+// askBelow writes the question q on a row of its own below the line, with the
+// cursor after it, as bash writes it. The line is drawn first, so that the
+// line above the question is the one that was typed. Until the answer, a
+// draw writes nothing, and the cursor stays after the question (D134).
+func (ev *env) askBelow(e *editor.Editor, q string) {
+	ev.refresh(e)
+	ev.term.down(e.CurRows - 1 - e.CurRow)
+	ev.term.writeln("")
+	ev.term.write(q)
+	ev.term.flush()
+	ev.askedRows = e.CurRows
+	e.CurRows, e.CurRow, e.TopRow = 1, 0, 0
+}
+
+// resizeAtQuestion draws the line again over the question after a change of
+// size, as bash 5.3 does while the question waits for its answer. bash clears
+// the row of the question, and the rows above it, as many as the line had
+// below its first row. It draws the prompt and the line from the top one,
+// with the cursor where it was in the line. The question still waits, and
+// the answer goes on from the cursor in the line. bash 5.3.20 did so on
+// 2026-12-02 for a change of the width or of the rows (D136).
+func (ev *env) resizeAtQuestion(e *editor.Editor) {
+	e.TermW = ev.term.width
+	ev.term.write("\r\x1b[K" + strings.Repeat("\r\x1b[A\x1b[K", ev.askedRows-1) + "\r")
+	ev.askedRows = 0
+	e.CurRows, e.CurRow, e.TopRow = 1, 0, 0
+	ev.drawnPrompt = ""
+	ev.refresh(e)
 }
 
 // lineVars returns the variables of readline for the line: those from the
 // terminfo entry of the terminal, with those of the inputrc file over them
 // (D55).
 func (ev *env) lineVars() map[string]any {
-	if len(ev.termVars) == 0 {
-		return ev.vars
-	}
-	vars := maps.Clone(ev.termVars)
+	vars := ev.localeVars()
+	maps.Copy(vars, ev.termVars)
 	maps.Copy(vars, ev.vars)
 	return vars
 }
@@ -1383,9 +2149,10 @@ func (ev *env) echoControlCharacters() bool {
 
 // bracketedPaste reports whether a line is read in bracketed paste mode. It
 // is, as in readline, unless an inputrc file turns enable-bracketed-paste off
-// or the output is not a terminal (D66).
+// or the output is not a terminal (D66). On a dumb terminal it is off unless
+// an inputrc file turns it on (D119).
 func (ev *env) bracketedPaste() bool {
-	on, ok := ev.vars["enable-bracketed-paste"].(bool)
+	on, ok := ev.lineVars()["enable-bracketed-paste"].(bool)
 	return (on || !ok) && !ev.term.passThrough
 }
 
@@ -1396,8 +2163,8 @@ func (ev *env) bracketedPaste() bool {
 // line when F1 is pressed.
 //
 // Three of the rows name a different key on macOS, and those live in
-// helpkeys_darwin.go and helpkeys_other.go, because the C chooses them at
-// compile time.
+// sys_darwin.go and sys_nondarwin.go, because the C chooses them at compile
+// time (D114).
 //
 // Ported from isocline/src/editline_help.c.
 

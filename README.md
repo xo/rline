@@ -59,7 +59,12 @@ What works:
 - Syntax highlighting, matching braces, and hints.
 - Markup for colored output.
 - A history file.
-- Reading a plain line when there is no terminal to edit on.
+- Editing on a dumb terminal, such as `TERM=dumb`, in one row that scrolls
+  sideways, as readline edits there.
+- readline's `horizontal-scroll-mode`, which draws the line in one row that
+  scrolls sideways on any terminal.
+- Reading a plain line when there is no terminal to edit on, and when
+  `TERM` is `emacs` or the program runs inside Emacs, as bash does.
 
 `Password` reads a line without showing it, without recording it, and without
 completion or highlighting.
@@ -67,7 +72,9 @@ completion or highlighting.
 Completion is finished too, and it works as readline's does. Tab fills in the
 longest start that every completion shares. A second Tab lists the
 completions below the line, in columns that run down and then across, and
-the list stops at each full screen with `--More--`. `WithCompletionMenu(true)`
+the list stops at each full screen with `--More--`. readline's
+`completion-display-width`, `print-completions-horizontally` and
+`page-completions` change the list, as in readline. `WithCompletionMenu(true)`
 gives isocline's numbered menu in place of the list: Tab fills in what the
 completions share and opens the menu, the arrow keys and Tab move through
 it, and a digit or Enter takes an entry.
@@ -119,11 +126,16 @@ fmt.Fprintf(p, "read: %s\n", line)                     // plain
 fmt.Fprintf(p.Markup(), "[rline-error]%s[/]\n", err) // styled
 ```
 
-Write through the `Prompt` rather than to `os.Stdout`, because the terminal it
-writes through is the one that knows where the prompt is. A `Prompt` is an
-`io.Writer`, so hand it straight to anything that wants one. Output that does
-not end its row, such as `fmt.Fprint(p, "foo")`, stays on the screen, and the
-next prompt starts after it, as in psql.
+While a program reads lines with rline, it must write all its output
+through the `Prompt` or its `Session`. Do not write straight to `os.Stdout`.
+rline counts the columns of the output that goes through it, so that it
+knows where the next prompt starts. rline cannot see output that goes
+straight to `os.Stdout`, and GNU readline cannot see it either. The next
+draw of the prompt can then write over that output.
+
+A `Prompt` is an `io.Writer`, so give it to anything that wants one. Output
+that does not end its row, such as `fmt.Fprint(p, "foo")`, stays on the
+screen, and the next prompt starts after it, as in psql.
 
 The prompt that `ReadLine` is given, and the markers of `WithPrompt`, are
 plain text. A bracket in them is not a tag, and an escape sequence in them
@@ -134,13 +146,36 @@ history file after every line, and cannot return an error for it, because it
 has a line to return. Call `p.HistoryErr()` after `New` and after a line to
 learn whether the last read or write of the file failed.
 
+A program can keep the history as bash keeps it. `WithHistoryControl` leaves
+lines out as `HISTCONTROL` does, and `WithHistoryFilter` asks a function
+about each line, as bash tests a line against `HISTIGNORE`.
+`WithHistoryFileLimit` writes only the newest entries to the file, as
+`HISTFILESIZE` does. `rline.NoHistoryLimit` holds every entry, as a negative
+`HISTSIZE` does:
+
+```go
+p, err := rline.New(
+    rline.WithHistoryFile(".history"),
+    rline.WithHistoryLimit(rline.NoHistoryLimit),
+    rline.WithHistoryFileLimit(10000),
+    rline.WithHistoryDuplicates(true),
+    rline.WithHistoryControl(rline.HistoryIgnoreBoth),
+)
+```
+
 `ReadLine` answers `io.EOF` when the input ends and `ErrInterrupted` when the
 user gave the line up with Ctrl-C. Those are different answers on purpose: the
 C cannot tell them apart, and a shell has to.
 
-Ctrl-C erases the line, as isocline does. `WithKeepInterrupted(true)` leaves
-it on the screen with `^C` after it, as GNU readline does under psql, and the
-next prompt starts below it.
+Ctrl-C leaves the line on the screen, as bash does. `^C` goes where the
+cursor is, and the next prompt starts below the line. `WithKeepInterrupted`
+changes nothing now, and is deprecated.
+
+`ReadLine` writes a newline after a line that Ctrl-C gave up.
+`WithManualInterruptNewline(true)` leaves that newline to the program, so
+that a shell can write the output of its SIGINT trap first, as bash does.
+With this option, the program must write the newline itself after
+`ErrInterrupted`.
 
 ## Keys
 
@@ -155,8 +190,12 @@ the file that `$INPUTRC` names, and no other when it is set, or else
 `~/.inputrc`, or else `/etc/inputrc`. On Windows the file is `~/_inputrc`.
 Its bindings, macros and variables apply, and `set editing-mode vi` turns vi
 mode on. `WithAppName` sets the name that `$if` tests. `Notices` lists what
-in the file rline does not support. C-x C-r reads the file again, when the
-program asked for one.
+in the file rline does not support. It also lists each line of the file of
+`WithInputrcFile` that rline cannot parse, as readline reports such a line:
+`FILE: line N:` and what is wrong. C-x C-r reads the file again, when the
+program asked for one. `WithInputrcLines` applies more lines of an inputrc
+file after the file, so that the lines of the program win over those of the
+user.
 
 `set show-mode-in-prompt on` puts the editing mode in front of the prompt, as
 readline does. The mode is `@` in emacs mode, and `(ins)` and `(cmd)` in vi's
@@ -180,6 +219,12 @@ A paste goes into the line as text, in bracketed paste mode, as it does in
 readline: a paste of several lines is one entry, and Enter hands it back.
 `set enable-bracketed-paste off` turns the mode off, and then each line of a
 paste is an entry of its own.
+
+rline shows a paste as the active region until the next key, as readline
+does: in the standout of the terminal, from its terminfo entry. The match of
+a history search shows the same way. `set enable-active-region off` turns
+this off, and `active-region-start-color` and `active-region-end-color` set
+other colors.
 
 ```go
 p, err := rline.New(rline.WithUserInputrc(true), rline.WithAppName("usql"))
@@ -231,6 +276,37 @@ _ = p.ParseAndBind(`"\C-xe": end-of-line`)
 Tab completes as readline does: the first Tab fills in what the completions
 share, and the second lists them below the line. Ctrl-R is readline's
 incremental search.
+
+## config.yaml
+
+The module `github.com/xo/rline/config`, in `config/`, reads the `history`
+and `editor` stanzas of a `config.yaml`. usql and hail both read these
+stanzas, with the same keys and the same meanings, from this one package.
+It has a `go.mod` of its own, because it needs the styles of transit, and
+rline itself does not. It turns the stanzas into options of rline, and
+gives back each bad value as a warning for the program to print:
+
+```go
+c := config.Default()
+// Fill c from config.yaml, with ox or goccy/go-yaml.
+r := config.Options(c, config.Program{
+    Dir:         dir,
+    HistoryFile: defaultHistoryFile,
+    Lookup:      styles.Get,
+    Captures:    query.CaptureNames(),
+    Highlighter: newHighlighter,
+})
+for _, w := range r.Warnings {
+    fmt.Fprintln(os.Stderr, w)
+}
+p, err := rline.New(append(opts, r.Options...)...)
+if err == nil && r.Styles != nil {
+    r.Styles.Define(p)
+}
+```
+
+"The config module" in [docs/LAYOUT.md](docs/LAYOUT.md) says how it is
+released.
 
 ## The example
 

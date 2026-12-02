@@ -15,6 +15,7 @@
 //	go run ./_examples/bash
 //	go run ./_examples/bash -vi
 //	go run ./_examples/bash -inputrc my.inputrc
+//	go run ./_examples/bash -prompt 'db=> ' -bash-layout
 //
 // exit or Ctrl-D leaves.
 package main
@@ -47,10 +48,12 @@ func run() error {
 	logPath := flag.String("log", "", "record the session to this file")
 	vi := flag.Bool("vi", false, "edit with vi keys, as set -o vi does in bash")
 	inputrcFile := flag.String("inputrc", "", "read this inputrc file in place of the user's")
+	prompt := flag.String("prompt", "$ ", "the prompt, as PS1 is in bash, with no escapes read in it")
+	bashLayout := flag.Bool("bash-layout", false, "lay out the rows as bash does, with no wrap mark and no indent")
 	flag.Parse()
 
 	opts := []rline.Option{
-		rline.WithPrompt("$ ", "> "),
+		rline.WithPrompt(*prompt, "> "),
 		// bash reads the user's inputrc, and readline knows it as Bash, which
 		// is what $if Bash in an inputrc file tests.
 		rline.WithUserInputrc(true),
@@ -63,6 +66,11 @@ func run() error {
 	}
 	if *inputrcFile != "" {
 		opts = append(opts, rline.WithInputrcFile(*inputrcFile))
+	}
+	if *bashLayout {
+		// A row fills the terminal to its edge, and a row that only wraps
+		// starts at the left edge, as in bash (D91).
+		opts = append(opts, rline.WithWrapMark(false), rline.WithMultilineIndent(false))
 	}
 	if *logPath != "" {
 		f, err := os.Create(*logPath)

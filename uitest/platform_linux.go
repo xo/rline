@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"os"
 	"os/exec"
+	"path/filepath"
 	"strings"
 	"time"
 )
@@ -116,6 +117,7 @@ func platformTerminals() []Terminal {
 					"--config", "cursor_blink_rate=0",
 					"start", "--class", appID, "--"}, tmuxArgs(cmd)...)
 			},
+			Stop: tmuxStop,
 		},
 		{
 			Name: "gnome-terminal", Bin: "dbus-run-session", Engine: "VTE",
@@ -142,7 +144,40 @@ func platformTerminals() []Terminal {
 					fmt.Sprintf("--geometry=%dx%d", c, r), "--"}, cmd...)
 			},
 		},
+		{
+			// VTE set to Latin-1, for the sessions about a terminal that
+			// does not send UTF-8 (D111, backlog item 112). It is the one
+			// terminal here that can take another encoding. The encoding is
+			// a setting of the profile, so the run reads its settings from
+			// a key file in its own home, and never from the person's dconf.
+			Name: "gnome-terminal-latin1", Bin: "dbus-run-session", Engine: "VTE in Latin-1",
+			Needs: []string{"gnome-terminal"}, ByNameOnly: true,
+			Args: func(c, r int, cmd []string) []string {
+				return append([]string{"dbus-run-session", "--",
+					"gnome-terminal", "--wait", "--class=" + appID,
+					fmt.Sprintf("--geometry=%dx%d", c, r), "--"}, cmd...)
+			},
+			Setup: latin1Settings,
+		},
 	}
+}
+
+// latin1Settings writes the settings that make the default profile of
+// gnome-terminal read and write ISO-8859-1, in home, and returns the
+// environment that makes gnome-terminal-server read them. The profile is the
+// default one that the schema names.
+func latin1Settings(home string) ([]string, error) {
+	config := filepath.Join(home, ".config")
+	dir := filepath.Join(config, "glib-2.0", "settings")
+	if err := os.MkdirAll(dir, 0o755); err != nil {
+		return nil, fmt.Errorf("making the settings directory: %w", err)
+	}
+	const keyfile = "[org/gnome/terminal/legacy/profiles:/:b1dcc9dd-5262-4d8d-a863-c897e6d979b9]\n" +
+		"encoding='ISO-8859-1'\n"
+	if err := os.WriteFile(filepath.Join(dir, "keyfile"), []byte(keyfile), 0o644); err != nil {
+		return nil, fmt.Errorf("writing the settings: %w", err)
+	}
+	return []string{"GSETTINGS_BACKEND=keyfile", "XDG_CONFIG_HOME=" + config}, nil
 }
 
 // fontSize is the point size the terminals are asked to use, or zero for
@@ -493,8 +528,8 @@ func resizeWindow(cols, rows int) error {
 	if err != nil {
 		return err
 	}
-	cellW := float64(geom[2]) / float64(Cols)
-	cellH := float64(geom[3]) / float64(Rows)
+	cellW := float64(geom[2]) / float64(winCols)
+	cellH := float64(geom[3]) / float64(winRows)
 	w := int(cellW * float64(cols))
 	h := int(cellH * float64(rows))
 	if err := runTool("swaymsg", fmt.Sprintf("[app_id=\"%s\"] resize set width %d px height %d px", appID, w, h)); err != nil {

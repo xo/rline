@@ -6,7 +6,10 @@
 // round trip. Every position in this package, and every position the public
 // API takes, is a byte offset for the same reason.
 //
-// Ported from stringbuf.c, common.c and parts of editline.c.
+// Ported from stringbuf.c, common.c and parts of editline.c. isocline is a
+// readline replacement written in C by Daan Leijen, under the MIT license:
+//
+//	Copyright (c) 2021, Daan Leijen
 package text
 
 import (
@@ -29,9 +32,22 @@ import (
 //
 // Ported from isocline/src/stringbuf.c.
 
-// Buffer holds text that is edited in place. The zero value is ready to use.
+// Buffer holds text that is edited in place. The zero value is ready to use,
+// and reads its text as UTF-8.
 type Buffer struct {
 	buf []byte
+	enc Encoding
+}
+
+// SetEncoding says how the methods of b that move by character read its
+// bytes.
+func (b *Buffer) SetEncoding(enc Encoding) {
+	b.enc = enc
+}
+
+// Encoding returns how the methods of b read its bytes.
+func (b *Buffer) Encoding() Encoding {
+	return b.enc
 }
 
 // Bytes returns the contents of b. The result aliases the buffer, so an edit
@@ -173,7 +189,7 @@ func (b *Buffer) SplitAt(pos int) *Buffer {
 	if pos < 0 {
 		return nil
 	}
-	rest := &Buffer{}
+	rest := &Buffer{enc: b.enc}
 	if pos < len(b.buf) {
 		rest.buf = append(rest.buf, b.buf[pos:]...)
 		b.buf = b.buf[:pos]
@@ -184,13 +200,13 @@ func (b *Buffer) SplitAt(pos int) *Buffer {
 // NextOfs returns the bytes from pos to the next character, and the column
 // width of the character at pos.
 func (b *Buffer) NextOfs(pos int) (int, int) {
-	return NextOfs(b.buf, pos)
+	return b.enc.NextOfs(b.buf, pos)
 }
 
 // PrevOfs returns the bytes from pos back to the previous character, and the
 // column width of that character.
 func (b *Buffer) PrevOfs(pos int) (int, int) {
-	return PrevOfs(b.buf, pos)
+	return b.enc.PrevOfs(b.buf, pos)
 }
 
 // Next returns the position of the character after pos and its width, or -1
@@ -259,54 +275,63 @@ func (b *Buffer) SwapChar(pos int) int {
 }
 
 // FindLineStart returns the start of the line that pos is on.
-func (b *Buffer) FindLineStart(pos int) int { return FindLineStart(b.buf, pos) }
+func (b *Buffer) FindLineStart(pos int) int { return b.enc.FindLineStart(b.buf, pos) }
 
 // FindLineEnd returns the end of the line that pos is on.
-func (b *Buffer) FindLineEnd(pos int) int { return FindLineEnd(b.buf, pos) }
+func (b *Buffer) FindLineEnd(pos int) int { return b.enc.FindLineEnd(b.buf, pos) }
 
 // FindWordStart returns the start of the word before pos.
-func (b *Buffer) FindWordStart(pos int) int { return FindWordStart(b.buf, pos) }
+func (b *Buffer) FindWordStart(pos int) int { return b.enc.FindWordStart(b.buf, pos) }
 
 // FindWordEnd returns the end of the word after pos.
-func (b *Buffer) FindWordEnd(pos int) int { return FindWordEnd(b.buf, pos) }
+func (b *Buffer) FindWordEnd(pos int) int { return b.enc.FindWordEnd(b.buf, pos) }
 
 // FindWSWordStart returns the start of the run of non-whitespace before pos.
-func (b *Buffer) FindWSWordStart(pos int) int { return FindWSWordStart(b.buf, pos) }
+func (b *Buffer) FindWSWordStart(pos int) int { return b.enc.FindWSWordStart(b.buf, pos) }
 
 // FindWSWordEnd returns the end of the run of non-whitespace after pos.
-func (b *Buffer) FindWSWordEnd(pos int) int { return FindWSWordEnd(b.buf, pos) }
+func (b *Buffer) FindWSWordEnd(pos int) int { return b.enc.FindWSWordEnd(b.buf, pos) }
 
 // ForEachRow calls fn once for each screen row and returns the number of rows.
 func (b *Buffer) ForEachRow(termWidth, promptWidth, contWidth int, fn rowFunc) int {
-	return ForEachRow(b.buf, termWidth, promptWidth, contWidth, fn)
+	return b.enc.ForEachRow(b.buf, termWidth, promptWidth, contWidth, fn)
 }
 
 // RowColAtPos returns the number of rows and where pos sits.
 func (b *Buffer) RowColAtPos(termWidth, promptWidth, contWidth, pos int) (int, RowCol) {
-	return RowColAtPos(b.buf, termWidth, promptWidth, contWidth, pos)
+	return b.enc.RowColAtPos(b.buf, termWidth, promptWidth, contWidth, pos)
 }
 
 // ForEachRowFull calls fn for each screen row in readline's layout.
 func (b *Buffer) ForEachRowFull(termWidth, promptWidth, contWidth int, fn rowFunc) int {
-	return ForEachRowFull(b.buf, termWidth, promptWidth, contWidth, fn)
+	return b.enc.ForEachRowFull(b.buf, termWidth, promptWidth, contWidth, fn)
 }
 
 // RowColAtPosFull returns the number of rows and where pos sits, in
 // readline's layout.
 func (b *Buffer) RowColAtPosFull(termWidth, promptWidth, contWidth, pos int) (int, RowCol) {
-	return RowColAtPosFull(b.buf, termWidth, promptWidth, contWidth, pos)
+	return b.enc.RowColAtPosFull(b.buf, termWidth, promptWidth, contWidth, pos)
 }
 
 // PosAtRowCol returns the position at row and col, or -1 when there is no
 // such row.
 func (b *Buffer) PosAtRowCol(termWidth, promptWidth, contWidth, row, col int) int {
-	return PosAtRowCol(b.buf, termWidth, promptWidth, contWidth, row, col)
+	return b.enc.PosAtRowCol(b.buf, termWidth, promptWidth, contWidth, row, col)
 }
 
 // WrappedRowColAtPos returns where pos sits once the terminal is resized to
 // newTermWidth, and how many rows the text then takes.
 func (b *Buffer) WrappedRowColAtPos(termWidth, newTermWidth, promptWidth, contWidth, pos int) (int, RowCol) {
-	return WrappedRowColAtPos(b.buf, termWidth, newTermWidth, promptWidth, contWidth, pos)
+	return b.enc.WrappedRowColAtPos(b.buf, termWidth, newTermWidth, promptWidth, contWidth, pos)
+}
+
+// ResizedRowColAtPos returns where pos sits once the terminal is resized to
+// newTermWidth, and how many rows the text then takes, in the layout that was
+// drawn, below promptRows rows that a wide prompt filled on its own. Each
+// row after the first that has a prompt comes below contRows rows that its
+// prompt filled on its own.
+func (b *Buffer) ResizedRowColAtPos(full bool, termWidth, newTermWidth, promptRows, contRows, promptWidth, contWidth, pos int) (int, RowCol) {
+	return b.enc.ResizedRowColAtPos(b.buf, full, termWidth, newTermWidth, promptRows, contRows, promptWidth, contWidth, pos)
 }
 
 // DecodeFromLocale returns the contents of b with everything a terminal that
@@ -317,6 +342,9 @@ func (b *Buffer) WrappedRowColAtPos(termWidth, newTermWidth, promptWidth, contWi
 // QUTF-8 raw plane, or when it decodes to ASCII. Anything else is dropped,
 // because there is nothing to turn it into without knowing the encoding the
 // terminal wants.
+//
+// ReadLine no longer calls this, and returns the line as it was typed
+// (D111). It stays because the corpus of the C replays it.
 //
 // The C code allocates one byte too few for its result and then writes the
 // terminating zero one byte past the end. Any buffer that holds only single
@@ -428,11 +456,57 @@ func charWidth(s []byte) int {
 	return utf8CharWidth(s)
 }
 
+// Encoding says how the bytes of a text make characters, and how many columns
+// each character takes on the screen. The zero value is UTF8. The flags can
+// be combined.
+type Encoding uint8
+
+const (
+	// UTF8 reads the text as QUTF-8, as isocline reads it.
+	UTF8 Encoding = 0
+
+	// SingleByte makes each byte one character, as readline reads the text
+	// in a locale whose characters are one byte each, such as Latin-1 or C
+	// (D111). An escape sequence is still one character. A byte below 0x20
+	// takes no column, and every other byte takes one.
+	SingleByte Encoding = 1 << 0
+
+	// OctalMeta shows a byte above 0x7f that is a character on its own as a
+	// backslash and three octal digits, as readline shows it when
+	// output-meta is off (D112). Such a byte takes four columns.
+	OctalMeta Encoding = 1 << 1
+
+	// ASCII says that the characters of the locale are ASCII, as they are in
+	// the C and POSIX locales. A byte above 0x7f is then no letter for
+	// readline's word commands (D112). It goes with SingleByte.
+	ASCII Encoding = 1 << 2
+)
+
+// IsOctal reports whether enc shows the character s, which NextOfs found, in
+// octal.
+func (enc Encoding) IsOctal(s []byte) bool {
+	return enc&OctalMeta != 0 && len(s) == 1 && s[0] > 0x7F
+}
+
+// charWidth returns the column width of the character s, which NextOfs or
+// PrevOfs found.
+func (enc Encoding) charWidth(s []byte) int {
+	switch {
+	case enc.IsOctal(s):
+		return 4
+	case enc&SingleByte == 0:
+		return charWidth(s)
+	case len(s) == 0 || s[0] < ' ':
+		return 0
+	}
+	return 1
+}
+
 // StrWidth returns the column width of s.
-func StrWidth(s []byte) int {
+func (enc Encoding) StrWidth(s []byte) int {
 	width := 0
 	for pos := 0; pos < len(s); {
-		ofs, w := NextOfs(s, pos)
+		ofs, w := enc.NextOfs(s, pos)
 		if ofs <= 0 {
 			break
 		}
@@ -490,14 +564,14 @@ func skipEsc(s []byte) (int, bool) {
 // NextOfs returns the number of bytes from pos to the next character, and the
 // column width of the character at pos. An escape sequence counts as one
 // character. A pos at or past the end returns zero and zero.
-func NextOfs(s []byte, pos int) (int, int) {
+func (enc Encoding) NextOfs(s []byte, pos int) (int, int) {
 	ofs := 0
 	if pos >= 0 && pos < len(s) {
 		if n, ok := skipEsc(s[pos:]); ok {
 			ofs = n
 		} else {
 			ofs = 1
-			for pos+ofs < len(s) && IsCont(s[pos+ofs]) {
+			for enc&SingleByte == 0 && pos+ofs < len(s) && IsCont(s[pos+ofs]) {
 				ofs++
 			}
 		}
@@ -505,7 +579,7 @@ func NextOfs(s []byte, pos int) (int, int) {
 	if ofs == 0 {
 		return 0, 0
 	}
-	return ofs, charWidth(s[pos : pos+ofs])
+	return ofs, enc.charWidth(s[pos : pos+ofs])
 }
 
 // PrevOfs returns the number of bytes from pos back to the previous
@@ -516,7 +590,7 @@ func NextOfs(s []byte, pos int) (int, int) {
 // A pos past the end is not clamped, because the C code does not clamp it
 // either. C reads the terminating zero there and measures a character of
 // width zero, so byteAt supplies that zero and the width comes out the same.
-func PrevOfs(s []byte, pos int) (int, int) {
+func (enc Encoding) PrevOfs(s []byte, pos int) (int, int) {
 	if s == nil {
 		// The C code tests its pointer against null here and answers zero.
 		// An empty buffer holds a null pointer, while an empty string does
@@ -526,7 +600,7 @@ func PrevOfs(s []byte, pos int) (int, int) {
 	ofs := 0
 	if pos > 0 {
 		ofs = 1
-		for pos > ofs && IsCont(ByteAt(s, pos-ofs)) {
+		for enc&SingleByte == 0 && pos > ofs && IsCont(ByteAt(s, pos-ofs)) {
 			ofs++
 		}
 	}
@@ -537,7 +611,7 @@ func PrevOfs(s []byte, pos int) (int, int) {
 	if lo >= hi {
 		return ofs, 0
 	}
-	return ofs, charWidth(s[lo:hi])
+	return ofs, enc.charWidth(s[lo:hi])
 }
 
 // ByteAt returns the byte at i, or zero when i is outside s. A C string ends
@@ -551,11 +625,11 @@ func ByteAt(s []byte, i int) byte {
 
 // SkipUntilFit returns the offset of the longest tail of s whose width is at
 // most maxWidth.
-func SkipUntilFit(s []byte, maxWidth int) int {
-	width := StrWidth(s)
+func (enc Encoding) SkipUntilFit(s []byte, maxWidth int) int {
+	width := enc.StrWidth(s)
 	pos := 0
 	for width > maxWidth {
-		ofs, w := NextOfs(s, pos)
+		ofs, w := enc.NextOfs(s, pos)
 		if ofs <= 0 {
 			break
 		}
@@ -567,10 +641,10 @@ func SkipUntilFit(s []byte, maxWidth int) int {
 
 // TakeWhileFit returns the length of the longest head of s whose width is at
 // most maxWidth.
-func TakeWhileFit(s []byte, maxWidth int) int {
+func (enc Encoding) TakeWhileFit(s []byte, maxWidth int) int {
 	pos, width := 0, 0
 	for {
-		ofs, w := NextOfs(s, pos)
+		ofs, w := enc.NextOfs(s, pos)
 		if ofs <= 0 || width+w > maxWidth {
 			return pos
 		}
@@ -599,12 +673,12 @@ func TakeWhileFit(s []byte, maxWidth int) int {
 // belongs to class. The word search needs that, so that a cursor already
 // sitting on white space finds the word in front of the white space rather
 // than stopping at once.
-func findBackward(s []byte, pos int, class CharClass, skipMatches bool) int {
+func (enc Encoding) findBackward(s []byte, pos int, class CharClass, skipMatches bool) int {
 	pos = min(max(pos, 0), len(s))
 	i := pos
 	if skipMatches {
 		for {
-			prev, _ := PrevOfs(s, i)
+			prev, _ := enc.PrevOfs(s, i)
 			if prev <= 0 || !class(s[i-prev:i]) {
 				break
 			}
@@ -615,7 +689,7 @@ func findBackward(s []byte, pos int, class CharClass, skipMatches bool) int {
 		}
 	}
 	for {
-		prev, _ := PrevOfs(s, i)
+		prev, _ := enc.PrevOfs(s, i)
 		if prev <= 0 {
 			break
 		}
@@ -632,12 +706,12 @@ func findBackward(s []byte, pos int, class CharClass, skipMatches bool) int {
 
 // findForward returns the position of the first character at or after pos
 // that belongs to class, or -1 when there is none.
-func findForward(s []byte, pos int, class CharClass, skipMatches bool) int {
+func (enc Encoding) findForward(s []byte, pos int, class CharClass, skipMatches bool) int {
 	pos = min(max(pos, 0), len(s))
 	i := pos
 	if skipMatches {
 		for {
-			next, _ := NextOfs(s, i)
+			next, _ := enc.NextOfs(s, i)
 			if next <= 0 || !class(s[i:i+next]) {
 				break
 			}
@@ -648,7 +722,7 @@ func findForward(s []byte, pos int, class CharClass, skipMatches bool) int {
 		}
 	}
 	for {
-		next, _ := NextOfs(s, i)
+		next, _ := enc.NextOfs(s, i)
 		if next <= 0 {
 			break
 		}
@@ -675,14 +749,14 @@ func charIsLineFeed(s []byte) bool {
 
 // FindLineStart returns the position just after the newline that precedes
 // pos, or 0 when pos is on the first line.
-func FindLineStart(s []byte, pos int) int {
-	return max(findBackward(s, pos, charIsLineFeed, false), 0)
+func (enc Encoding) FindLineStart(s []byte, pos int) int {
+	return max(enc.findBackward(s, pos, charIsLineFeed, false), 0)
 }
 
 // FindLineEnd returns the position of the newline at or after pos, or the
 // length of s when there is none.
-func FindLineEnd(s []byte, pos int) int {
-	if end := findForward(s, pos, charIsLineFeed, false); end >= 0 {
+func (enc Encoding) FindLineEnd(s []byte, pos int) int {
+	if end := enc.findForward(s, pos, charIsLineFeed, false); end >= 0 {
 		return end
 	}
 	return len(s)
@@ -690,14 +764,14 @@ func FindLineEnd(s []byte, pos int) int {
 
 // FindWordStart returns the position of the start of the word before pos, or
 // 0 when there is none. A word is a run of identifier letters.
-func FindWordStart(s []byte, pos int) int {
-	return max(findBackward(s, pos, CharIsIDLetter, true), 0)
+func (enc Encoding) FindWordStart(s []byte, pos int) int {
+	return max(enc.findBackward(s, pos, CharIsIDLetter, true), 0)
 }
 
 // FindWordEnd returns the position of the end of the word after pos, or the
 // length of s when there is none.
-func FindWordEnd(s []byte, pos int) int {
-	if end := findForward(s, pos, CharIsIDLetter, true); end >= 0 {
+func (enc Encoding) FindWordEnd(s []byte, pos int) int {
+	if end := enc.findForward(s, pos, CharIsIDLetter, true); end >= 0 {
 		return end
 	}
 	return len(s)
@@ -705,14 +779,14 @@ func FindWordEnd(s []byte, pos int) int {
 
 // FindWSWordStart returns the position of the start of the run of
 // non-whitespace before pos, or 0 when there is none.
-func FindWSWordStart(s []byte, pos int) int {
-	return max(findBackward(s, pos, charIsWhite, true), 0)
+func (enc Encoding) FindWSWordStart(s []byte, pos int) int {
+	return max(enc.findBackward(s, pos, charIsWhite, true), 0)
 }
 
 // FindWSWordEnd returns the position of the end of the run of non-whitespace
 // after pos, or the length of s when there is none.
-func FindWSWordEnd(s []byte, pos int) int {
-	if end := findForward(s, pos, charIsWhite, true); end >= 0 {
+func (enc Encoding) FindWSWordEnd(s []byte, pos int) int {
+	if end := enc.findForward(s, pos, charIsWhite, true); end >= 0 {
 		return end
 	}
 	return len(s)
@@ -757,12 +831,12 @@ type rowFunc func(s []byte, row, rowStart, rowLen, startWidth int, isWrap bool) 
 //
 // When fn stops the walk the result is the row it stopped on, which is one
 // less than the count that a complete walk returns for the same text.
-func ForEachRow(s []byte, termWidth, promptWidth, contWidth int, fn rowFunc) int {
+func (enc Encoding) ForEachRow(s []byte, termWidth, promptWidth, contWidth int, fn rowFunc) int {
 	count, col, start := 0, 0, 0
 	startWidth := promptWidth
 	i := 0
 	for i < len(s) {
-		next, w := NextOfs(s, i)
+		next, w := enc.NextOfs(s, i)
 		if next <= 0 {
 			// Unreachable for a slice, because nextOfs returns at least one
 			// byte for every position inside it. The C code asserts here.
@@ -805,11 +879,11 @@ func ForEachRow(s []byte, termWidth, promptWidth, contWidth int, fn rowFunc) int
 // no continuation prompt, and a row after a newline starts after contWidth.
 // Text that ends at the edge has an empty row after it, where the cursor
 // goes, as readline puts it there.
-func ForEachRowFull(s []byte, termWidth, promptWidth, contWidth int, fn rowFunc) int {
+func (enc Encoding) ForEachRowFull(s []byte, termWidth, promptWidth, contWidth int, fn rowFunc) int {
 	count, col, start := 0, 0, 0
 	startWidth := promptWidth
 	for i := 0; i < len(s); {
-		next, w := NextOfs(s, i)
+		next, w := enc.NextOfs(s, i)
 		if next <= 0 {
 			break
 		}
@@ -845,17 +919,17 @@ func ForEachRowFull(s []byte, termWidth, promptWidth, contWidth int, fn rowFunc)
 // RowColAtPosFull is RowColAtPos with the layout of ForEachRowFull. A
 // position at the end of a row that fills the terminal sits at the start of
 // the next row.
-func RowColAtPosFull(s []byte, termWidth, promptWidth, contWidth, pos int) (int, RowCol) {
-	return rowColAtPos(ForEachRowFull, s, termWidth, promptWidth, contWidth, pos)
+func (enc Encoding) RowColAtPosFull(s []byte, termWidth, promptWidth, contWidth, pos int) (int, RowCol) {
+	return enc.rowColAtPos(enc.ForEachRowFull, s, termWidth, promptWidth, contWidth, pos)
 }
 
 // RowColAtPos returns the number of rows that s takes, and where pos sits.
-func RowColAtPos(s []byte, termWidth, promptWidth, contWidth, pos int) (int, RowCol) {
-	return rowColAtPos(ForEachRow, s, termWidth, promptWidth, contWidth, pos)
+func (enc Encoding) RowColAtPos(s []byte, termWidth, promptWidth, contWidth, pos int) (int, RowCol) {
+	return enc.rowColAtPos(enc.ForEachRow, s, termWidth, promptWidth, contWidth, pos)
 }
 
 // rowColAtPos is RowColAtPos with the layout of each.
-func rowColAtPos(each func([]byte, int, int, int, rowFunc) int, s []byte, termWidth, promptWidth, contWidth, pos int) (int, RowCol) {
+func (enc Encoding) rowColAtPos(each func([]byte, int, int, int, rowFunc) int, s []byte, termWidth, promptWidth, contWidth, pos int) (int, RowCol) {
 	var rc RowCol
 	rows := each(s, termWidth, promptWidth, contWidth,
 		func(s []byte, row, rowStart, rowLen, _ int, isWrap bool) bool {
@@ -865,12 +939,12 @@ func rowColAtPos(each func([]byte, int, int, int, rowFunc) int, s []byte, termWi
 			rc.RowStart = rowStart
 			rc.RowLen = rowLen
 			rc.Row = row
-			rc.Col = StrWidth(s[rowStart:pos])
+			rc.Col = enc.StrWidth(s[rowStart:pos])
 			rc.FirstOnRow = pos == rowStart
 			if isWrap {
 				// On a wrapped row the last position is the one whose
 				// character reaches the end of the row.
-				next, _ := NextOfs(s[:rowStart+rowLen], pos)
+				next, _ := enc.NextOfs(s[:rowStart+rowLen], pos)
 				rc.LastOnRow = pos+next >= rowStart+rowLen
 			} else {
 				rc.LastOnRow = pos >= rowStart+rowLen
@@ -882,9 +956,9 @@ func rowColAtPos(each func([]byte, int, int, int, rowFunc) int, s []byte, termWi
 
 // PosAtRowCol returns the position in s that sits at row and col, or -1 when
 // s has no such row. col does not count the prompt.
-func PosAtRowCol(s []byte, termWidth, promptWidth, contWidth, row, col int) int {
+func (enc Encoding) PosAtRowCol(s []byte, termWidth, promptWidth, contWidth, row, col int) int {
 	pos := -1
-	ForEachRow(s, termWidth, promptWidth, contWidth,
+	enc.ForEachRow(s, termWidth, promptWidth, contWidth,
 		func(s []byte, r, rowStart, rowLen, _ int, _ bool) bool {
 			if r != row {
 				return false
@@ -892,7 +966,7 @@ func PosAtRowCol(s []byte, termWidth, promptWidth, contWidth, row, col int) int 
 			w, i := 0, rowStart
 			end := rowStart + rowLen
 			for w < col && i < end {
-				next, cw := NextOfs(s[:end], i)
+				next, cw := enc.NextOfs(s[:end], i)
 				if next <= 0 {
 					break
 				}
@@ -912,25 +986,78 @@ func PosAtRowCol(s []byte, termWidth, promptWidth, contWidth, row, col int) int 
 // each of those rows can spill over several rows of the new width. Those
 // extra rows are hard wraps: the terminal broke the line itself, with no
 // newline in the text.
-func WrappedRowColAtPos(s []byte, termWidth, newTermWidth, promptWidth, contWidth, pos int) (int, RowCol) {
+func (enc Encoding) WrappedRowColAtPos(s []byte, termWidth, newTermWidth, promptWidth, contWidth, pos int) (int, RowCol) {
+	return enc.wrappedRowColAtPos(enc.ForEachRow, 2, s, termWidth, newTermWidth, -1, -1, promptWidth, contWidth, pos)
+}
+
+// ResizedRowColAtPos is WrappedRowColAtPos for the layout that was drawn:
+// readline's when full is true, as ForEachRowFull lays it out, and isocline's
+// otherwise. In readline's layout a row that fills the terminal has no wrap
+// mark after it.
+//
+// promptRows is the number of rows that the prompt filled on its own above
+// the first row of the text, when it was wider than the terminal, and
+// promptWidth is what was left of it on the row that the text starts on. The
+// terminal wrapped those rows itself, so the prompt and the first row of the
+// text spill over the rows of the new width as one row. contRows and
+// contWidth are the same for the prompt of each row after the first that
+// has one: every row in isocline's layout, and a row after a newline in
+// readline's (backlog item 122). WrappedRowColAtPos, as the C, counts at
+// most one more row for a prompt that is wider than the new width.
+func (enc Encoding) ResizedRowColAtPos(s []byte, full bool, termWidth, newTermWidth, promptRows, contRows, promptWidth, contWidth, pos int) (int, RowCol) {
+	each, mark := enc.ForEachRow, 2
+	if full {
+		each, mark = enc.ForEachRowFull, 0
+	}
+	return enc.wrappedRowColAtPos(each, mark, s, termWidth, newTermWidth,
+		promptRows*termWidth+promptWidth, contRows*termWidth+contWidth, promptWidth, contWidth, pos)
+}
+
+// wrappedRowColAtPos is WrappedRowColAtPos with the layout of each, a wrap
+// mark that takes mark columns at the end of a row that wraps, first, the
+// width in front of the first row as the terminal drew it, and cont, the
+// width in front of each row after it that has a prompt. A first or a cont
+// below zero takes the width of the prompt on its row, as the C does. A
+// wrap mark of zero is readline's layout, where only a row after a newline
+// has a prompt.
+func (enc Encoding) wrappedRowColAtPos(each func([]byte, int, int, int, rowFunc) int, mark int,
+	s []byte, termWidth, newTermWidth, first, cont, promptWidth, contWidth, pos int,
+) (int, RowCol) {
 	var rc RowCol
 	hardRows := 0
-	rows := ForEachRow(s, termWidth, promptWidth, contWidth,
+	rows := each(s, termWidth, promptWidth, contWidth,
 		func(s []byte, row, rowStart, rowLen, startWidth int, isWrap bool) bool {
 			width := startWidth
+			drawn := -1
+			switch {
+			case row == 0:
+				drawn = first
+			case mark != 0 || s[rowStart-1] == '\n':
+				drawn = cont
+			}
+			if drawn >= 0 {
+				// The prompt spills over the rows of the new width on its
+				// own, before the text does.
+				width = drawn
+				if newTermWidth > 0 {
+					hardRows += width / newTermWidth
+					width %= newTermWidth
+				}
+			}
 			// The walk goes one past the last character, because the cursor
 			// can sit just after it.
 			for i := 0; i <= rowLen; {
 				var cw, next int
 				isCursor := pos == rowStart+i
 				if i < rowLen {
-					next, cw = NextOfs(s[rowStart:rowStart+rowLen], i)
+					next, cw = enc.NextOfs(s[rowStart:rowStart+rowLen], i)
 				} else {
-					// A wrap draws a back arrow and carries an invisible
-					// newline, so it takes two columns.
+					// In isocline's layout a wrap draws a back arrow and
+					// carries an invisible newline, so it takes two
+					// columns. In readline's it takes none.
 					switch {
 					case isWrap:
-						cw = 2
+						cw = mark
 					case isCursor:
 						cw = 1
 					}
@@ -962,6 +1089,99 @@ func WrappedRowColAtPos(s []byte, termWidth, newTermWidth, promptWidth, contWidt
 			return false
 		})
 	return rows + hardRows, rc
+}
+
+// The functions below read s as UTF-8. Each is the method of the same name
+// of UTF8.
+
+// StrWidth is UTF8.StrWidth.
+func StrWidth(s []byte) int {
+	return UTF8.StrWidth(s)
+}
+
+// NextOfs is UTF8.NextOfs.
+func NextOfs(s []byte, pos int) (int, int) {
+	return UTF8.NextOfs(s, pos)
+}
+
+// PrevOfs is UTF8.PrevOfs.
+func PrevOfs(s []byte, pos int) (int, int) {
+	return UTF8.PrevOfs(s, pos)
+}
+
+// SkipUntilFit is UTF8.SkipUntilFit.
+func SkipUntilFit(s []byte, maxWidth int) int {
+	return UTF8.SkipUntilFit(s, maxWidth)
+}
+
+// TakeWhileFit is UTF8.TakeWhileFit.
+func TakeWhileFit(s []byte, maxWidth int) int {
+	return UTF8.TakeWhileFit(s, maxWidth)
+}
+
+// FindLineStart is UTF8.FindLineStart.
+func FindLineStart(s []byte, pos int) int {
+	return UTF8.FindLineStart(s, pos)
+}
+
+// FindLineEnd is UTF8.FindLineEnd.
+func FindLineEnd(s []byte, pos int) int {
+	return UTF8.FindLineEnd(s, pos)
+}
+
+// FindWordStart is UTF8.FindWordStart.
+func FindWordStart(s []byte, pos int) int {
+	return UTF8.FindWordStart(s, pos)
+}
+
+// FindWordEnd is UTF8.FindWordEnd.
+func FindWordEnd(s []byte, pos int) int {
+	return UTF8.FindWordEnd(s, pos)
+}
+
+// FindWSWordStart is UTF8.FindWSWordStart.
+func FindWSWordStart(s []byte, pos int) int {
+	return UTF8.FindWSWordStart(s, pos)
+}
+
+// FindWSWordEnd is UTF8.FindWSWordEnd.
+func FindWSWordEnd(s []byte, pos int) int {
+	return UTF8.FindWSWordEnd(s, pos)
+}
+
+// ForEachRowFull is UTF8.ForEachRowFull.
+func ForEachRowFull(s []byte, termWidth, promptWidth, contWidth int, fn rowFunc) int {
+	return UTF8.ForEachRowFull(s, termWidth, promptWidth, contWidth, fn)
+}
+
+// ForEachRow is UTF8.ForEachRow.
+func ForEachRow(s []byte, termWidth, promptWidth, contWidth int, fn rowFunc) int {
+	return UTF8.ForEachRow(s, termWidth, promptWidth, contWidth, fn)
+}
+
+// RowColAtPosFull is UTF8.RowColAtPosFull.
+func RowColAtPosFull(s []byte, termWidth, promptWidth, contWidth, pos int) (int, RowCol) {
+	return UTF8.RowColAtPosFull(s, termWidth, promptWidth, contWidth, pos)
+}
+
+// RowColAtPos is UTF8.RowColAtPos.
+func RowColAtPos(s []byte, termWidth, promptWidth, contWidth, pos int) (int, RowCol) {
+	return UTF8.RowColAtPos(s, termWidth, promptWidth, contWidth, pos)
+}
+
+// PosAtRowCol is UTF8.PosAtRowCol.
+func PosAtRowCol(s []byte, termWidth, promptWidth, contWidth, row, col int) int {
+	return UTF8.PosAtRowCol(s, termWidth, promptWidth, contWidth, row, col)
+}
+
+// WrappedRowColAtPos is UTF8.WrappedRowColAtPos.
+func WrappedRowColAtPos(s []byte, termWidth, newTermWidth, promptWidth, contWidth, pos int) (int, RowCol) {
+	return UTF8.WrappedRowColAtPos(s, termWidth, newTermWidth, promptWidth, contWidth, pos)
+}
+
+// ResizedRowColAtPos is UTF8.ResizedRowColAtPos.
+func ResizedRowColAtPos(s []byte, full bool, termWidth, newTermWidth, promptRows, contRows, promptWidth, contWidth, pos int) (int, RowCol) {
+	return UTF8.ResizedRowColAtPos(s, full, termWidth, newTermWidth, promptRows, contRows, promptWidth, contWidth, pos)
 }
 
 // --------------------------------------------------------------------------

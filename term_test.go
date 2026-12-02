@@ -21,16 +21,20 @@ const (
 
 	// termDeltaPath holds the lines of the corpus where the port does what
 	// the C means rather than what it does (D68): a piece of the name of a
-	// dumb terminal, such as "umb", is not taken for the whole name. Each
-	// entry is the line of the port and then the line of the C.
+	// dumb terminal, such as "umb", is not taken for the whole name. It also
+	// holds the names that rline edits for and the C does not, because bash
+	// edits for them (D119): dumb, an empty TERM, cons25, and names that are
+	// not emacs. Each entry is the line of the port and then the line of the
+	// C.
 	termDeltaPath = "testdata/term-delta.txt"
 )
 
-// termEnvVars are every variable that term_new and term_is_interactive read.
+// termEnvVars are every variable that term_new and term_is_interactive read,
+// and the two that termKindOf reads as well, as bash does (D119).
 var termEnvVars = []string{
 	"COLORTERM", "TERM", "NO_COLOR",
 	"WT_SESSION", "ITERM_SESSION_ID", "VSCODE_PID",
-	"COLUMNS", "LINES",
+	"COLUMNS", "LINES", "INSIDE_EMACS", "EMACS",
 }
 
 // fixedSize answers with the size of the pseudo-terminal the C probe uses.

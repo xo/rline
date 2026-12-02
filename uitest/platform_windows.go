@@ -241,7 +241,7 @@ $w::GetWindowRect($h, [ref]$r) | Out-Null
 $width  = ($r.Width  - $r.X) * %d / %d
 $height = ($r.Height - $r.Y) * %d / %d
 $w::MoveWindow($h, $r.X, $r.Y, [int]$width, [int]$height, $true) | Out-Null
-`, cols, Cols, rows, Rows))
+`, cols, winCols, rows, winRows))
 }
 
 // screenshot photographs the window in front.

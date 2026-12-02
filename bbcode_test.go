@@ -14,6 +14,7 @@ import (
 	"strconv"
 	"strings"
 	"testing"
+	"unicode/utf8"
 
 	"github.com/xo/rline/ansi"
 	"github.com/xo/rline/internal/text"
@@ -400,6 +401,77 @@ var hlLines = []string{
 // hlBraceSets are the brace pairs the probe uses.
 var hlBraceSets = []string{"()[]{}", "()", "<>", "", "()[]"}
 
+// TestBraceInQuotesIsNotMarked checks that a brace inside quotes is neither
+// an error nor a match, so that the string of SQL in backlog item 119 draws
+// as text (D116). TestBraceInQuotesDoesNotCount in internal/text holds the
+// rule against bash 5.3.
+func TestBraceInQuotesIsNotMarked(t *testing.T) {
+	t.Parallel()
+	matchAttr := ansi.ParseSGR("1")
+	errorAttr := ansi.ParseSGR("31")
+	const line = "select ')' from t where (a)"
+	for _, tc := range []struct {
+		cursor  int
+		matched []int // the bytes drawn as a match
+	}{
+		{len(line), []int{24, 26}},
+		{25, []int{24, 26}},
+		{9, nil},
+		{10, nil},
+		{0, nil},
+	} {
+		var ab ansi.AttrBuf
+		ab.SetAt(0, len(line), ansi.Attr{})
+		highlightMatchBraces(line, &ab, tc.cursor, DefaultMatchPairs, matchAttr, errorAttr)
+		for i := range len(line) {
+			want := ansi.Attr{}
+			if slices.Contains(tc.matched, i) {
+				want = matchAttr
+			}
+			if got := ab.At(i); got != want {
+				t.Errorf("with the cursor at %d, byte %d (%q) is drawn %v, want %v", tc.cursor, i, line[i], got, want)
+			}
+		}
+	}
+}
+
+// TestBraceOfAnotherKindIsNotMarked checks what is drawn when a brace of
+// one kind is between two of another (D117). A closing brace goes with the
+// nearest open brace of its own kind, as TestBraceMatchesOnlyItsKind in
+// internal/text holds against bash 5.3, so the brace between them is not an
+// error. A closing brace with no open brace of its kind is one.
+func TestBraceOfAnotherKindIsNotMarked(t *testing.T) {
+	t.Parallel()
+	matchAttr := ansi.ParseSGR("1")
+	errorAttr := ansi.ParseSGR("31")
+	for _, tc := range []struct {
+		line    string
+		matched []int
+		errors  []int
+	}{
+		{"([)", []int{0, 2}, nil},
+		{"([)]", []int{1, 3}, nil},
+		{"([)]]", nil, []int{4}},
+		{"{[(])}", []int{0, 5}, nil},
+	} {
+		var ab ansi.AttrBuf
+		ab.SetAt(0, len(tc.line), ansi.Attr{})
+		highlightMatchBraces(tc.line, &ab, len(tc.line), DefaultMatchPairs, matchAttr, errorAttr)
+		for i := range len(tc.line) {
+			want := ansi.Attr{}
+			switch {
+			case slices.Contains(tc.matched, i):
+				want = matchAttr
+			case slices.Contains(tc.errors, i):
+				want = errorAttr
+			}
+			if got := ab.At(i); got != want {
+				t.Errorf("in %q, byte %d (%q) is drawn %v, want %v", tc.line, i, tc.line[i], got, want)
+			}
+		}
+	}
+}
+
 // TestHighlightMatchesC replays the script that tools/probe-highlight.c runs.
 func TestHighlightMatchesC(t *testing.T) {
 	if *update {
@@ -414,10 +486,14 @@ func TestHighlightMatchesC(t *testing.T) {
 	if len(got) != len(want) {
 		t.Errorf("the replay produced %d lines and the corpus holds %d", len(got), len(want))
 	}
-	bad := 0
+	bad, departed := 0, 0
 	for i := range max(len(got), len(want)) {
 		g, w := lineAt(got, i), lineAt(want, i)
 		if g == w {
+			continue
+		}
+		if hlDeparts(w) {
+			departed++
 			continue
 		}
 		bad++
@@ -428,9 +504,28 @@ func TestHighlightMatchesC(t *testing.T) {
 	if bad > 20 {
 		t.Errorf("%d differences in total, 20 shown", bad)
 	}
-	if bad == 0 {
-		t.Logf("checked %d lines", len(want))
+	// Each cursor position of the two lines, in the two sets of braces with
+	// more than one kind, for both the match and the highlight.
+	if want := 2 * 2 * (len("([)]") + 3 + len("{[(])}") + 3); departed != want {
+		t.Errorf("%d lines departed from the C, want %d", departed, want)
 	}
+	if bad == 0 {
+		t.Logf("checked %d lines, and %d departed from the C as D117 says", len(want)-departed, departed)
+	}
+}
+
+// hlDeparts reports whether the corpus line w is one where rline departs from
+// the C on purpose (D117). The C matched braces of every kind on one stack.
+// rline matches a closing brace with the nearest open brace of its own kind,
+// as readline's blink-matching-paren does, so in "([)]" and "{[(])}" each
+// brace has a partner, and the line is balanced. Only those two lines of
+// hlLines put a brace of one kind between two of another, and they depart
+// only where the set of braces holds both kinds. TestBraceMatchesOnlyItsKind
+// in internal/text holds what rline does there, against runs of bash 5.3.
+func hlDeparts(w string) bool {
+	f := strings.Fields(w)
+	return len(f) > 3 && (f[0] == "match" || f[0] == "braces") &&
+		(f[1] == "0" || f[1] == "4") && (f[2] == "([)]" || f[2] == "{[(])}")
 }
 
 // hlReplay runs the same script as the C probe.
@@ -772,7 +867,7 @@ func TestHighlighterFuncRunsTheFunction(t *testing.T) {
 		sawText = l.Text()
 		l.Style(0, 6, "keyword")
 	})
-	runHighlight(bb, "select 1", &ab, h)
+	runHighlight(bb, "select 1", &ab, h, nil)
 
 	if sawText != "select 1" {
 		t.Errorf("the highlighter was given %q, want %q", sawText, "select 1")
@@ -882,5 +977,273 @@ func TestMarkupDoesWhatTheCMeans(t *testing.T) {
 		if got := attrs.Extend(out.Length()); !slices.Equal(got, tc.want) {
 			t.Errorf("%q gives the attributes %v, want %v", tc.markup, got, tc.want)
 		}
+	}
+}
+
+// TestColumnWidthFollowsTheCharset checks that the markup measures text one
+// column for each byte on a terminal that does not send UTF-8, as the line
+// is measured there (D111). The completion menu lines up its columns so.
+func TestColumnWidthFollowsTheCharset(t *testing.T) {
+	t.Parallel()
+	bb := newBBCode(newTerm(&bytes.Buffer{}, termOptions{}))
+	if w := bb.columnWidth("é日"); w != 3 {
+		t.Errorf("in UTF-8 the width is %d, want 3", w)
+	}
+	bb.charset = text.SingleByte
+	if w := bb.columnWidth("é日"); w != 5 {
+		t.Errorf("one byte to a column, the width is %d, want 5", w)
+	}
+}
+
+// TestRestrictWidthFollowsTheBuffer checks that a width tag measures the text
+// as the buffer reads it: the two bytes of é are two columns when each byte
+// is one character (D111). They fill a width of two, and a width of two
+// keeps one é of two.
+func TestRestrictWidthFollowsTheBuffer(t *testing.T) {
+	t.Parallel()
+	pad := widthSpec{w: 2, align: alignLeft, fill: '.'}
+	cutLeft := widthSpec{w: 2, align: alignLeft}
+	cutRight := widthSpec{w: 2, align: alignRight}
+	for _, test := range []struct {
+		name string
+		enc  text.Encoding
+		in   string
+		spec widthSpec
+		want string
+	}{
+		{"padded in UTF-8", text.UTF8, "é", pad, "é."},
+		{"padded one byte to a column", text.SingleByte, "é", pad, "é"},
+		{"cut at the end in UTF-8", text.UTF8, "éé", cutLeft, "éé"},
+		{"cut at the end one byte to a column", text.SingleByte, "éé", cutLeft, "é"},
+		{"cut at the start in UTF-8", text.UTF8, "éé", cutRight, "éé"},
+		{"cut at the start one byte to a column", text.SingleByte, "éé", cutRight, "é"},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			t.Parallel()
+			var out text.Buffer
+			var attrs ansi.AttrBuf
+			out.SetEncoding(test.enc)
+			out.Replace(test.in)
+			attrs.Extend(out.Length())
+			restrictWidth(0, test.spec, &out, &attrs)
+			if got := out.String(); got != test.want {
+				t.Errorf("the text is %q, want %q", got, test.want)
+			}
+		})
+	}
+}
+
+// FuzzMarkup feeds the markup parser any text, and holds what is true of
+// every piece of markup, from what the markup means:
+//
+//   - it does not panic, and leaves no tag open after it;
+//   - it gives one attribute for each byte of the text;
+//   - columnWidth measures the text that appendTo gives;
+//   - text with each bracket and backslash escaped reads back as the text,
+//     up to a zero byte, where the markup ends as a string of the C ends.
+//
+// Without -fuzz it runs the seeds, which are the markup of TestBBCodeMatchesC
+// and TestMarkupDoesWhatTheCMeans. With -fuzz it makes more.
+func FuzzMarkup(f *testing.F) {
+	for _, s := range bbCorpus {
+		f.Add(s)
+	}
+	for _, s := range []string{
+		"[b]a[bold=off]b[/]c[/b]", "[b]a[bold=nonsense]b[/]", "[b][i]x[/b]y",
+		"[b]a[i]b[/b]c[/i]d", "[b]a[/i]b[/b]c", "[color=BLUE]x[/]",
+	} {
+		f.Add(s)
+	}
+	f.Fuzz(func(t *testing.T, s string) {
+		var sink bytes.Buffer
+		tm := newTerm(&sink, termOptions{Color: true, IsUTF8: true, Sizer: fixedSize{cols: 80, rows: 24}})
+		bb := newBBCode(tm)
+		bb.styleDef("mystyle", "bold color=green")
+		var out text.Buffer
+		var attrs ansi.AttrBuf
+		bb.appendTo(s, &out, &attrs)
+		if len(bb.tags) != 0 {
+			t.Errorf("%q leaves %d tags open", s, len(bb.tags))
+		}
+		if attrs.Length() != out.Length() {
+			t.Errorf("%q gives %d bytes of text and %d attributes", s, out.Length(), attrs.Length())
+		}
+		for _, enc := range []text.Encoding{text.UTF8, text.SingleByte} {
+			bb.charset = enc
+			if got, want := bb.columnWidth(s), enc.StrWidth(out.Bytes()); got != want {
+				t.Errorf("%q in %v: columnWidth is %d, and the text %q is %d wide", s, enc, got, out.String(), want)
+			}
+		}
+		bb.print(s)
+		tm.flush()
+
+		// The markup ends at a zero byte, as a string of the C does.
+		want, _, _ := strings.Cut(s, "\x00")
+		escaped := strings.NewReplacer(`\`, `\\`, `[`, `\[`).Replace(s)
+		var plain text.Buffer
+		bb.appendTo(escaped, &plain, nil)
+		if plain.String() != want {
+			t.Errorf("%q, escaped as %q, reads as %q, want %q", s, escaped, plain.String(), want)
+		}
+	})
+}
+
+// highlightCall is what a highlighter saw in one call: the line, and what
+// LineStyle.Edit gave.
+type highlightCall struct {
+	text string
+	edit Edit
+	ok   bool
+}
+
+// TestTheHighlighterSeesHowTheLineChanged checks the Edit that each call of
+// the highlighter gets, for typing, deleting, a paste, an undo, a recall
+// from the history and a new line (D128). Each want comes from the intent:
+// the bytes that differ between the text that the highlighter was handed
+// last and the text now, with no end inside a character. Every call is also
+// checked against the call before it.
+func TestTheHighlighterSeesHowTheLineChanged(t *testing.T) {
+	t.Parallel()
+	for _, tc := range []struct {
+		name    string
+		history []string
+		keys    string
+		lines   int
+		// want is each Edit that changed the text, in order.
+		want []Edit
+	}{
+		{"typing", nil, "ab" + kLeft + "x" + kEnter, 1, []Edit{
+			{1, 1, 2, "a"},
+			{1, 1, 2, "ab"},
+		}},
+		{"deleting", nil, "abc" + kLeft + kBackspace + kEnter, 1, []Edit{
+			{1, 1, 2, "a"},
+			{2, 2, 3, "ab"},
+			{1, 2, 1, "abc"},
+		}},
+		{"a paste", nil, "ab\x1b[200~xyz\x1b[201~" + kEnter, 1, []Edit{
+			{1, 1, 2, "a"},
+			{2, 2, 5, "ab"},
+		}},
+		{"a kill and an undo", nil, "ab cd" + kCtrlW + kUndo + kEnter, 1, []Edit{
+			{1, 1, 2, "a"},
+			{2, 2, 3, "ab"},
+			{3, 3, 4, "ab "},
+			{4, 4, 5, "ab c"},
+			{3, 5, 3, "ab cd"},
+			{3, 3, 5, "ab "},
+		}},
+		{"a recall from the history", []string{"select 1;"}, "sel" + kUp + kEnter, 1, []Edit{
+			{1, 1, 2, "s"},
+			{2, 2, 3, "se"},
+			{3, 3, 9, "sel"},
+		}},
+		{"a change inside a character", []string{"a\u00e8"}, "a\u00e9" + kUp + kEnter, 1, []Edit{
+			{1, 1, 3, "a"},
+			{1, 3, 3, "a\u00e9"},
+		}},
+		{"a change that ends inside a character", []string{"\u0169x"}, "\u00e9x" + kUp + kEnter, 1, []Edit{
+			{2, 2, 3, "\u00e9"},
+			{0, 2, 2, "\u00e9x"},
+		}},
+		{"a new line", nil, "ab" + kEnter + "a" + kEnter, 2, []Edit{
+			{1, 1, 2, "a"},
+			{1, 2, 1, "ab"},
+		}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			var calls []highlightCall
+			h := HighlighterFunc(func(l *LineStyle) {
+				e, ok := l.Edit()
+				calls = append(calls, highlightCall{l.Text(), e, ok})
+			})
+			ev, _ := feedEnv(t, tc.keys, feedOpts{Highlighter: h})
+			for _, entry := range tc.history {
+				ev.history.push(entry)
+			}
+			for range tc.lines {
+				if _, _, err := ev.readLine(""); err != nil {
+					t.Fatal(err)
+				}
+			}
+			checkHighlightCalls(t, calls)
+			var got []Edit
+			for _, c := range calls {
+				if c.ok && (c.edit.OldEnd != c.edit.Start || c.edit.NewEnd != c.edit.Start) {
+					got = append(got, c.edit)
+				}
+			}
+			if !slices.Equal(got, tc.want) {
+				t.Errorf("the highlighter saw the edits\n%+v\nwant\n%+v", got, tc.want)
+			}
+		})
+	}
+}
+
+// checkHighlightCalls checks that the first call has no Edit, and that the
+// Edit of each call after it starts from the text of the call before and
+// gives the text of its own call. Each range is as small as it can be, so
+// that the bytes on each side of it are not the same in both texts.
+func checkHighlightCalls(t *testing.T, calls []highlightCall) {
+	t.Helper()
+	if len(calls) == 0 {
+		t.Fatal("the highlighter was not called")
+	}
+	if calls[0].ok {
+		t.Errorf("the first call got the Edit %+v, want none", calls[0].edit)
+	}
+	for i, c := range calls[1:] {
+		e, before := c.edit, calls[i].text
+		switch {
+		case !c.ok:
+			t.Errorf("call %d on %q got no Edit", i+1, c.text)
+		case e.Before != before:
+			t.Errorf("call %d on %q got Before %q, want %q, the text of the call before", i+1, c.text, e.Before, before)
+		case e.Start > e.OldEnd || e.Start > e.NewEnd || e.OldEnd > len(before) || e.NewEnd > len(c.text):
+			t.Errorf("call %d on %q got the Edit %+v, which is out of its texts", i+1, c.text, e)
+		case before[:e.Start]+c.text[e.Start:e.NewEnd]+before[e.OldEnd:] != c.text:
+			t.Errorf("call %d: the Edit %+v does not make %q into %q", i+1, e, before, c.text)
+		case sameRuneAt(before[e.Start:e.OldEnd], c.text[e.Start:e.NewEnd]):
+			t.Errorf("call %d: the Edit %+v starts with a character that is the same in %q and %q", i+1, e, before, c.text)
+		}
+	}
+}
+
+// sameRuneAt reports whether a and b start with the same character.
+func sameRuneAt(a, b string) bool {
+	if a == "" || b == "" {
+		return false
+	}
+	ra, na := utf8.DecodeRuneInString(a)
+	rb, nb := utf8.DecodeRuneInString(b)
+	return ra == rb && na == nb && a[:na] == b[:nb]
+}
+
+// TestSetHighlighterStartsWithNoEdit checks that the first call of a
+// highlighter after SetHighlighter gets no Edit, though the line before it
+// was handed to a highlighter, and that the calls after it do (D128).
+func TestSetHighlighterStartsWithNoEdit(t *testing.T) {
+	t.Parallel()
+	var calls []highlightCall
+	h := HighlighterFunc(func(l *LineStyle) {
+		e, ok := l.Edit()
+		calls = append(calls, highlightCall{l.Text(), e, ok})
+	})
+	ev, _ := feedEnv(t, "ab"+kEnter+"cd"+kEnter, feedOpts{Highlighter: h})
+	if _, _, err := ev.readLine(""); err != nil {
+		t.Fatal(err)
+	}
+	(&Session{env: ev}).SetHighlighter(h)
+	first := len(calls)
+	if _, _, err := ev.readLine(""); err != nil {
+		t.Fatal(err)
+	}
+	if first == len(calls) {
+		t.Fatal("the highlighter was not called on the second line")
+	}
+	checkHighlightCalls(t, calls[first:])
+	if c := calls[first]; c.text != "c" {
+		t.Errorf("the first call after SetHighlighter was on %q, want %q", c.text, "c")
 	}
 }

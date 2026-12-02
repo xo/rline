@@ -21,3 +21,26 @@ func TestSessionsAreWellFormed(t *testing.T) {
 		seen[s.Name] = true
 	}
 }
+
+// TestRecordedOn checks that a session with no systems is recorded on every
+// system, and that a session with systems is recorded only on those.
+func TestRecordedOn(t *testing.T) {
+	t.Parallel()
+	every := Session{Name: "every"}
+	some := Session{Name: "some", Systems: []string{"linux", "darwin"}}
+	for _, tc := range []struct {
+		s    Session
+		goos string
+		want bool
+	}{
+		{every, "linux", true},
+		{every, "windows", true},
+		{some, "linux", true},
+		{some, "darwin", true},
+		{some, "windows", false},
+	} {
+		if got := tc.s.RecordedOn(tc.goos); got != tc.want {
+			t.Errorf("the session %s recorded on %s is %v, want %v", tc.s.Name, tc.goos, got, tc.want)
+		}
+	}
+}

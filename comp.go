@@ -8,7 +8,9 @@ package rline
 
 import (
 	"bytes"
+	"io/fs"
 	"slices"
+	"strings"
 
 	"github.com/xo/rline/internal/editor"
 	"github.com/xo/rline/internal/text"
@@ -68,6 +70,9 @@ type completion struct {
 
 	// suffix goes after a completion that is the only one.
 	suffix string
+
+	// mode is the mode of the file that the replacement names (D127).
+	mode fs.FileMode
 }
 
 // addFunc adds one completion. Word completion wraps this to adjust how much
@@ -113,10 +118,28 @@ type Candidate struct {
 	DeleteBefore int
 	DeleteAfter  int
 
-	// Suffix goes after the Replacement when it is the only completion and
-	// the cursor is at the end of the line, as readline adds a space after a
-	// word and a slash after a directory (D46). An empty Suffix adds nothing.
+	// Suffix goes after the Replacement when it is the only completion, or
+	// when menu-complete or the menu of WithCompletionMenu puts it in, and
+	// the word reached the end of the line, as readline adds a space after
+	// a word (D46, D133). A hint is taken without it. An empty Suffix adds
+	// nothing. A directory has no Suffix, and gets the mark that Mode gives
+	// it.
 	Suffix string
+
+	// Mode is the mode of the file that Replacement names, as
+	// fs.FileInfo.Mode gives it after a symbolic link is followed, with
+	// fs.ModeSymlink also set when the name is a symbolic link. os.Stat
+	// never gives both, so the program sets fs.ModeSymlink itself for a
+	// link to a directory. The zero Mode says that the completion gets no
+	// mark (D127).
+	//
+	// A Mode with fs.ModeDir makes the completion a directory, and readline's
+	// commands put a slash after it as readline's mark-directories and
+	// mark-symlinked-directories say. Display then holds the name without
+	// the slash: a list adds the slash, and measures its columns without
+	// it. isocline's numbered menu of WithCompletionMenu shows the slash
+	// too, and puts it in as readline's menu-complete does.
+	Mode fs.FileMode
 }
 
 // Completion is what a completer is given: the whole line, where the cursor
@@ -258,6 +281,7 @@ func (c *completions) add(cand Candidate) bool {
 			deleteBefore: cand.DeleteBefore,
 			deleteAfter:  cand.DeleteAfter,
 			suffix:       cand.Suffix,
+			mode:         cand.Mode,
 		})
 	}
 	return true
@@ -322,12 +346,20 @@ func (c *completions) apply(index int, buf *text.Buffer, pos int) int {
 	return applyCompletion(cm, buf, pos)
 }
 
+// holdsCompletion reports whether buf, with the cursor at pos, already reads
+// as cm would make it.
+func holdsCompletion(cm *completion, buf *text.Buffer, pos int) bool {
+	start := max(pos-cm.deleteBefore, 0)
+	n := cm.deleteBefore + cm.deleteAfter
+	return len(cm.replacement) == n && start+n <= buf.Length() &&
+		string(buf.Bytes()[start:start+n]) == cm.replacement
+}
+
 // applyCompletion puts one completion into buf.
 func applyCompletion(cm *completion, buf *text.Buffer, pos int) int {
 	start := max(pos-cm.deleteBefore, 0)
 	n := cm.deleteBefore + cm.deleteAfter
-	if len(cm.replacement) == n && start >= 0 && start+n <= buf.Length() &&
-		string(buf.Bytes()[start:start+n]) == cm.replacement {
+	if holdsCompletion(cm, buf, pos) {
 		// The line already reads this way.
 		if cm.deleteAfter > 0 {
 			// The completion happened inside a word, so the cursor still has
@@ -371,7 +403,7 @@ func (c *completions) applyLongestPrefix(buf *text.Buffer, pos int) int {
 	prefix := first.replacement
 	if len(prefix) > maxCompletionPrefix {
 		// The C code copies into a buffer of this size, which can cut a
-		// character in half.
+		// character in half. The cut below goes back to a whole one.
 		prefix = prefix[:maxCompletionPrefix]
 	}
 	for i := 1; i < len(c.items); i++ {
@@ -391,6 +423,13 @@ func (c *completions) applyLongestPrefix(buf *text.Buffer, pos int) int {
 			break
 		}
 	}
+	// The shared start ends where a character of the completions ends, as
+	// readline ends it: bash completes "日" from "日本" and "日曜", where the
+	// bytes share "日" and the first byte of the next character too. The C
+	// puts that byte in. Its cut at maxCompletionPrefix bytes can end inside
+	// a character as well. The first recording of
+	// TestTabMatchesC found it, and TestTabEndsAtAWholeCharacter holds it.
+	prefix = prefix[:charBoundary(buf.Encoding(), first.replacement, len(prefix))]
 	if len(prefix) == 0 || len(prefix) < deleteBefore {
 		return applyNoop
 	}
@@ -409,6 +448,21 @@ func (c *completions) applyLongestPrefix(buf *text.Buffer, pos int) int {
 		c.items[i].deleteBefore = len(prefix)
 	}
 	return newPos
+}
+
+// charBoundary returns the end of the last character of s, as enc reads it,
+// that ends at or before n.
+func charBoundary(enc text.Encoding, s string, n int) int {
+	b := []byte(s)
+	pos := 0
+	for pos < n {
+		ofs, _ := enc.NextOfs(b, pos)
+		if ofs <= 0 || pos+ofs > n {
+			break
+		}
+		pos += ofs
+	}
+	return pos
 }
 
 // generate asks the completer what could follow the line up to pos, and
@@ -705,12 +759,37 @@ func completionCommit(e *editor.Editor, newPos int) bool {
 	return true
 }
 
-// complete applies the completion at index and draws the result, reporting
-// whether anything changed.
-func (ev *env) complete(e *editor.Editor, index int) bool {
+// complete applies the completion at index and draws the result, and
+// reports whether anything changed. With suffix, the Suffix of a completion
+// that is not a directory follows it when its word reached the end of the
+// line, as readline's menu-complete and complete put it in, and ended
+// reports that it went in (D133). A hint is taken with no suffix, because
+// the hint does not show one.
+func (ev *env) complete(e *editor.Editor, index int, suffix bool) (changed, ended bool) {
 	e.StartModify()
+	cm, _ := ev.completions.get(index)
+	// The only completion of a link to a directory gets its mark once its
+	// name is in the line, as a second Tab in bash put it in (D127).
+	typed := cm != nil && ev.completions.count() == 1 && holdsCompletion(cm, &e.Input, e.Pos)
+	pos := e.Pos
+	atEnd := cm != nil && pos+cm.deleteAfter >= e.Input.Length()
 	newPos := ev.completions.apply(index, &e.Input, e.Pos)
-	changed := completionCommit(e, newPos)
+	if cm != nil && newPos != applyFail {
+		at := newPos
+		if newPos == applyNoop {
+			at = pos
+		}
+		switch {
+		case cm.mode.IsDir():
+			if mark := ev.directoryMark(cm, typed); mark != "" && !strings.HasPrefix(string(e.Input.Bytes()[at:]), mark) {
+				newPos = e.Input.InsertAt(mark, at)
+			}
+		case suffix && atEnd && cm.suffix != "":
+			newPos = e.Input.InsertAt(cm.suffix, at)
+			ended = true
+		}
+	}
+	changed = completionCommit(e, newPos)
 	switch {
 	case changed:
 		ev.refresh(e)
@@ -719,7 +798,54 @@ func (ev *env) complete(e *editor.Editor, index int) bool {
 		// selected, so it is drawn again anyway.
 		ev.refresh(e)
 	}
-	return changed
+	return changed, ended
+}
+
+// completeAndGoOn puts in the completion at index with its suffix. With
+// WithAutoTab, it completes again when the line changed and no suffix ended
+// the word. A word that a suffix ended is whole, so the next word is not
+// completed at once (D133).
+func (ev *env) completeAndGoOn(e *editor.Editor, index int) {
+	if changed, ended := ev.complete(e, index, true); changed && !ended && ev.completeAutoTab {
+		ev.pushAutoTab()
+	}
+}
+
+// menuMark returns the slash that isocline's menu shows after the completion
+// at index: after a directory, or a link to one, while mark-directories is
+// on, as readline's list shows it (D127). Ken chose on 2026-12-01 that the
+// menu shows the mark as the list does. It is a slash on every system. The
+// C shows the separator of the system, a backslash on Windows, and
+// docs/PORT.md lists that departure.
+func (ev *env) menuMark(index int) string {
+	cm, ok := ev.completions.get(index)
+	if !ok || !cm.mode.IsDir() {
+		return ""
+	}
+	if on, _ := ev.allVars()["mark-directories"].(bool); !on {
+		return ""
+	}
+	return "/"
+}
+
+// directoryMark returns the slash that goes into the line after the
+// completion cm, as readline puts it in: after a directory while
+// mark-directories is on, and after a link to a directory only while
+// mark-symlinked-directories is on too, or when typed says that the line
+// already held its name (D127). From the menu, this is what readline's
+// menu-complete puts in.
+func (ev *env) directoryMark(cm *completion, typed bool) string {
+	if !cm.mode.IsDir() {
+		return ""
+	}
+	vars := ev.allVars()
+	if on, _ := vars["mark-directories"].(bool); !on {
+		return ""
+	}
+	if on, _ := vars["mark-symlinked-directories"].(bool); cm.mode&fs.ModeSymlink != 0 && !on && !typed {
+		return ""
+	}
+	return "/"
 }
 
 // completeLongestPrefix puts in as much as every completion agrees on.
@@ -746,9 +872,7 @@ func (ev *env) generateCompletions(e *editor.Editor, autoTab bool) {
 			ev.term.bell()
 		}
 	case count == 1:
-		if ev.complete(e, 0) && ev.completeAutoTab {
-			ev.pushAutoTab()
-		}
+		ev.completeAndGoOn(e, 0)
 	default:
 		if !moreAvailable {
 			// Every completion is known, so as much of them as agrees can go

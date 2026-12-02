@@ -24,14 +24,14 @@ import (
 // menuProbePath is where tools/build-probe-completion-menu.sh puts the probe.
 const menuProbePath = ".build/probe-completion-menu"
 
-// menuCorpusPath returns where the recordings this build compares against
-// live.
+// menuCorpusPath is where the menus recorded from the C are kept.
 //
-// Split by branch rather than by system, for the reason refreshCorpusPath
-// gives: the menu draws through the same redraw, and the mark at the end of a
-// wrapped row is a compile time choice. 152 of these recordings carry it.
+// Every system replays the same recording, which is made on Linux, for the
+// reason refreshCorpusPath gives: the menu draws through the same redraw, and
+// rline draws the same mark at the end of a wrapped row on every system
+// (D114). 112 of these recordings carry it.
 func menuCorpusPath() string {
-	return filepath.Join("testdata", corpusVariant, "completion-menu.txt")
+	return filepath.Join("testdata", "default", "completion-menu.txt")
 }
 
 // menuEntry is one completion a case offers.
@@ -172,6 +172,10 @@ func plainEntries(replacements ...string) []menuEntry {
 // TestCompletionMenuMatchesC replays the script that
 // tools/probe-completion-menu.c runs and checks that the port draws the same
 // bytes and leaves the same state.
+//
+// The recording is from the C on Linux. On macOS the C draws a return symbol
+// at the end of a wrapped row, and rline departs from it there: it draws the
+// left arrow that this recording holds on every system (D114).
 func TestCompletionMenuMatchesC(t *testing.T) {
 	if *update {
 		menuRegenerate(t)
@@ -179,13 +183,11 @@ func TestCompletionMenuMatchesC(t *testing.T) {
 	path := menuCorpusPath()
 	b, err := os.ReadFile(path)
 	if err != nil {
-		t.Fatalf("no recordings for the %q build: %v\n"+
-			"Record them on a machine that compiles the same wrap mark, which "+
-			"for %q means macOS and otherwise means anything but macOS, and "+
-			"that has a C compiler:\n"+
+		t.Fatalf("no recordings of the menu: %v\n"+
+			"Record them on Linux with a C compiler:\n"+
 			"  ./tools/build-probe-completion-menu.sh && "+
 			"go test . -run TestCompletionMenuMatchesC -update",
-			corpusVariant, err, corpusVariant)
+			err)
 	}
 	want := strings.Split(strings.TrimRight(string(b), "\n"), "\n")
 	got := menuReplay(t)
@@ -344,16 +346,15 @@ func pushedCodes(t *keyDecoder) string {
 
 // menuRegenerate runs the C probe and writes the corpus.
 //
-// It refuses to run anywhere but Linux and macOS, for the reason
-// refreshRegenerate gives: the "default" set is shared by every system that
-// is not macOS, so a system that recorded it would overwrite the recording
-// the others compare against.
+// It refuses to run anywhere but Linux, for the reason refreshRegenerate
+// gives: every system replays the one recording, and the C on macOS draws a
+// different mark at the end of a wrapped row (D114).
 func menuRegenerate(t *testing.T) {
 	t.Helper()
-	if runtime.GOOS != "linux" && runtime.GOOS != "darwin" {
-		t.Fatalf("refusing to record on %s: the %q recordings are shared with "+
-			"other systems, and only linux and darwin may write them",
-			runtime.GOOS, corpusVariant)
+	if runtime.GOOS != "linux" {
+		t.Fatalf("refusing to record on %s: every system replays the one "+
+			"recording of the menu, and only linux may write it (D114)",
+			runtime.GOOS)
 	}
 	if _, err := os.Stat(menuProbePath); err != nil {
 		t.Fatalf("no probe at %s: run tools/build-probe-completion-menu.sh", menuProbePath)

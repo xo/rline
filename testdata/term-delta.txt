@@ -1,3 +1,13 @@
+57: interactive dumb 1
+  C: interactive dumb 0
+59: interactive DUMB 1
+  C: interactive DUMB 0
+61: interactive cons25 1
+  C: interactive cons25 0
+65: interactive EMACS 1
+  C: interactive EMACS 0
+69: interactive - 1
+  C: interactive - 0
 71: interactive b|DUMB 1
   C: interactive b|DUMB 0
 73: interactive umb 1

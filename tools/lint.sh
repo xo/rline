@@ -86,7 +86,27 @@ if [ $# -gt 0 ]; then
     exec "$bin" run "$@"
 fi
 status=0
+# The pattern ./... leaves out a folder whose name starts with an
+# underscore, so the examples that are in this module are named (D37).
 for goos in linux darwin windows; do
-    GOOS=$goos "$bin" run || status=1
+    GOOS=$goos "$bin" run ./... ./_examples/sql ./_examples/bash ./_examples/isocline || status=1
 done
+# The config module has a go.mod of its own (D101), so ./... leaves it out.
+# The linter runs inside it, and finds .golangci.yml in the folder above.
+for goos in linux darwin windows; do
+    (cd "$root/config" && GOOS=$goos "$bin" run ./...) || status=1
+done
+# The transit example has a go.mod of its own too, so that rline gets no
+# new dependency from it (D7). It is linted the same way.
+for goos in linux darwin windows; do
+    (cd "$root/_examples/transit" && GOOS=$goos "$bin" run ./...) || status=1
+done
+# actionlint reads the workflows in .github/workflows before CI runs them,
+# with the labels of .github/actionlint.yaml. go run with a version builds
+# that version from its own go.mod, apart from the module of the linter,
+# whose go.yaml.in/yaml/v4 is a newer one that actionlint v1.7.12 does not
+# build with. The checksum database checks what it downloads. shellcheck and
+# pyflakes are turned off, so that the answer does not depend on what the
+# machine has installed.
+go run github.com/rhysd/actionlint/cmd/actionlint@v1.7.12 -shellcheck= -pyflakes= || status=1
 exit $status

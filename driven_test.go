@@ -10,10 +10,12 @@ import (
 	"maps"
 	"os"
 	"path/filepath"
+	"regexp"
 	"runtime"
 	"slices"
 	"strconv"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 	"unicode/utf8"
@@ -21,6 +23,8 @@ import (
 	"github.com/xo/inputrc"
 	"github.com/xo/terminfo"
 
+	"github.com/xo/rline/ansi"
+	"github.com/xo/rline/internal/capture"
 	"github.com/xo/rline/internal/editor"
 	"github.com/xo/rline/internal/readline"
 	"github.com/xo/rline/internal/text"
@@ -95,6 +99,12 @@ type feedKeys struct {
 	// it is false, the user types one key at a time, so nothing is waiting
 	// when the decoder asks, and the line is drawn after every key.
 	typeahead bool
+
+	// gaps are the places in keys where the user waits, and for how long,
+	// after the byte before, in real time. A wait that ends sooner answers
+	// nothing. last is when the byte before went out.
+	gaps map[int]time.Duration
+	last time.Time
 }
 
 // readByte satisfies byteReader.
@@ -114,6 +124,20 @@ func (f *feedKeys) readByte(timeout time.Duration) (byte, bool) {
 		delete(f.pauses, f.pos)
 		return 0, false
 	}
+	if d, ok := f.gaps[f.pos]; ok {
+		if f.last.IsZero() {
+			f.last = time.Now()
+		}
+		if left := d - time.Since(f.last); left > 0 {
+			if timeout >= 0 && timeout < left {
+				time.Sleep(timeout)
+				return 0, false
+			}
+			time.Sleep(left)
+		}
+		delete(f.gaps, f.pos)
+	}
+	f.last = time.Now()
 	if f.pos < len(f.keys) {
 		c := f.keys[f.pos]
 		f.pos++
@@ -136,6 +160,13 @@ type feedOpts struct {
 	// above 0x7f is kept as the byte it was rather than read as a character.
 	NotUTF8 bool
 
+	// CLocale says the locale is C or POSIX, where readline reads a byte
+	// above 0x7f as a key with Meta (D112). It implies NotUTF8.
+	CLocale bool
+
+	// Inputrc holds lines of an inputrc file, applied before the keys.
+	Inputrc []string
+
 	// Completer offers completions, which the menu and the hints need.
 	Completer Completer
 
@@ -157,6 +188,13 @@ type feedOpts struct {
 	// Pauses are the places in the keys where typing pauses, which ends the
 	// wait of the decoder for the rest of an escape sequence.
 	Pauses map[int]bool
+
+	// Gaps are the places in the keys where the user waits, in real time,
+	// before the byte there, as paced gives them.
+	Gaps map[int]time.Duration
+
+	// Out also gets what is written to the terminal, as it is written.
+	Out io.Writer
 
 	// CompletionMenu binds Tab to isocline's completion menu (D51), and
 	// AutoTab completes again after the menu completes.
@@ -205,12 +243,16 @@ func feedSession(t *testing.T, keys string, opt feedOpts) (string, int, key.Code
 func feedEnv(t *testing.T, keys string, opt feedOpts) (*env, *bytes.Buffer) {
 	t.Helper()
 	sink := &bytes.Buffer{}
-	tm := newTerm(sink, termOptions{Sizer: fixedSize{cols: 80, rows: 24}})
+	var out io.Writer = sink
+	if opt.Out != nil {
+		out = io.MultiWriter(sink, opt.Out)
+	}
+	tm := newTerm(out, termOptions{Sizer: fixedSize{cols: 80, rows: 24}})
 	h := &history{}
 	_ = h.loadFrom("", DefaultHistoryEntries)
 	ev := &env{
 		term:          tm,
-		keys:          newDecoder(&feedKeys{keys: keys, zeroIsKey: opt.ZeroIsKey, pauses: opt.Pauses, typeahead: opt.Typeahead}),
+		keys:          newDecoder(&feedKeys{keys: keys, zeroIsKey: opt.ZeroIsKey, pauses: opt.Pauses, typeahead: opt.Typeahead, gaps: opt.Gaps}),
 		bb:            newBBCode(tm),
 		history:       h,
 		completions:   &completions{},
@@ -229,8 +271,14 @@ func feedEnv(t *testing.T, keys string, opt feedOpts) (*env, *bytes.Buffer) {
 		multiline:       true,
 		completePreview: true,
 	}
-	if opt.NotUTF8 {
+	if opt.NotUTF8 || opt.CLocale {
 		ev.keys.isUTF8 = false
+	}
+	ev.keys.cLocale = opt.CLocale
+	for _, line := range opt.Inputrc {
+		if err := ev.parseAndBind(line); err != nil {
+			t.Fatalf("%s: %v", line, err)
+		}
 	}
 	if opt.Completer != nil {
 		ev.completions.setCompleter(opt.Completer, nil)
@@ -395,9 +443,11 @@ func TestHowALineEnds(t *testing.T) {
 		{"ctrl-d with text deletes instead", "abc" + kCtrlA + kCtrlD + kEnter, "bc", key.Enter},
 		{"ctrl-d at the end of text does nothing", "abc" + kCtrlD + kEnter, "abc", key.Enter},
 
-		// Ctrl-C throws the line away and stops, whatever is in it.
+		// Ctrl-C gives the line up and stops, whatever is in it. The text
+		// stays in the editor, as it stays on the screen (D122), and
+		// editLine gives none of it back.
 		{"ctrl-c abandons an empty line", "\x03", "", key.CtrlC},
-		{"ctrl-c abandons a line with text", "abc\x03", "", key.CtrlC},
+		{"ctrl-c abandons a line with text", "abc\x03", "abc", key.CtrlC},
 
 		// Ctrl-G is readline's abort. It rings the bell and leaves the line
 		// as it was (D45).
@@ -470,36 +520,294 @@ func TestInputThatIsNotUTF8(t *testing.T) {
 	}
 }
 
-// TestBytesThatLookLikeUTF8AreMergedIntoOne records a limitation of the
-// format rather than a rule to keep.
+// TestEachByteIsACharacterWithoutUTF8 checks that on a terminal that does
+// not send UTF-8 each byte is one character, also two bytes that happen to
+// form a character of UTF-8 (D111). The bytes C3 A9 are Latin-1 "Ã©", and
+// UTF-8 for "é".
 //
-// The line holds raw bytes as themselves, so two bytes from a terminal that
-// was not sending UTF-8 which happen to form a valid UTF-8 sequence become
-// one character. Nothing afterwards can tell them apart from a character that
-// was typed, and handing the line back to that terminal drops it. The C code
-// has the same hole, and the port keeps it.
-func TestBytesThatLookLikeUTF8AreMergedIntoOne(t *testing.T) {
+// isocline read them as one character, and gave back nothing for them. The
+// expected values are what bash 5.3.20 did with readline 8.3 in the locale
+// en_US.ISO-8859-1 under a pseudo-terminal on 2026-11-30, with no inputrc.
+func TestEachByteIsACharacterWithoutUTF8(t *testing.T) {
 	t.Parallel()
-	// The bytes are Latin-1 "Ã©", and they are also UTF-8 for "é".
-	got, cursor, _ := feedWith(t, "\xc3\xa9"+kEnter, feedOpts{NotUTF8: true})
-	if got != "\xc3\xa9" {
-		t.Fatalf("the line holds %q, want %q", got, "\xc3\xa9")
+	for _, test := range []struct {
+		name   string
+		keys   string
+		want   string
+		cursor int
+	}{
+		{"left stops between the bytes", "\xc3\xa9" + kLeft + "X" + kEnter, "\xc3X\xa9", 2},
+		{"right stops between the bytes", "\xc3\xa9" + kCtrlA + kRight + "X" + kEnter, "\xc3X\xa9", 2},
+		{"backspace takes off one byte", "\xc3\xa9" + kBackspace + kEnter, "\xc3", 1},
+		{"delete takes off one byte", "\xc3\xa9" + kCtrlA + kCtrlD + kEnter, "\xa9", 0},
+		{"transpose swaps one byte", "\xc3\xa9b" + kLeft + kCtrlT + kEnter, "\xc3b\xa9", 3},
+		// Every byte above 0x7f is a letter here, as é and ü were in
+		// Latin-1.
+		{"back a word stops in front of them", "x \xe9\xfc" + kAltB + "X" + kEnter, "x X\xe9\xfc", 3},
+		{"forward a word goes past them", "x \xfc\xe9." + kCtrlA + kAltF + kAltF + "X" + kEnter, "x \xfc\xe9X.", 5},
+		{"kill a word back takes them", "x \xe9\xfc" + kEsc + kBackspace + kEnter, "x ", 2},
+		// readline left é as it was in Latin-1, and so does rline, which
+		// cannot read the case of a byte.
+		{"upcase leaves them", "ab\xe9" + kCtrlA + "\x1bu" + kEnter, "AB\xe9", 3},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			t.Parallel()
+			got, cursor, _ := feedWith(t, test.keys, feedOpts{NotUTF8: true})
+			if got != test.want {
+				t.Errorf("the line holds %q, want %q", got, test.want)
+			}
+			if cursor != test.cursor {
+				t.Errorf("the cursor is at %d, want %d", cursor, test.cursor)
+			}
+		})
 	}
-	// Two bytes went in and the cursor is past one character, not two.
-	if cursor != 2 {
-		t.Errorf("the cursor is at %d, want 2", cursor)
+}
+
+// TestALineWithoutUTF8ComesBackAsTyped checks that ReadLine gives back the
+// bytes that a terminal that does not send UTF-8 sent, as bash 5.3 did in
+// Latin-1 (D111). isocline dropped C3 A9, which it read as one character
+// that such a terminal cannot show.
+func TestALineWithoutUTF8ComesBackAsTyped(t *testing.T) {
+	t.Parallel()
+	const typed = "\xc3\xa9 \x85\xe9"
+	ev, _ := feedEnv(t, typed+kEnter, feedOpts{NotUTF8: true})
+	line, ok, _ := ev.editLine("")
+	if !ok || line != typed {
+		t.Errorf("the line came back as %q, %v, want %q, true", line, ok, typed)
 	}
-	var b text.Buffer
-	b.Replace(got)
-	if decoded := string(b.DecodeFromLocale()); decoded != "" {
-		t.Errorf("the line came back as %q; the merge is supposed to lose it, "+
-			"so if this now round trips the format has been fixed and this test "+
-			"should say so", decoded)
+}
+
+// TestEachByteTakesOneColumnWithoutUTF8 checks the redraw on a terminal that
+// does not send UTF-8: readline wrote each byte above 0x7f as the byte, one
+// column wide, 0x85 too, which is a control character in Latin-1. bash 5.3
+// wrote "a", 85, a backspace and "X" for the first case (D111).
+func TestEachByteTakesOneColumnWithoutUTF8(t *testing.T) {
+	t.Parallel()
+	for _, test := range []struct {
+		name           string
+		output, prompt string
+		keys           string
+		want           string
+		col            int
+	}{
+		{"a control character of Latin-1", "", "", "a\x85" + kLeft + "X", "> aX\u0085", 4},
+		{"two bytes that look like UTF-8", "", "", "\xc3\xa9" + kLeft + "X", "> \u00c3X\u00a9", 4},
+		// Text from the program is measured the same way: the two bytes of
+		// UTF-8 for é take two columns on such a terminal (D111).
+		{"a prompt in UTF-8", "", "\xc3\xa9", "ab" + kLeft, "\u00c3\u00a9> ab", 5},
+		{"output in UTF-8", "\xc3\xa9", "", "ab" + kLeft, "\u00c3\u00a9> ab", 5},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			t.Parallel()
+			got, _ := byteScreenAfterKeys(t, test.output, test.prompt, test.keys, feedOpts{NotUTF8: true}, true)
+			if len(got.rows) != 1 || got.rows[0] != test.want || got.col != test.col {
+				t.Errorf("the screen shows %q with the cursor in column %d, want %q in column %d",
+					got.rows, got.col, test.want, test.col)
+			}
+		})
 	}
-	// One backspace takes off both bytes, because they are one character now.
-	got, _, _ = feedWith(t, "\xc3\xa9"+kBackspace+kEnter, feedOpts{NotUTF8: true})
-	if got != "" {
-		t.Errorf("after backspace the line holds %q, want it empty", got)
+}
+
+// byteScreenAfterKeys reads a line on a terminal 40 columns wide, set up as
+// opt says, after the program wrote output, with prompt in front of the
+// marker "> ". It returns what the screen shows when the keys ran out.
+// oneByte reads the screen as Latin-1. It also returns what was written,
+// in color when opt has a highlighter.
+func byteScreenAfterKeys(t *testing.T, output, prompt, keys string, opt feedOpts, oneByte bool) (shownScreen, string) {
+	t.Helper()
+	ev, _ := feedEnv(t, "", opt)
+	sink := &bytes.Buffer{}
+	ev.term = newTerm(sink, termOptions{Sizer: fixedSize{cols: 40, rows: 24}, Color: opt.Highlighter != nil})
+	ev.bb = newBBCode(ev.term)
+	var out string
+	src := &snapKeys{feedKeys: &feedKeys{keys: keys}}
+	src.snap = func() {
+		ev.term.flush()
+		out = sink.String()
+	}
+	isUTF8, cLocale := ev.keys.isUTF8, ev.keys.cLocale
+	ev.keys = newDecoder(src)
+	ev.keys.isUTF8, ev.keys.cLocale = isUTF8, cLocale
+	if output != "" {
+		p := &Prompt{Session: &Session{env: ev}, markup: &MarkupWriter{env: ev}}
+		if _, err := p.Write([]byte(output)); err != nil {
+			t.Fatal(err)
+		}
+	}
+	ev.editLine(prompt)
+	if !src.snapped {
+		t.Fatalf("the line ended before the keys %q ran out", keys)
+	}
+	rows, row, col := screenAtIn(out, 40, oneByte)
+	for len(rows) > 0 && rows[len(rows)-1] == "" {
+		rows = rows[:len(rows)-1]
+	}
+	return shownScreen{rows, row, col}, out
+}
+
+// TestTheCLocaleReadsMetaKeys checks what a byte above 0x7f does in the C
+// and POSIX locales, and what convert-meta and output-meta change (D112).
+// The expected values are what bash 5.3.20 did with readline 8.3 under a
+// pseudo-terminal on 2026-11-30, with the inputrc lines of each case.
+func TestTheCLocaleReadsMetaKeys(t *testing.T) {
+	t.Parallel()
+	const paste = "\x1b[200~"
+	c := feedOpts{CLocale: true}
+	convertOff := feedOpts{CLocale: true, Inputrc: []string{"set convert-meta off"}}
+	utf8On := feedOpts{Inputrc: []string{"set convert-meta on"}}
+	for _, test := range []struct {
+		name   string
+		opt    feedOpts
+		keys   string
+		want   string
+		cursor int
+	}{
+		// E2 is b with the eighth bit, so it is M-b.
+		{"a byte is a key with Meta", c, "one two\xe2X" + kEnter, "one Xtwo", 5},
+		{"a key with Meta types nothing", c, "a\xc3\xa9" + kEnter, "a", 1},
+		{"quoted-insert takes the byte", c, "a\x16\xe9" + kEnter, "a\xe9", 2},
+		{"a paste keeps its bytes", c, "a" + paste + "\xe9\xfc" + pasteEnd + kEnter, "a\xe9\xfc", 3},
+		// No byte above 0x7f is a letter in C.
+		{"back a word passes the bytes", c, paste + "x \xe9\xfc" + pasteEnd + kAltB + "X" + kEnter, "Xx \xe9\xfc", 1},
+		{"forward a word passes them", c, paste + "x \xe9\xfc" + pasteEnd + kCtrlA + kAltF + kAltF + "X" + kEnter, "x \xe9\xfcX", 5},
+		{"with convert-meta off a byte is a character", convertOff, "\xc3\xa9" + kLeft + "X" + kEnter, "\xc3X\xa9", 2},
+		{"with convert-meta off M-b is not typed", convertOff, "one two\xe2X" + kEnter, "one two\xe2X", 9},
+		// convert-meta works on the bytes of UTF-8 as well.
+		{"convert-meta on in UTF-8", utf8On, "a\xc3\xa9" + kEnter, "a", 1},
+		{"M-b in UTF-8", utf8On, "one two\xe2X" + kEnter, "one Xtwo", 5},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			t.Parallel()
+			got, cursor, _ := feedWith(t, test.keys, test.opt)
+			if got != test.want {
+				t.Errorf("the line holds %q, want %q", got, test.want)
+			}
+			if cursor != test.cursor {
+				t.Errorf("the cursor is at %d, want %d", cursor, test.cursor)
+			}
+		})
+	}
+}
+
+// TestOutputMetaShowsBytesInOctal checks the redraw of a byte above 0x7f
+// with output-meta off, which is its default in the C locale: a backslash
+// and three octal digits, four columns wide (D112). bash 5.3 wrote "\\303"
+// and "\\251" for C3 A9 in C with convert-meta off, and the byte itself with
+// output-meta on. In UTF-8 it wrote a lone E9 in octal, and é as é.
+func TestOutputMetaShowsBytesInOctal(t *testing.T) {
+	t.Parallel()
+	convertOff := feedOpts{CLocale: true, Inputrc: []string{"set convert-meta off"}}
+	allOn := feedOpts{CLocale: true, Inputrc: []string{"set convert-meta off", "set output-meta on"}}
+	utf8Off := feedOpts{Inputrc: []string{"set output-meta off"}}
+	// A highlighter colors each of the four bytes as the byte they stand for.
+	colored := convertOff
+	colored.Highlighter = HighlighterFunc(func(ls *LineStyle) {
+		ls.Style(0, len(ls.Text()), "red")
+	})
+	for _, test := range []struct {
+		name    string
+		opt     feedOpts
+		oneByte bool
+		keys    string
+		want    string
+		col     int
+	}{
+		{"in C", convertOff, true, "\xc3\xa9" + kCtrlA + kRight + "X", `> \303X\251`, 7},
+		{"a control character of Latin-1", convertOff, true, "a\x85" + kLeft + "X", `> aX\205`, 4},
+		{"highlighted", colored, true, "a\x85" + kLeft + "X", `> aX\205`, 4},
+		{"with output-meta on", allOn, true, "\xc3\xa9" + kCtrlA + kRight + "X", "> \u00c3X\u00a9", 4},
+		// Left moves back over all four columns, as bash moved back over
+		// "\\205" in UTF-8.
+		{"a lone byte in UTF-8", utf8Off, false, "a\xe9" + kLeft, `> a\351`, 3},
+		{"a character in UTF-8", utf8Off, false, "a\xc3\xa9", "> aé", 4},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			t.Parallel()
+			got, raw := byteScreenAfterKeys(t, "", "", test.keys, test.opt, test.oneByte)
+			if len(got.rows) != 1 || got.rows[0] != test.want || got.col != test.col {
+				t.Errorf("the screen shows %q with the cursor in column %d, want %q in column %d",
+					got.rows, got.col, test.want, test.col)
+			}
+			if test.opt.Highlighter != nil && !strings.Contains(raw, "\x1b[91maX\\205\x1b[39m") {
+				t.Errorf("the four bytes are not written in the color of X: %q", raw)
+			}
+		})
+	}
+}
+
+// TestTheCursorFollowsTheTerminalAfterARawByte checks where the cursor ends
+// on a terminal that reads UTF-8, in the C locale with the four meta
+// variables of /etc/inputrc set. The two bytes of é go out as they are, and
+// the terminal shows them in one column, where rline counts two. bash 5.3.20
+// kept its cursor on the text in kitty, ghostty, wezterm, gnome-terminal,
+// tmux and foot on 2026-12-02 (backlog item 112), because readline moves
+// right by writing the text again (D137). The keys are those of the uitest
+// session c-locale-meta.
+func TestTheCursorFollowsTheTerminalAfterARawByte(t *testing.T) {
+	t.Parallel()
+	meta := feedOpts{CLocale: true, Inputrc: []string{
+		"set meta-flag on", "set input-meta on", "set convert-meta off", "set output-meta on",
+	}}
+	// The text before the cursor is written again in the colors that the
+	// highlighter gave it, so that the move changes nothing on the screen.
+	colored := meta
+	colored.Highlighter = HighlighterFunc(func(ls *LineStyle) {
+		ls.Style(0, len(ls.Text()), "red")
+	})
+	for _, test := range []struct {
+		name string
+		opt  feedOpts
+		keys string
+		want string
+		col  int
+	}{
+		{"after é", meta, "caf\xc3\xa9", "> café", 6},
+		{"back a word", meta, "caf\xc3\xa9 ok" + kAltB, "> café ok", 7},
+		{"back two words", meta, "caf\xc3\xa9 ok" + kAltB + kAltB, "> café ok", 2},
+		{"to the end", meta, "caf\xc3\xa9 ok" + kAltB + kAltB + kCtrlE, "> café ok", 9},
+		{"onto the space", meta, "caf\xc3\xa9 ok" + kAltB + kLeft, "> café ok", 6},
+		{"highlighted", colored, "caf\xc3\xa9 ok" + kAltB, "> café ok", 7},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			t.Parallel()
+			got, raw := byteScreenAfterKeys(t, "", "", test.keys, test.opt, false)
+			if len(got.rows) != 1 || got.rows[0] != test.want || got.col != test.col {
+				t.Errorf("the screen shows %q with the cursor in column %d, want %q in column %d",
+					got.rows, got.col, test.want, test.col)
+			}
+			if test.opt.Highlighter != nil && !strings.HasSuffix(raw, "\r\x1b[2C\x1b[91mcaf\xc3\xa9 \x1b[39m") {
+				t.Errorf("the text before the cursor is not written again in its color: %q", raw)
+			}
+		})
+	}
+}
+
+// TestTheMetaVariablesFollowTheLocale checks the values that dump-variables
+// shows for the four variables that follow the locale. bash 5.3 printed
+// these with bind -v in C and POSIX, and in en_US.UTF-8 and Latin-1, on
+// 2026-11-30 (D112).
+func TestTheMetaVariablesFollowTheLocale(t *testing.T) {
+	t.Parallel()
+	for _, test := range []struct {
+		name string
+		opt  feedOpts
+		on   bool
+	}{
+		{"C", feedOpts{CLocale: true}, false},
+		{"Latin-1", feedOpts{NotUTF8: true}, true},
+		{"UTF-8", feedOpts{}, true},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			t.Parallel()
+			ev, _ := feedEnv(t, "", test.opt)
+			vars := ev.allVars()
+			want := map[string]bool{"convert-meta": !test.on, "input-meta": test.on, "meta-flag": test.on, "output-meta": test.on}
+			for name, w := range want {
+				if got := vars[name]; got != w {
+					t.Errorf("%s is %v, want %v", name, got, w)
+				}
+			}
+		})
 	}
 }
 
@@ -688,6 +996,16 @@ func TestCompletionMenu(t *testing.T) {
 		t.Errorf("F1 in the menu did not show the help and keep the menu\nscreen: %q", screen)
 	}
 
+	// A wait that ends with no key, as a signal ends it, leaves the menu
+	// open, so 3 still picks alphabet. When the menu closed here, the 3 was
+	// typed into the line, and TestExampleOpensTheCompletionMenu failed on
+	// macOS in CI.
+	opened := menu
+	opened.Pauses = map[int]bool{len("al" + kTab): true}
+	if line, _, _, _ := feedSession(t, "al"+kTab+"3"+kEnter, opened); line != "alphabet" {
+		t.Errorf("after a wait with no key the line is %q, want %q", line, "alphabet")
+	}
+
 	// Ctrl-C closes the menu, and the edit loop then gives the line up.
 	if _, _, c, _ := feedSession(t, "al"+kTab+"\x03", menu); c != key.CtrlC {
 		t.Errorf("Ctrl-C in the menu finished the line with %v, want Ctrl-C", c)
@@ -764,6 +1082,107 @@ func TestInputrcModeAfterEditingMode(t *testing.T) {
 	ev.runEditLoop(e)
 	if got := e.Input.String(); got != "ac" {
 		t.Errorf("the line is %q, want %q", got, "ac")
+	}
+}
+
+// TestInputrcLinesComeAfterTheFile checks that the lines of
+// WithInputrcLines apply after the inputrc file, as one more file (D100).
+// The first case is the one of the config module, whose editor.vi gives
+// "set editing-mode vi" after editor.bindings: the user's file says emacs,
+// and the lines win. The keys and their lines come from rline's own tests
+// of vi mode and of the inputrc file.
+func TestInputrcLinesComeAfterTheFile(t *testing.T) {
+	t.Parallel()
+	for _, tc := range []struct {
+		name, file, keys string
+		lines            []string
+		want             string
+	}{
+		{"vi over emacs", "set editing-mode emacs\n", "one two" + kEsc + "0dw" + kEnter,
+			[]string{`"\C-xa": beginning-of-line`, "set editing-mode vi"}, "two"},
+		{"a binding over the file's", `"\C-xa": end-of-line` + "\n", "ab" + kCtrlA + "\x18aX" + kEnter,
+			[]string{`"\C-xa": beginning-of-line`}, "Xab"},
+		// The lines start in the keymap of the mode that the file chose.
+		{"in the keymap of vi mode", "set editing-mode vi\n", "ab\x18aX" + kEnter,
+			[]string{`"\C-xa": beginning-of-line`}, "Xab"},
+		{"with no file", "", "ab\x18aX" + kEnter, []string{`"\C-xa": beginning-of-line`}, "Xab"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			c := &config{appName: DefaultAppName, inputrcLines: tc.lines}
+			if tc.file != "" {
+				c.inputrcFile = filepath.Join(t.TempDir(), "inputrc")
+				if err := os.WriteFile(c.inputrcFile, []byte(tc.file), 0o600); err != nil {
+					t.Fatal(err)
+				}
+			}
+			ev, _ := feedEnv(t, tc.keys, feedOpts{})
+			ev.readInputrc(c)
+			if len(ev.notices) > 0 {
+				t.Errorf("notices: %q", ev.notices)
+			}
+			e := &editor.Editor{Opts: ev.opts, TermW: 80, CurRows: 1}
+			ev.runEditLoop(e)
+			if got := e.Input.String(); got != tc.want {
+				t.Errorf("the line is %q, want %q", got, tc.want)
+			}
+		})
+	}
+}
+
+// TestInputrcLinesReachNew checks that New applies WithInputrcLines over the
+// user's inputrc file, and with no file at all (D100).
+func TestInputrcLinesReachNew(t *testing.T) {
+	t.Parallel()
+	file := filepath.Join(t.TempDir(), "inputrc")
+	if err := os.WriteFile(file, []byte("set editing-mode emacs\nset comment-begin ::\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	for _, tc := range []struct {
+		name string
+		opts []Option
+		vi   bool
+		want string
+	}{
+		{"after the file", []Option{WithInputrcFile(file), WithInputrcLines([]string{"set editing-mode vi"})}, true, "::"},
+		{"alone", []Option{WithInputrcLines([]string{"set comment-begin --"})}, false, "--"},
+		{"the file alone", []Option{WithInputrcFile(file)}, false, "::"},
+	} {
+		p := newHistoryPrompt(t, tc.opts...)
+		if p.env.viMode != tc.vi {
+			t.Errorf("%s: vi mode is %t, want %t", tc.name, p.env.viMode, tc.vi)
+		}
+		if got := p.Variables()["comment-begin"]; got != tc.want {
+			t.Errorf("%s: comment-begin is %q, want %q", tc.name, got, tc.want)
+		}
+	}
+}
+
+// TestInputrcLinesNameTheLineAtFault checks that a line of WithInputrcLines
+// that cannot be parsed is a notice with its number in the lines, counted
+// from 1, and that the lines after it still apply, as readline reads on
+// past a line of a file that it cannot parse (D100, D104).
+func TestInputrcLinesNameTheLineAtFault(t *testing.T) {
+	t.Parallel()
+	ev, _ := feedEnv(t, "", feedOpts{})
+	ev.readInputrc(&config{appName: DefaultAppName, inputrcLines: []string{
+		"set comment-begin --",
+		"set editing-mode ed",
+		`"\C-xa": no-such-command`,
+		"set bell-style none",
+	}})
+	s := &Session{env: ev}
+	if got := s.Variables()["bell-style"]; got != "none" {
+		t.Errorf("the line after the fault set bell-style to %q, want none", got)
+	}
+	// The notice of the line at fault has the form of a line of a file
+	// (D104), with the lines named in the place of the file.
+	want := []string{
+		"the inputrc lines of the program: line 2: editing-mode: could not set value to `ed'",
+		"the command no-such-command is not supported",
+	}
+	if !slices.Equal(ev.notices, want) {
+		t.Errorf("the notices are %q, want %q", ev.notices, want)
 	}
 }
 
@@ -1062,6 +1481,77 @@ func TestTabFillsInWhatEveryAnswerShares(t *testing.T) {
 	}
 }
 
+// TestHelpLeavesTheLineAsItWas checks the help screen drawn over a line that
+// is being edited, outside the completion menu: the help goes above the
+// line, the line is drawn again under it with the cursor where it was, and
+// the keys after it edit the same line. ctrl+x h is bound to rline-help, and
+// ctrl+b before it leaves the cursor before the last character.
+func TestHelpLeavesTheLineAsItWas(t *testing.T) {
+	t.Parallel()
+	line, cursor, _, out := feedSession(t, "select 1"+"\x02"+"\x18h"+"X"+kEnter, feedOpts{
+		Inputrc: []string{`"\C-xh": rline-help`},
+	})
+	// The X went in where ctrl+b left the cursor, and the cursor is after it.
+	if line != "select X1" || cursor != len("select X") {
+		t.Errorf("the line is %q with the cursor at %d, want %q at %d", line, cursor, "select X1", len("select X"))
+	}
+	drawn := stripEscapes(out)
+	help := strings.Index(drawn, "In the completion menu:")
+	if help < 0 {
+		t.Fatalf("the help was not drawn: %q", drawn)
+	}
+	// The line is drawn again after the help, as it stood, and then with
+	// the X that went in before the 1.
+	after := drawn[help:]
+	if !strings.Contains(after, "select 1") || !strings.Contains(after, "select X1") {
+		t.Errorf("the line was not drawn again under the help: %q", after)
+	}
+	screen := slices.DeleteFunc(screenOf(out, 80), func(r string) bool { return r == "" })
+	if len(screen) < 2 || screen[len(screen)-1] != "> select X1" {
+		t.Fatalf("the last row of the screen is not the line: %q", screen)
+	}
+	lastHelp := screen[len(screen)-2]
+
+	// A line of three rows, with the cursor on the third. The line is drawn
+	// again under the help, and the last row of the help stays above it.
+	long := strings.Repeat("a", 200)
+	_, _, _, out = feedSession(t, long+"\x18h"+kEnter, feedOpts{
+		Inputrc: []string{`"\C-xh": rline-help`},
+	})
+	screen = slices.DeleteFunc(screenOf(out, 80), func(r string) bool { return r == "" })
+	// Each row starts with the marker, and the first ends with the mark of a
+	// row that filled the terminal.
+	n := len(screen)
+	if n < 4 || screen[n-4] != lastHelp || strings.Count(strings.Join(screen[n-3:], ""), "a") != len(long) {
+		t.Errorf("a line of three rows was not drawn under the help, after %q: %q", lastHelp, screen)
+	}
+}
+
+// TestTabEndsAtAWholeCharacter checks that the shared start that Tab puts in
+// ends at a whole character, with the menu of isocline and with readline's
+// complete. The bytes of "日本" and "日曜" share "日" and the first byte of
+// the next character. bash 5.3, run with complete -W "日本 日曜" in the locale
+// C.UTF-8 on 2026-11-30, put in "日" and nothing more. The C puts the byte in
+// too, and docs/PORT.md lists the departure.
+func TestTabEndsAtAWholeCharacter(t *testing.T) {
+	t.Parallel()
+	for _, menu := range []bool{false, true} {
+		keys := kTab + kEnter
+		if menu {
+			// Escape closes the menu, and leaves what Tab put in.
+			keys = kTab + kEsc + kEnter
+		}
+		got, cursor, _ := feedWith(t, keys, feedOpts{
+			Completer:      manyWords("日本", "日曜"),
+			CompletionMenu: menu,
+		})
+		if got != "日" || cursor != len("日") {
+			t.Errorf("with the menu %v, the line is %q with the cursor at %d, want %q at %d",
+				menu, got, cursor, "日", len("日"))
+		}
+	}
+}
+
 // TestReadLineTellsAnInterruptFromAnEmptyLine checks the one behaviour the
 // port does not take from the C.
 //
@@ -1105,115 +1595,663 @@ func TestReadLineTellsAnInterruptFromAnEmptyLine(t *testing.T) {
 	}
 }
 
-// TestKeepInterrupted checks WithKeepInterrupted (D52): Ctrl-C leaves the
-// line on the screen with ^C after it, as GNU readline does under psql, and
-// the next prompt starts below it. echo-control-characters off leaves out
-// the ^C. Without the option the line is erased, as isocline erases it.
-// Either way ReadLine returns ErrInterrupted and the history keeps nothing.
-func TestKeepInterrupted(t *testing.T) {
+// TestInterruptLeavesTheLineAsBash checks what the screen shows after
+// Ctrl-C gives a line up (D122). Each want is what bash 5.3.20 wrote under a
+// pseudo-terminal on Linux amd64 on 2026-12-01, run as bash --norc
+// --noprofile -i with TERM=xterm, or dumb where the case says so, 24 rows,
+// PS1='test$ ', LANG=C.UTF-8 and an empty inputrc file, or the lines that a
+// case names. Each key was sent alone, and bash wrote all it would before
+// the next. before is what bash wrote up to Ctrl-C, and interrupt what it
+// wrote for Ctrl-C, up to the next prompt. For a case with trap, bash ran
+// trap 'echo TRAP' INT first, and the test writes what the trap wrote.
+//
+// bash wrote ^C where the cursor was, over the text after it. When the line
+// went on below the cursor, it then went down to the left edge of the last
+// row of the line. It also turned bracketed paste mode on and off once more,
+// which changes nothing on the screen, and rline leaves that out. The screen
+// that rline leaves must be the screen that bash left, with the cursor in
+// the same place, and rline must write what bash wrote from ^C on.
+func TestInterruptLeavesTheLineAsBash(t *testing.T) {
 	t.Parallel()
-	for _, test := range []struct {
-		name string
-		keep bool
-		vars map[string]any
-		want string
+	const (
+		pasteOnOff = "\x1b[?2004h\x1b[?2004l\r"
+		up         = "\x1b[A"
+		right      = "\x1b[C"
+	)
+	listing := func() string {
+		var sb strings.Builder
+		for _, n := range moreNames()[:23] {
+			sb.WriteString(n + "\r\n")
+		}
+		return sb.String()
+	}
+	for _, tc := range []struct {
+		name  string
+		width int
+		// height is how many rows the terminal has, when it is not 24.
+		height  int
+		inputrc []string
+		// prompt is the text in front of the prompt test$, and history
+		// the entry that the history holds.
+		prompt, history string
+		// names are the files that complete, when they are not alpha,
+		// alps and beta.
+		names []string
+		dumb  bool
+		// trap leaves the newline to the program, which writes what bash's
+		// trap 'echo TRAP' INT wrote, and the newline (D121).
+		trap      bool
+		keys      string
+		before    string
+		interrupt string
 	}{
-		{"kept with ^C", true, nil, "> abc^C"},
-		{"kept without ^C", true, map[string]any{"echo-control-characters": false}, "> abc"},
-		{"erased", false, nil, "> "},
+		{
+			name:      "at the end of the line",
+			width:     80,
+			keys:      "abc",
+			before:    pasteOn + "test$ abc",
+			interrupt: "^C" + pasteOff + pasteOnOff + "\r\n",
+		},
+		{
+			name:      "in the middle of the line",
+			width:     80,
+			keys:      "abcdef" + kCtrlB + kCtrlB + kCtrlB,
+			before:    pasteOn + "test$ abcdef\b\b\b",
+			interrupt: "^C" + pasteOff + pasteOnOff + "\r\n",
+		},
+		{
+			name:      "on the first of three rows",
+			width:     20,
+			keys:      "0123456789abcdefghijklmnopqrstuvwxyz" + kCtrlA + kCtrlF + kCtrlF,
+			before:    pasteOn + "test$ 0123456789abcdefghijklmnopqrstuvwxyz" + up + up + strings.Repeat(right, 6),
+			interrupt: "^C\r\n\r\n\r" + pasteOff + pasteOnOff + "\r\n",
+		},
+		{
+			// The C of ^C went to the next row, and bash counted the rows
+			// from the one the cursor was on, so a row stays empty.
+			name:      "in the last column",
+			width:     20,
+			keys:      "0123456789abcdefghijklmnopqrstuvwxyz" + kCtrlA + strings.Repeat(kCtrlF, 13),
+			before:    pasteOn + "test$ 0123456789abcdefghijklmnopqrstuvwxyz" + up + up + strings.Repeat(right, 17),
+			interrupt: "^C\r\n\r\n\r" + pasteOff + pasteOnOff + "\r\n",
+		},
+		{
+			name:      "after a row that is full",
+			width:     20,
+			keys:      "0123456789abcd",
+			before:    pasteOn + "test$ 0123456789abcd \r",
+			interrupt: "^C" + pasteOff + pasteOnOff + "\r\n",
+		},
+		{
+			name:      "with a prompt of two lines",
+			width:     80,
+			prompt:    "first\n",
+			keys:      "abcdef" + kCtrlB + kCtrlB,
+			before:    pasteOn + "first\r\ntest$ abcdef\b\b",
+			interrupt: "^C" + pasteOff + pasteOnOff + "\r\n",
+		},
+		{
+			name:      "with a prompt of two lines, on the first of three rows",
+			width:     20,
+			prompt:    "first\n",
+			keys:      "0123456789abcdefghijklmnopqrstuvwxyz" + kCtrlA,
+			before:    pasteOn + "first\r\ntest$ 0123456789abcdefghijklmnopqrstuvwxyz" + up + up + strings.Repeat(right, 4),
+			interrupt: "^C\r\n\r\n\r" + pasteOff + pasteOnOff + "\r\n",
+		},
+		{
+			name:      "with a newline in the line",
+			width:     80,
+			keys:      "select\x16\nfrom t" + kCtrlA,
+			before:    pasteOn + "test$ select\r\n\rfrom t" + up,
+			interrupt: "^C\r\n\r" + pasteOff + pasteOnOff + "\r\n",
+		},
+		{
+			name:      "in vi's command mode",
+			width:     80,
+			inputrc:   []string{"set editing-mode vi"},
+			keys:      "abcdef" + kEsc + kPause + "hh",
+			before:    pasteOn + "test$ abcdef\b\b\b",
+			interrupt: "^C" + pasteOff + pasteOnOff + "\r\n",
+		},
+		{
+			name:    "in vi's command mode with the mode in the prompt",
+			width:   80,
+			inputrc: []string{"set editing-mode vi", "set show-mode-in-prompt on"},
+			keys:    "abcdef" + kEsc + kPause + "hh",
+			before: pasteOn + "(ins)test$ abcdef\r" + right + "cmd" + strings.Repeat(right, 12) +
+				"\b\b",
+			interrupt: "^C" + pasteOff + pasteOnOff + "\r\n",
+		},
+		{
+			// bash drew its own prompt in place of the prompt of the
+			// search, with the entry that the search found, and the
+			// cursor where the search found it.
+			name:    "in an incremental search",
+			width:   80,
+			history: ": hello world",
+			keys:    "abc\x12hel",
+			before: pasteOn + "test$ abc\r(reverse-i-search)`': abc\b\b\b\b\b\b" +
+				"h': : \x1b[7mh\x1b[27mello world" + strings.Repeat("\b", 16) +
+				"\x1b[1@e': : \x1b[7mhe\x1b[27m" + strings.Repeat("\b", 7) +
+				"\x1b[1@l': : \x1b[7mhel\x1b[27m\b\b\b",
+			interrupt: "\r\x1b[19Ptest$ : hel\b\b\b^C" + pasteOff + pasteOnOff + "\r\n",
+		},
+		{
+			name:    "in an incremental search that failed",
+			width:   80,
+			history: ": hello world",
+			keys:    "\x12xyz",
+			before: pasteOn + "test$ \r(reverse-i-search)`': \a\r" + right + "\x1b[8@failed reverse-i-search)`x" +
+				strings.Repeat(right, 3) + "\a\b\b\b\x1b[1@y" + strings.Repeat(right, 3) +
+				"\a\b\b\b\x1b[1@z" + strings.Repeat(right, 3),
+			interrupt: "\rtest$ \x1b[K^C" + pasteOff + pasteOnOff + "\r\n",
+		},
+		{
+			name:      "with echo-control-characters off",
+			width:     20,
+			inputrc:   []string{"set echo-control-characters off"},
+			keys:      "0123456789abcdefghijklmnopqrstuvwxyz" + kCtrlA,
+			before:    pasteOn + "test$ 0123456789abcdefghijklmnopqrstuvwxyz" + up + up + strings.Repeat(right, 4),
+			interrupt: "\r\n\r\n\r" + pasteOff + pasteOnOff + "\r\n",
+		},
+		{
+			name:      "without bracketed paste",
+			width:     20,
+			inputrc:   []string{"set enable-bracketed-paste off"},
+			keys:      "0123456789abcdefghijklmnopqrstuvwxyz" + kCtrlA,
+			before:    "test$ 0123456789abcdefghijklmnopqrstuvwxyz" + up + up + strings.Repeat(right, 4),
+			interrupt: "^C\r\n\r\n\r\r\n",
+		},
+		{
+			name:      "with the newline left to the program",
+			width:     20,
+			trap:      true,
+			keys:      "0123456789abcdefghijklmnopqrstuvwxyz" + kCtrlA,
+			before:    pasteOn + "test$ 0123456789abcdefghijklmnopqrstuvwxyz" + up + up + strings.Repeat(right, 4),
+			interrupt: "^C\r\n\r\n\r" + pasteOff + pasteOnOff + "TRAP\r\n\r\n",
+		},
+		{
+			name:      "with the newline left to the program, without bracketed paste",
+			width:     20,
+			trap:      true,
+			inputrc:   []string{"set enable-bracketed-paste off"},
+			keys:      "0123456789abcdefghijklmnopqrstuvwxyz" + kCtrlA,
+			before:    "test$ 0123456789abcdefghijklmnopqrstuvwxyz" + up + up + strings.Repeat(right, 4),
+			interrupt: "^C\r\n\r\n\rTRAP\r\n\r\n",
+		},
+		{
+			name:      "after a list of completions",
+			width:     80,
+			keys:      "ls f/\t\t" + kCtrlB + kCtrlB,
+			before:    pasteOn + "test$ ls f/\a\r\nalpha  alps   beta   \r\ntest$ ls f/\b\b",
+			interrupt: "^C" + pasteOff + pasteOnOff + "\r\n",
+		},
+		{
+			name:      "at --More--",
+			width:     80,
+			inputrc:   []string{"set page-completions on", "set completion-display-width 0", "set completion-query-items 0"},
+			names:     moreNames(),
+			keys:      "ls f/\t\t",
+			before:    pasteOn + "test$ ls f/\a\r\n" + listing() + "--More--",
+			interrupt: "^C" + pasteOff + pasteOnOff + "\r\n",
+		},
+		{
+			name:      "at --More-- on a dumb terminal",
+			width:     80,
+			dumb:      true,
+			inputrc:   []string{"set page-completions on", "set completion-display-width 0", "set completion-query-items 0"},
+			names:     moreNames(),
+			keys:      "ls f/\t\t",
+			before:    "test$ ls f/\a\r\n" + listing() + "--More--",
+			interrupt: "^C\r\n",
+		},
+		{
+			name:      "at the question before a list",
+			width:     80,
+			inputrc:   []string{"set completion-query-items 2"},
+			keys:      "ls f/\t\t",
+			before:    pasteOn + "test$ ls f/\a\r\nDisplay all 3 possibilities? (y or n)",
+			interrupt: "^C" + pasteOff + pasteOnOff + "\r\n",
+		},
+		// These were recorded on 2026-12-02, on a terminal of 5 rows, with
+		// a line of 8 rows. before is what bash wrote after it last
+		// cleared the screen, and the screen showed the rows from the
+		// first. When the line went on below the screen, bash went down to
+		// the row below the last row that the screen showed, and the
+		// screen scrolled (D134).
+		{
+			name:      "on a line taller than the terminal, at its start",
+			width:     20,
+			height:    5,
+			keys:      strings.Repeat("a", 150) + kCtrlA,
+			before:    pasteOn + "test$ " + strings.Repeat("a", 94) + strings.Repeat(up, 4) + "\r" + strings.Repeat(right, 6),
+			interrupt: "^C\r\n\r\n\r\n\r\n\r\n\r" + pasteOff + pasteOnOff + "\r\n",
+		},
+		{
+			name:   "on a line taller than the terminal, on the bottom row of the screen",
+			width:  20,
+			height: 5,
+			keys:   strings.Repeat("a", 150) + kCtrlA + strings.Repeat(kCtrlF, 90),
+			before: pasteOn + "test$ " + strings.Repeat("a", 94) + up + up + "\r" + strings.Repeat(right, 19) +
+				"\r\n\r" + strings.Repeat(right, 19) + "\r\n\r" + strings.Repeat(right, 16),
+			interrupt: "^C\r\n\r" + pasteOff + pasteOnOff + "\r\n",
+		},
+		{
+			name:   "on a line taller than the terminal, with its last row on the screen",
+			width:  20,
+			height: 5,
+			keys:   strings.Repeat("a", 150) + strings.Repeat(kCtrlB, 30),
+			before: pasteOn + "test$ " + strings.Repeat("a", 150) + strings.Repeat("\b", 15) + "\r" + up +
+				strings.Repeat(right, 19) + strings.Repeat("\b", 13),
+			interrupt: "^C\r\n\r" + pasteOff + pasteOnOff + "\r\n",
+		},
+		// These were recorded on 2026-12-02. bash wrote the question on a
+		// row of its own below the line, and after the answer the list or
+		// the line below the question (D134).
+		{
+			name:      "after no to the question",
+			width:     80,
+			inputrc:   []string{"set completion-query-items 2"},
+			keys:      "ls f/\t\tn",
+			before:    pasteOn + "test$ ls f/\a\r\nDisplay all 3 possibilities? (y or n)\r\ntest$ ls f/",
+			interrupt: "^C" + pasteOff + pasteOnOff + "\r\n",
+		},
+		{
+			name:      "after yes to the question",
+			width:     80,
+			inputrc:   []string{"set completion-query-items 2"},
+			keys:      "ls f/\t\ty",
+			before:    pasteOn + "test$ ls f/\a\r\nDisplay all 3 possibilities? (y or n)\r\nalpha  alps   beta   \r\ntest$ ls f/",
+			interrupt: "^C" + pasteOff + pasteOnOff + "\r\n",
+		},
+		{
+			name:      "after a key that answers nothing",
+			width:     80,
+			inputrc:   []string{"set completion-query-items 2"},
+			keys:      "ls f/\t\tz",
+			before:    pasteOn + "test$ ls f/\a\r\nDisplay all 3 possibilities? (y or n)\a",
+			interrupt: "^C" + pasteOff + pasteOnOff + "\r\n",
+		},
+		{
+			name:    "after no to the question on a line of two rows",
+			width:   20,
+			inputrc: []string{"set completion-query-items 2"},
+			keys:    "ls f/ " + strings.Repeat("x", 20) + kCtrlA + strings.Repeat(kCtrlF, 5) + "\t\tn",
+			before: pasteOn + "test$ ls f/ xxxxxxxx \rxxxxxxxxxxxx" + up + strings.Repeat("\b", 6) + strings.Repeat(right, 5) +
+				"\a\r\n\r\r\nDisplay all 3 possibilities? (y or n)\r\ntest$ ls f/ xxxxxxxxxxxxxxxxxxxx" + up + "\b",
+			interrupt: "^C\r\n\r" + pasteOff + pasteOnOff + "\r\n",
+		},
+		{
+			name:    "after yes to the question on a line of two rows",
+			width:   20,
+			inputrc: []string{"set completion-query-items 2"},
+			keys:    "ls f/ " + strings.Repeat("x", 20) + kCtrlA + strings.Repeat(kCtrlF, 5) + "\t\ty",
+			before: pasteOn + "test$ ls f/ xxxxxxxx \rxxxxxxxxxxxx" + up + strings.Repeat("\b", 6) + strings.Repeat(right, 5) +
+				"\a\r\n\r\r\nDisplay all 3 possibilities? (y or n)\r\nalpha  beta\r\nalps   \r\n" +
+				"test$ ls f/ xxxxxxxxxxxxxxxxxxxx" + up + "\b",
+			interrupt: "^C\r\n\r" + pasteOff + pasteOnOff + "\r\n",
+		},
+		{
+			name:      "at the question before a list on a dumb terminal",
+			width:     80,
+			dumb:      true,
+			inputrc:   []string{"set completion-query-items 2"},
+			keys:      "ls f/\t\t",
+			before:    "test$ ls f/\a\r\nDisplay all 3 possibilities? (y or n)",
+			interrupt: "^C\r\n",
+		},
+		{
+			name:    "in an incremental search on a dumb terminal",
+			width:   80,
+			dumb:    true,
+			history: ": hello world",
+			keys:    "abc\x12hel",
+			before: "test$ abc\r(reverse-i-search)`': abc\b\b\b\b\b\b" +
+				"h': : hello world" + strings.Repeat("\b", 16) +
+				"e': : hello world" + strings.Repeat("\b", 16) +
+				"l': : hello world" + strings.Repeat("\b", 11),
+			interrupt: "\rtest$ : hello world" + strings.Repeat(" ", 19) + "\r\rtest$ : ^C\r\n",
+		},
 	} {
-		t.Run(test.name, func(t *testing.T) {
+		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
-			ev, sink := feedEnv(t, "abc\x03", feedOpts{})
-			ev.keepInterrupted, ev.vars = test.keep, test.vars
-			r := &Session{env: ev, canEdit: true}
-			if _, err := r.ReadLine(""); !errors.Is(err, ErrInterrupted) {
-				t.Fatalf("ReadLine gave %v, want ErrInterrupted", err)
+			names := tc.names
+			if names == nil {
+				names = []string{"alpha", "alps", "beta"}
 			}
-			ev.term.flush()
-			// The last row is what the screen keeps, and the cursor moved
-			// below it.
-			out := sink.String()
-			if !strings.HasSuffix(out, "\n") {
-				t.Errorf("the cursor did not move below the line: %q", out)
+			opts := feedOpts{Inputrc: tc.inputrc, Completer: filesCompleter(names...)}
+			height := tc.height
+			if height == 0 {
+				height = 24
 			}
-			if last := lastRow(out); last != test.want {
-				t.Errorf("the last row on the screen is %q, want %q\ndrawn: %q", last, test.want, out)
+			var (
+				ev   *env
+				sink *bytes.Buffer
+			)
+			if tc.dumb {
+				ev, sink = dumbEnv(t, tc.keys+"\x03", tc.width, opts)
+			} else {
+				ev, sink = feedEnv(t, tc.keys+"\x03", opts)
+				ev.keys.ctrl = &pasteTerminal{feedKeys: ev.keys.src.(*feedKeys), out: sink}
+				ev.term.sz = fixedSize{cols: tc.width, rows: height}
+				ev.term.updateDim()
+				ev.promptMarker, ev.cpromptMarker = bashDumbPrompt, ""
+				ev.multilineIndent = false
+				// bash marks no wrapped row.
+				ev.noWrapMark = true
 			}
-			if slices.Contains(ev.history.all(), "abc") {
+			if tc.history != "" {
+				ev.history.push(tc.history)
+			}
+			ev.manualInterruptNewline = tc.trap
+			if _, _, err := ev.readLine(tc.prompt); !errors.Is(err, ErrInterrupted) {
+				t.Fatalf("readLine gave %v, want ErrInterrupted", err)
+			}
+			if tc.trap {
+				ev.term.write("TRAP\n\n")
+				ev.term.flush()
+			}
+			got := onlcr(sink.String())
+			bash := tc.before + tc.interrupt
+			gotRows, gotRow, gotCol := screenSized(got, tc.width, height, false)
+			bashRows, bashRow, bashCol := screenSized(bash, tc.width, height, false)
+			if !slices.Equal(gotRows, bashRows) || gotRow != bashRow || gotCol != bashCol {
+				t.Errorf("rline left the screen\n%q\nwith the cursor at %d, %d, and bash left\n%q\nwith the cursor at %d, %d\nrline wrote %q",
+					gotRows, gotRow, gotCol, bashRows, bashRow, bashCol, got)
+			}
+			tail := strings.Replace(tc.interrupt, pasteOnOff, "", 1)
+			if i := strings.Index(tail, "^C"); i >= 0 {
+				tail = tail[i:]
+			}
+			if !strings.HasSuffix(got, tail) {
+				t.Errorf("rline wrote\n%q\nwhich does not end as bash ended it, with\n%q", got, tail)
+			}
+			if slices.Contains(ev.history.all(), tc.keys) {
 				t.Errorf("the history keeps the line that Ctrl-C gave up: %q", ev.history.all())
 			}
 		})
 	}
 }
 
-// TestKeepInterruptedKeepsEveryRow checks that a statement over two rows
-// stays whole on the screen when Ctrl-C gives it up with
-// WithKeepInterrupted: the cursor goes to its end, and ^C follows the last
-// row.
-func TestKeepInterruptedKeepsEveryRow(t *testing.T) {
+// resizingTerminal is pasteTerminal that reports a change of size once,
+// after the test made one, or after every key when always is set, as the
+// decoder reports one when there is no terminal to ask.
+type resizingTerminal struct {
+	pasteTerminal
+
+	resized, always bool
+}
+
+func (r *resizingTerminal) resizeEvent() bool {
+	was := r.resized
+	r.resized = false
+	return was || r.always
+}
+
+// TestAResizeAtTheQuestionDrawsTheLineAsBash checks what a change of size
+// draws while the question before a list waits for its answer, and what the
+// answer draws after it (D136). Each case is what bash 5.3.20
+// wrote, run as bash --norc --noprofile -i under a pseudo-terminal on Linux
+// amd64 on 2026-12-02, with TERM=xterm, LANG=C.UTF-8, PS1='test$ ', an
+// inputrc file with set completion-query-items 2, and the files alpha, alps
+// and beta in the folder f. The keys of each step were sent in one write,
+// and bash wrote all it would before the next step. The kernel sent bash
+// SIGWINCH for each change of size.
+//
+// bash cleared the row of the question, and the rows of the line above it,
+// as many as the line had below its first row. It drew the prompt and the
+// line from the top one, with the cursor where it was in the line. The
+// question still waited, and the answer went on from the cursor in the
+// line, so a list went over the rows of the line below the cursor. rline
+// writes the list below the last row of the line instead, as Ken chose
+// (D136), and a case that shows the difference says so. The
+// screens are read on xterm, which cuts its rows when it gets narrower, and
+// on a terminal that reflows its rows. The screen that rline shows after
+// each step must be the screen that bash showed, except where a case says
+// why the two differ on a terminal that reflows.
+func TestAResizeAtTheQuestionDrawsTheLineAsBash(t *testing.T) {
 	t.Parallel()
-	ev, sink := feedEnv(t, "select"+kEnter+"from t"+kCtrlA+"\x03", feedOpts{Continue: func(string) bool { return true }})
-	ev.keepInterrupted = true
-	r := &Session{env: ev, canEdit: true}
-	if _, err := r.ReadLine(""); !errors.Is(err, ErrInterrupted) {
-		t.Fatalf("ReadLine gave %v, want ErrInterrupted", err)
+	const (
+		pasteOnOff = "\x1b[?2004h\x1b[?2004l\r"
+		up         = "\x1b[A"
+		right      = "\x1b[C"
+		ask        = "\r\nDisplay all 3 possibilities? (y or n)"
+		askBelow   = "\r\n\r\r\nDisplay all 3 possibilities? (y or n)"
+		list       = "\r\nalpha  alps   beta   \r\n"
+	)
+	long := "ls f/ " + strings.Repeat("x", 20)
+	// C-a and five C-f put the cursor after "ls f/" on the first of two
+	// rows of 20 columns.
+	into := []rowStep{
+		{long, long},
+		{kCtrlA + strings.Repeat(kCtrlF, 5), up + strings.Repeat("\b", 6) + strings.Repeat(right, 5)},
+		{"\t", "\a"},
+		{"\t", askBelow},
 	}
-	ev.term.flush()
-	out := sink.String()
-	if last := lastRow(out); last != "> from t^C" {
-		t.Errorf("the last row on the screen is %q, want %q\ndrawn: %q", last, "> from t^C", out)
-	}
-	if i := strings.LastIndex(out, "select"); i < 0 || i > strings.LastIndex(out, "from t") {
-		t.Errorf("the first row was not drawn above the last one\ndrawn: %q", out)
+	short := []rowStep{{"ls f/", "ls f/"}, {"\t", "\a"}, {"\t", ask}}
+	// The line drawn again over the question, at 10 and at 40 columns.
+	narrow := "\r\x1b[K\r" + up + "\x1b[K\rtest$ " + long + up + up + "\b"
+	wide := "\r\x1b[K\r" + up + "\x1b[K\rtest$ " + long + "\r" + strings.Repeat(right, 11)
+	// rline ends each full row with a line break, where bash lets the
+	// terminal wrap it. So a terminal that reflows joins the rows of
+	// bash's line when it gets wider, and not those of rline's, and the
+	// first row of rline's line stays on the screen, as D91 says.
+	const joined = "a wider terminal that reflows joins bash's rows and not rline's (D91)"
+	for _, tc := range []struct {
+		name    string
+		width   int
+		steps   []rowStep
+		resizes map[int][2]int
+		// reflow says why the screens differ on a terminal that reflows,
+		// when they do.
+		reflow string
+		// always reports a change of size after every key, with no change.
+		always bool
+		// below holds, for a step, the bytes that take the cursor from the
+		// line to its last row before the list, where rline departs from
+		// bash. The want of the step is these and then what bash wrote.
+		below map[int]string
+	}{
+		{
+			// Before any change of size, a key that answers nothing draws
+			// nothing over the question.
+			name: "one row, a key that answers nothing, y", width: 80,
+			steps: append(slices.Clone(short), rowStep{"z", "\a"}, rowStep{"y", list + "test$ ls f/"}),
+		},
+		{
+			// Only a change that happened draws the line again.
+			name: "one row, a change reported with no change, y", width: 80, always: true,
+			steps: append(slices.Clone(short), rowStep{"y", list + "test$ ls f/"}),
+		},
+		{
+			name: "one row, narrower, y", width: 80,
+			steps:   append(slices.Clone(short), rowStep{"", "\r\x1b[K\rtest$ ls f/"}, rowStep{"y", list + "test$ ls f/"}),
+			resizes: map[int][2]int{3: {40, 24}},
+		},
+		{
+			name: "one row, narrower, n", width: 80,
+			steps:   append(slices.Clone(short), rowStep{"", "\r\x1b[K\rtest$ ls f/"}, rowStep{"n", "\r\ntest$ ls f/"}),
+			resizes: map[int][2]int{3: {40, 24}},
+		},
+		{
+			name: "one row, wider, y", width: 80,
+			steps:   append(slices.Clone(short), rowStep{"", "\r\x1b[K\rtest$ ls f/"}, rowStep{"y", list + "test$ ls f/"}),
+			resizes: map[int][2]int{3: {100, 24}},
+		},
+		{
+			name: "one row, two changes, y", width: 80,
+			steps: append(slices.Clone(short), rowStep{"", "\r\x1b[K\rtest$ ls f/"},
+				rowStep{"", "\r\x1b[K\rtest$ ls f/"}, rowStep{"y", list + "test$ ls f/"}),
+			resizes: map[int][2]int{3: {40, 24}, 4: {60, 24}},
+		},
+		{
+			name: "one row, narrower, a key that answers nothing, y", width: 80,
+			steps: append(slices.Clone(short), rowStep{"", "\r\x1b[K\rtest$ ls f/"},
+				rowStep{"z", "\a"}, rowStep{"y", list + "test$ ls f/"}),
+			resizes: map[int][2]int{3: {40, 24}},
+		},
+		{
+			name: "one row, narrower, Ctrl-C", width: 80,
+			steps: append(slices.Clone(short), rowStep{"", "\r\x1b[K\rtest$ ls f/"},
+				rowStep{"\x03", "^C" + pasteOff + pasteOnOff + "\r\n"}),
+			resizes: map[int][2]int{3: {40, 24}},
+		},
+		{
+			name: "two rows, narrower, y", width: 20,
+			steps: append(slices.Clone(into), rowStep{"", narrow},
+				rowStep{"y", "\r\nalpha\r\nalps\r\nbeta\r\ntest$ " + long + up + up + "\b"}),
+			resizes: map[int][2]int{4: {10, 24}},
+			// The cursor is on the second of four rows.
+			below: map[int]string{5: "\x1b[B\x1b[B"},
+		},
+		{
+			name: "two rows, narrower, n", width: 20,
+			steps:   append(slices.Clone(into), rowStep{"", narrow}, rowStep{"n", "\r\ntest$ " + long + up + up + "\b"}),
+			resizes: map[int][2]int{4: {10, 24}},
+		},
+		{
+			name: "two rows, wider, y", width: 20,
+			steps: append(slices.Clone(into), rowStep{"", wide},
+				rowStep{"y", list + "test$ " + long + "\r" + strings.Repeat(right, 11)}),
+			resizes: map[int][2]int{4: {40, 24}},
+			reflow:  joined,
+		},
+		{
+			// The second change draws the line as a change of size draws
+			// it at any time.
+			name: "two rows, narrower, wider, y", width: 20,
+			steps: append(slices.Clone(into), rowStep{"", narrow},
+				rowStep{"", "\r\r\n\r\n\r\x1b[K\r" + up + "\x1b[K\r" + up + "\x1b[K\r" + up + "\x1b[K\rtest$ " + long + "\r" + strings.Repeat(right, 11)},
+				rowStep{"y", list + "test$ " + long + "\r" + strings.Repeat(right, 11)}),
+			resizes: map[int][2]int{4: {10, 24}, 5: {40, 24}},
+			reflow:  joined,
+		},
+		{
+			name: "two rows, fewer rows, n", width: 20,
+			steps: append(slices.Clone(into), rowStep{"", "\r\x1b[K\r" + up + "\x1b[K\rtest$ " + long + up + "\b"},
+				rowStep{"n", "\r\ntest$ " + long + up + "\b"}),
+			resizes: map[int][2]int{4: {20, 10}},
+		},
+		{
+			name: "two rows, narrower, Ctrl-C", width: 20,
+			steps: append(slices.Clone(into), rowStep{"", narrow},
+				rowStep{"\x03", "^C\r\n\r\n\r" + pasteOff + pasteOnOff + "\r\n"}),
+			resizes: map[int][2]int{4: {10, 24}},
+		},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			ev, sink := feedEnv(t, "", feedOpts{
+				Inputrc:   []string{"set completion-query-items 2"},
+				Completer: filesCompleter("alpha", "alps", "beta"),
+			})
+			size := &resizableSize{cols: tc.width, rows: 24}
+			ev.term.sz = size
+			ev.term.updateDim()
+			ev.promptMarker, ev.cpromptMarker = bashDumbPrompt, ""
+			ev.multilineIndent = false
+			// bash marks no wrapped row.
+			ev.noWrapMark = true
+			keys := newStepKeys(tc.steps, func() int {
+				ev.term.flush()
+				return sink.Len()
+			})
+			ctrl := &resizingTerminal{pasteTerminal: pasteTerminal{feedKeys: keys.feedKeys, out: sink}, always: tc.always}
+			keys.resize = func(step int) bool {
+				to, ok := tc.resizes[step]
+				if ok {
+					size.cols, size.rows = to[0], to[1]
+					ctrl.resized = true
+				}
+				return ok
+			}
+			ev.keys = newDecoder(keys)
+			ev.keys.ctrl = ctrl
+			_, _, _ = ev.readLine("")
+			ev.term.flush()
+			out := sink.String()
+			// The line waits before each step, and after the last one
+			// unless the last one ended the line.
+			if len(keys.marks) != len(tc.steps) && len(keys.marks) != len(tc.steps)+1 {
+				t.Fatalf("the line waited %d times for keys, want %d\n%q", len(keys.marks), len(tc.steps)+1, out)
+			}
+			marks := append(slices.Clone(keys.marks), len(out))
+			for _, truncate := range []bool{true, false} {
+				got := capture.NewTerminal(tc.width, 24)
+				bash := capture.NewTerminal(tc.width, 24)
+				got.Truncate, bash.Truncate = truncate, truncate
+				_, _ = got.Write([]byte(onlcr(out[:marks[0]])))
+				_, _ = bash.Write([]byte(pasteOn + "test$ "))
+				differed := false
+				for i, s := range tc.steps {
+					if to, ok := tc.resizes[i]; ok {
+						got.Resize(to[0], to[1])
+						bash.Resize(to[0], to[1])
+					}
+					step := onlcr(out[marks[i]:marks[i+1]])
+					_, _ = got.Write([]byte(step))
+					_, _ = bash.Write([]byte(tc.below[i] + s.wrote))
+					diff := got.Screen().Diff(bash.Screen())
+					switch {
+					case diff != "" && !truncate && tc.reflow != "":
+						differed = true
+					case diff != "":
+						t.Fatalf("after step %d, %q, with Truncate %v: %s\nrline shows\n%s\nbash showed\n%s\nrline wrote %q",
+							i, s.keys, truncate, diff, got.Screen(), bash.Screen(), step)
+					}
+				}
+				if !truncate && tc.reflow != "" && !differed {
+					t.Errorf("on a terminal that reflows, rline shows what bash showed now, and the case says "+
+						"that they differ because %s. Take the reason out.", tc.reflow)
+				}
+			}
+			// The first change of size at the question clears the rows as
+			// bash cleared them.
+			for i, s := range tc.steps {
+				if _, ok := tc.resizes[i]; ok {
+					clear, _, _ := strings.Cut(s.wrote, "test$")
+					if step := onlcr(out[marks[i]:marks[i+1]]); !strings.HasPrefix(step, clear) {
+						t.Errorf("after the change of size at step %d, rline wrote %q, which does not start "+
+							"as bash cleared the rows, with %q", i, step, clear)
+					}
+					break
+				}
+			}
+		})
 	}
 }
 
-// lastRow returns what the screen shows on the row before the last line
-// break of out. It follows a carriage return, a move to the right, an erase
-// to the end of the row and the characters written, which is all that
-// drawing one row uses, and skips any other escape sequence.
-func lastRow(out string) string {
-	out = strings.TrimSuffix(out, "\n")
-	if i := strings.LastIndex(out, "\n"); i >= 0 {
-		out = out[i+1:]
-	}
-	var row []rune
-	col := 0
-	rs := []rune(out)
-	for i := 0; i < len(rs); i++ {
-		switch r := rs[i]; {
-		case r == '\r':
-			col = 0
-		case r == 0x1b && i+1 < len(rs) && rs[i+1] == '[':
-			j := i + 2
-			for j < len(rs) && (rs[j] < 0x40 || rs[j] > 0x7e) {
-				j++
-			}
-			if j >= len(rs) {
-				return string(row)
-			}
-			arg := string(rs[i+2 : j])
-			switch rs[j] {
-			case 'C':
-				n, err := strconv.Atoi(arg)
-				if err != nil {
-					n = 1
-				}
-				col += n
-			case 'K':
-				row = row[:min(col, len(row))]
-			}
-			i = j
-		default:
-			for len(row) <= col {
-				row = append(row, ' ')
-			}
-			row[col] = r
-			col++
+// TestInterruptClosesTheCompletionMenu checks that Ctrl-C with isocline's
+// menu open closes the menu, as any other key closes it, and then gives the
+// line up with ^C where the cursor is (D51, D122). bash has no such menu.
+// The entry that the menu showed in the line goes, as Esc takes it away.
+func TestInterruptClosesTheCompletionMenu(t *testing.T) {
+	t.Parallel()
+	for _, keys := range []string{"ls f/\t\t", "ls f/\t\t\t", "ls f/\t\t" + kDown} {
+		ev, sink := feedEnv(t, keys+"\x03", feedOpts{CompletionMenu: true, Completer: filesCompleter("alpha", "alps", "beta")})
+		ev.promptMarker = "$ "
+		if _, _, err := ev.readLine(""); !errors.Is(err, ErrInterrupted) {
+			t.Fatalf("%q: readLine gave %v, want ErrInterrupted", keys, err)
+		}
+		rows, row, col := screenSized(sink.String(), 80, 24, false)
+		if len(rows) == 0 || rows[0] != "$ ls f/^C" || strings.Join(rows[1:], "") != "" || row != 1 || col != 0 {
+			t.Errorf("%q: the screen shows %q with the cursor at %d, %d, want %q alone and the cursor at 1, 0",
+				keys, rows, row, col, "$ ls f/^C")
 		}
 	}
-	return string(row)
+}
+
+// moreNames returns the names of thirty files, from a10 to a24 and from b10
+// to b24, which fill more than a screen of 24 rows when each is on its own
+// row.
+func moreNames() []string {
+	var names []string
+	for _, c := range "ab" {
+		for i := 10; i <= 24; i++ {
+			names = append(names, string(c)+strconv.Itoa(i))
+		}
+	}
+	return names
 }
 
 // TestSetCompleterReplacesTheCompleter checks that a completer can be changed
@@ -1354,6 +2392,43 @@ func TestHighlighterSeesTheWholeStatement(t *testing.T) {
 	}
 	if !sawTwoRows {
 		t.Errorf("the highlighter never saw more than two rows at once, so it is being handed one row at a time: %q", seen)
+	}
+}
+
+// TestTheHintAndTheMenuKeepTheirStyles checks that the layout of rows draws a
+// hint in the style rline-hint, and isocline's menu in its styles, also when
+// there is no highlighter and brace matching is off. Before, the rows read
+// the attributes only for a highlighter or brace matching, and the hint and
+// the menu showed plain (backlog item 136).
+func TestTheHintAndTheMenuKeepTheirStyles(t *testing.T) {
+	t.Parallel()
+	// rline-hint and rline-info are ansi-darkgray.
+	const darkgray = "\x1b[90m"
+	for _, brace := range []bool{false, true} {
+		for _, tc := range []struct {
+			name, keys, want string
+			opts             feedOpts
+		}{
+			{"a hint", "ls f/b", darkgray + "eta", feedOpts{Hints: true}},
+			{"the number of an entry of the menu", "ls f/al\t", darkgray + " 2 ", feedOpts{CompletionMenu: true}},
+		} {
+			t.Run(fmt.Sprintf("%s, brace matching %t", tc.name, brace), func(t *testing.T) {
+				t.Parallel()
+				tc.opts.Completer = filesCompleter("alpha", "alps", "beta")
+				ev, sink := feedEnv(t, tc.keys+kEnter, tc.opts)
+				ev.braceMatching = brace
+				ev.term.color = true
+				ev.term.palette = ansi.PaletteANSI16
+				for _, st := range defaultStyles {
+					ev.bb.styleDef(st[0], st[1])
+				}
+				ev.runEditLoop(&editor.Editor{Opts: ev.opts, TermW: 80, CurRows: 1})
+				ev.term.flush()
+				if out := sink.String(); !strings.Contains(out, tc.want) {
+					t.Errorf("rline wrote no %q:\n%q", tc.want, out)
+				}
+			})
+		}
 	}
 }
 
@@ -1644,7 +2719,7 @@ $endif
 
 // TestSessionReadsInputrc checks that the bindings, the macros and the
 // variables of an inputrc file reach the keys, and that what rline does not
-// support is listed (D41, D43).
+// support is listed (D41, D43, D108).
 func TestSessionReadsInputrc(t *testing.T) {
 	t.Parallel()
 	path := filepath.Join(t.TempDir(), "inputrc")
@@ -1681,12 +2756,212 @@ func TestSessionReadsInputrc(t *testing.T) {
 		t.Errorf("show-all-if-ambiguous did not list the completions at once\ndrawn: %q", sink.String())
 	}
 
+	// readline has no variable no-such-variable, and bash 5.3 reports its
+	// line as one it cannot parse (D108). It comes first, as the faults of
+	// the parser do (D104).
 	want := []string{
+		path + ": line 2: no-such-variable: unknown variable name",
 		"the command no-such-command is not supported",
-		"the variable no-such-variable is not supported",
 	}
 	if !slices.Equal(ev.notices, want) {
 		t.Errorf("the notices are %q, want %q", ev.notices, want)
+	}
+}
+
+// faultyInputrc writes an inputrc file with lines that readline cannot
+// parse, and a file that it includes with one more, into a new directory.
+// It returns the name of the file, and the notices that the lines must give.
+//
+// bash 5.3.20, run on 2026-11-30 with bind -f, and with INPUTRC, naming a
+// file with these lines, printed "readline: " and then these notices, and
+// nothing for line 11, which binds \C-x, the key before the space, without a
+// word. rline leaves out "readline: ".
+func faultyInputrc(t *testing.T) (string, []string) {
+	t.Helper()
+	dir := t.TempDir()
+	file, inc := filepath.Join(dir, "inputrc"), filepath.Join(dir, "included")
+	lines := []string{
+		"# a comment",
+		`"\C-xa": end-of-line`,
+		`"\C-xb end-of-line`,
+		"set editing-mode nothing",
+		"$else",
+		"$endif",
+		`"\C-xc": "abc`,
+		"set keymap nothing",
+		`"\C-xf": end-of-line`,
+		"$foo",
+		`\C-xd end-of-line`,
+		"set no-such-variable on",
+		"$include " + inc,
+		"set bell-style none",
+	}
+	if err := os.WriteFile(file, []byte(strings.Join(lines, "\n")+"\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(inc, []byte("set comment-begin\n\"\\C-xe\": end-of-line\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	return file, []string{
+		file + `: line 3: "\C-xb end-of-line: no closing ` + "`" + `"' in key binding`,
+		file + ": line 4: editing-mode: could not set value to `nothing'",
+		file + ": line 5: $else found without matching $if",
+		file + ": line 6: $endif without matching $if",
+		file + ": line 7: `\"abc': missing closing quote for macro",
+		file + ": line 8: keymap: could not set value to `nothing'",
+		file + ": line 10: foo: unknown parser directive",
+		file + ": line 12: no-such-variable: unknown variable name",
+		inc + ": line 1: comment-begin: could not set value to `'",
+	}
+}
+
+// checkFaultyInputrc checks that the lines of faultyInputrc that readline
+// can parse apply, as they did in bash: the lines around the faults, the
+// binding after the keymap that readline does not have, which goes to the
+// keymap in use, the line with a space after its key name, which binds the
+// key before the space, and the line of the included file after its fault.
+func checkFaultyInputrc(t *testing.T, p *Prompt) {
+	t.Helper()
+	if got := p.Variables()["bell-style"]; got != "none" {
+		t.Errorf("the line after the faults set bell-style to %q, want none", got)
+	}
+	if got := p.Variables()["comment-begin"]; got != "#" {
+		t.Errorf("comment-begin is %q after a line that set it to nothing, want readline's #", got)
+	}
+	if _, ok := p.Variables()["no-such-variable"]; ok {
+		t.Error("a variable that readline does not have has a value")
+	}
+	all, err := p.Bindings("emacs")
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, keys := range []string{`\C-xa`, `\C-xe`, `\C-xf`, `\C-x`} {
+		if b := (Binding{Keys: keys, Command: "end-of-line"}); !slices.Contains(all, b) {
+			t.Errorf("the file did not bind %s to %s", b.Keys, b.Command)
+		}
+	}
+	for _, b := range all {
+		if b.Keys == `\C-xd` {
+			t.Errorf("a line with a space after the key name \\C-x bound %s, and readline binds \\C-x", b.Keys)
+		}
+	}
+}
+
+// TestInputrcFileNamesTheLineAtFault checks that each line of the file of
+// WithInputrcFile, and of a file that it includes, that cannot be parsed is
+// a notice, in the form and the words in which readline reports such a
+// line, that the lines after it still apply, and that New still succeeds
+// (D104, D108).
+func TestInputrcFileNamesTheLineAtFault(t *testing.T) {
+	t.Parallel()
+	file, want := faultyInputrc(t)
+	p, err := New(WithInputrcFile(file), WithStdin(strings.NewReader("")), WithStdout(&bytes.Buffer{}))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = p.Close() }()
+	if n := p.Notices(); !slices.Equal(n, want) {
+		t.Errorf("the notices are\n%q\nwant\n%q", n, want)
+	}
+	checkFaultyInputrc(t, p)
+}
+
+// TestUsersInputrcNamesTheLineAtFault checks that the file of
+// WithUserInputrc gives the same notices as that of WithInputrcFile, with
+// the name that $INPUTRC gives it (D108).
+func TestUsersInputrcNamesTheLineAtFault(t *testing.T) {
+	file, want := faultyInputrc(t)
+	t.Setenv("INPUTRC", file)
+	p, err := New(WithUserInputrc(true), WithStdin(strings.NewReader("")), WithStdout(&bytes.Buffer{}))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = p.Close() }()
+	if n := p.Notices(); !slices.Equal(n, want) {
+		t.Errorf("the notices are\n%q\nwant\n%q", n, want)
+	}
+	checkFaultyInputrc(t, p)
+}
+
+// TestInputrcLinesNameAnIncludedFile checks that a fault of a file that a
+// line of WithInputrcLines includes names that file and its own line, and
+// not the lines of the program (D108).
+func TestInputrcLinesNameAnIncludedFile(t *testing.T) {
+	t.Parallel()
+	file, want := faultyInputrc(t)
+	ev, _ := feedEnv(t, "", feedOpts{})
+	ev.readInputrc(&config{appName: DefaultAppName, inputrcLines: []string{
+		"set comment-begin --",
+		"$include " + file,
+	}})
+	if !slices.Equal(ev.notices, want) {
+		t.Errorf("the notices are\n%q\nwant\n%q", ev.notices, want)
+	}
+}
+
+// TestIncludeThatCannotBeReadIsSilent checks that an $include of a file that
+// cannot be read gives no notice, and that the lines after it still apply:
+// a file that is missing, and a directory, which can be opened and not read.
+// bash 5.3.20 printed nothing for either on 2026-11-30, and applied the line
+// after it (D109).
+func TestIncludeThatCannotBeReadIsSilent(t *testing.T) {
+	t.Parallel()
+	dir := t.TempDir()
+	for _, inc := range []string{filepath.Join(dir, "missing"), dir} {
+		file := filepath.Join(t.TempDir(), "inputrc")
+		text := "$include " + inc + "\nset bell-style none\n"
+		if err := os.WriteFile(file, []byte(text), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		ev, _ := feedEnv(t, "", feedOpts{})
+		ev.readInputrc(&config{inputrcFile: file, appName: DefaultAppName})
+		if len(ev.notices) != 0 {
+			t.Errorf("$include %s gave the notices %q, want none", inc, ev.notices)
+		}
+		if got := ev.vars["bell-style"]; got != "none" {
+			t.Errorf("the line after $include %s set bell-style to %v, want none", inc, got)
+		}
+	}
+}
+
+// TestIncludeOfItselfIsANotice checks that a file that includes itself is
+// one notice, at the line of the $include, once inputrc has followed the
+// $include 16 levels deep, and that the line after it still applies. readline
+// has no limit: bash 5.3.20 ended with a segmentation fault on such a file on
+// 2026-11-30 (D109).
+func TestIncludeOfItselfIsANotice(t *testing.T) {
+	t.Parallel()
+	file := filepath.Join(t.TempDir(), "inputrc")
+	if err := os.WriteFile(file, []byte("$include "+file+"\nset bell-style none\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	ev, _ := feedEnv(t, "", feedOpts{})
+	ev.readInputrc(&config{inputrcFile: file, appName: DefaultAppName})
+	want := []string{file + ": line 1: " + inputrc.ErrIncludeTooDeep.Error()}
+	if !slices.Equal(ev.notices, want) {
+		t.Errorf("the notices are %q, want %q", ev.notices, want)
+	}
+	if got := ev.vars["bell-style"]; got != "none" {
+		t.Errorf("the line after the $include set bell-style to %v, want none", got)
+	}
+}
+
+// TestUnreadableInputrcIsANotice checks that an inputrc file that cannot be
+// read is one notice, and that New still succeeds: a file that is missing,
+// and a directory, which can be opened and not read.
+func TestUnreadableInputrcIsANotice(t *testing.T) {
+	t.Parallel()
+	dir := t.TempDir()
+	for _, file := range []string{filepath.Join(dir, "missing"), dir} {
+		p, err := New(WithInputrcFile(file), WithStdin(strings.NewReader("")), WithStdout(&bytes.Buffer{}))
+		if err != nil {
+			t.Fatal(err)
+		}
+		n := p.Notices()
+		if len(n) != 1 || !strings.Contains(n[0], file) {
+			t.Errorf("reading %s gave the notices %q, want one that names it", file, n)
+		}
+		_ = p.Close()
 	}
 }
 
@@ -2280,8 +3555,9 @@ func TestAPasteIsDrawnOnceItIsAllRead(t *testing.T) {
 // screenOf draws out on a screen of the given width and returns its rows, with
 // the spaces at their ends taken off. It reads printable text, a carriage
 // return, a line feed, a tab, a backspace, and the sequences that move the
-// cursor and clear a row, and leaves out every other sequence, OSC included. A row wraps the way xterm wraps
-// one: the character after the last column goes to the next row.
+// cursor, clear a row, and insert and delete characters in it. It leaves out
+// every other sequence, OSC included. A row wraps the way xterm wraps one:
+// the character after the last column goes to the next row.
 func screenOf(out string, width int) []string {
 	rows, _, _ := screenAt(out, width)
 	return rows
@@ -2289,11 +3565,39 @@ func screenOf(out string, width int) []string {
 
 // screenAt is screenOf with the row and the column the cursor ends in.
 func screenAt(out string, width int) ([]string, int, int) {
+	return screenAtIn(out, width, false)
+}
+
+// screenAtIn is screenAt on a terminal that reads UTF-8, or one that reads
+// Latin-1 when oneByte is true. Then each byte from 0x80 up is one character
+// of one column, and a row shows it as the code point of the same number.
+func screenAtIn(out string, width int, oneByte bool) ([]string, int, int) {
+	return screenSized(out, width, 0, oneByte)
+}
+
+// screenSized is screenAtIn on a terminal of height rows, or of as many rows
+// as the output needs when height is 0. A line feed or a wrap on the bottom
+// row scrolls the screen up by a row, as xterm scrolls it, and the top row
+// goes. A move up stops at the top row, and a move down at the bottom row
+// (backlog item 105).
+func screenSized(out string, width, height int, oneByte bool) ([]string, int, int) {
 	var rows [][]rune
 	row, col := 0, 0
+	// down moves the cursor to the next row, and scrolls when it is on the
+	// bottom row.
+	down := func() {
+		row++
+		if height > 0 && row >= height {
+			if len(rows) > 0 {
+				rows = rows[1:]
+			}
+			row = height - 1
+		}
+	}
 	put := func(r rune) {
 		if col >= width {
-			row, col = row+1, 0
+			down()
+			col = 0
 		}
 		for len(rows) <= row {
 			rows = append(rows, nil)
@@ -2310,7 +3614,8 @@ func screenAt(out string, width int) ([]string, int, int) {
 			col = 0
 			i++
 		case c == '\n':
-			row, col = row+1, 0
+			down()
+			col = 0
 			i++
 		case c == '\t':
 			col = min(col+8-col%8, width-1)
@@ -2335,6 +3640,9 @@ func screenAt(out string, width int) ([]string, int, int) {
 				row = max(row-n, 0)
 			case 'B':
 				row += n
+				if height > 0 {
+					row = min(row, height-1)
+				}
 			case 'C':
 				col = min(col+n, width-1)
 			case 'D':
@@ -2342,6 +3650,20 @@ func screenAt(out string, width int) ([]string, int, int) {
 			case 'K':
 				if row < len(rows) && col < len(rows[row]) {
 					rows[row] = rows[row][:min(col, width)]
+				}
+			case '@':
+				// Insert n blanks at the cursor, which push the rest of
+				// the row right and off its end, as readline asks for
+				// when it inserts a character.
+				if row < len(rows) && col < len(rows[row]) {
+					r := append(slices.Repeat([]rune{' '}, n), rows[row][col:]...)
+					rows[row] = append(rows[row][:col:col], r[:min(len(r), width-col)]...)
+				}
+			case 'P':
+				// Delete n characters at the cursor, which pull the rest
+				// of the row left.
+				if row < len(rows) && col < len(rows[row]) {
+					rows[row] = append(rows[row][:col:col], rows[row][min(col+n, len(rows[row])):]...)
 				}
 			}
 			i = j + 1
@@ -2369,6 +3691,9 @@ func screenAt(out string, width int) ([]string, int, int) {
 			}
 			i = j + 1
 		case c < ' ':
+			i++
+		case oneByte:
+			put(rune(c))
 			i++
 		default:
 			r, size := utf8.DecodeRuneInString(out[i:])
@@ -2453,6 +3778,492 @@ func TestThePromptStartsAfterTheProgramsOutput(t *testing.T) {
 				t.Errorf("the screen shows\n%q\nwant\n%q\nfrom %q", got, tc.want, sink.String())
 			}
 		})
+	}
+}
+
+// snapKeys is feedKeys that keeps what the terminal shows when the keys run
+// out, before the end of the input ends the line and the line is taken off
+// the screen.
+type snapKeys struct {
+	*feedKeys
+
+	snapped bool
+	snap    func()
+}
+
+// readByte satisfies byteReader. The first wait for a key after the last one
+// takes the snapshot.
+func (k *snapKeys) readByte(timeout time.Duration) (byte, bool) {
+	if k.pos >= len(k.keys) && !k.snapped && timeout != 0 {
+		k.snapped = true
+		k.snap()
+	}
+	return k.feedKeys.readByte(timeout)
+}
+
+// shownScreen is what a screen shows: its rows, without the empty rows at
+// the bottom, and the row and the column of the cursor.
+type shownScreen struct {
+	rows     []string
+	row, col int
+}
+
+// screenAfterKeys reads a line with prompt on a terminal width columns wide,
+// with history in the history, and returns what the screen shows when keys
+// are read and the line waits for the next key. noWrapMark picks readline's
+// layout (D91).
+func screenAfterKeys(t *testing.T, width int, prompt string, history []string, keys string, noWrapMark bool) shownScreen {
+	t.Helper()
+	return screenAfterKeysIn(t, width, 0, prompt, history, keys, noWrapMark)
+}
+
+// screenAfterKeysIn is screenAfterKeys on a terminal of height rows, whose
+// screen scrolls at the bottom row. A height of 0 is a terminal of 24 rows
+// whose screen holds every row that was written.
+func screenAfterKeysIn(t *testing.T, width, height int, prompt string, history []string, keys string, noWrapMark bool, rc ...string) shownScreen {
+	t.Helper()
+	return screenAfterKeysWith(t, width, height, prompt, history, keys, noWrapMark, nil, rc...)
+}
+
+// screenAfterKeysWith is screenAfterKeysIn where Enter starts a new row
+// when rowPrompt is not nil, and rowPrompt gives the prompt of each row
+// after a newline (D96).
+func screenAfterKeysWith(t *testing.T, width, height int, prompt string, history []string, keys string, noWrapMark bool,
+	rowPrompt func(string) string, rc ...string,
+) shownScreen {
+	t.Helper()
+	var opts feedOpts
+	if rowPrompt != nil {
+		opts.Continue = func(string) bool { return true }
+	}
+	ev, _ := feedEnv(t, "", opts)
+	ev.rowPrompt = rowPrompt
+	for _, line := range rc {
+		if err := ev.parseAndBind(line); err != nil {
+			t.Fatalf("%s: %v", line, err)
+		}
+	}
+	sink := &bytes.Buffer{}
+	termh := height
+	if termh == 0 {
+		termh = 24
+	}
+	ev.term = newTerm(sink, termOptions{Sizer: fixedSize{cols: width, rows: termh}})
+	ev.bb = newBBCode(ev.term)
+	ev.noWrapMark = noWrapMark
+	ev.promptMarker, ev.cpromptMarker = "", ""
+	for _, h := range history {
+		ev.history.push(h)
+	}
+	var out string
+	src := &snapKeys{feedKeys: &feedKeys{keys: keys}}
+	src.snap = func() {
+		ev.term.flush()
+		out = sink.String()
+	}
+	ev.keys = newDecoder(src)
+	ev.editLine(prompt)
+	if !src.snapped {
+		t.Fatalf("the line ended before the keys %q ran out", keys)
+	}
+	rows, row, col := screenSized(out, width, height, false)
+	for len(rows) > 0 && rows[len(rows)-1] == "" {
+		rows = rows[:len(rows)-1]
+	}
+	return shownScreen{rows, row, col}
+}
+
+// TestAPromptTallerThanTheTerminal checks the draw of a line on a terminal
+// 20 columns wide and 5 rows high, whose screen scrolls, when the prompt has
+// more rows than the terminal, when it fills every row but the last, or when
+// the text pushes it off the screen (backlog item 105). Each screen is what
+// bash 5.3.20 showed under tmux on 2026-11-30, with the same PS1, TERM=xterm
+// and no inputrc, each group of keys in one write. Where bash drew a row that
+// it did not change again, or left a row empty that holds text, the screen
+// is the line as it is: those rows are marked.
+//
+// The screen shows the same rows while the cursor stays among them. When the
+// cursor leaves them, the screen shows the rows that end with the row of the
+// cursor, or the first rows of the line.
+func TestAPromptTallerThanTheTerminal(t *testing.T) {
+	t.Parallel()
+	// The prompt is A 20 times, then B 20 times, and so on, so that each of
+	// its rows shows which row of it it is.
+	letters := ""
+	for c := 'A'; c <= 'H'; c++ {
+		letters += strings.Repeat(string(c), 20)
+	}
+	// p gives the rows of the prompt from the row from, to the row before to.
+	p := func(from, to int) []string {
+		var r []string
+		for i := from; i < to; i++ {
+			r = append(r, letters[i*20:i*20+20])
+		}
+		return r
+	}
+	one := func(s ...string) []string { return s }
+	a, b := strings.Repeat("a", 20), strings.Repeat("b", 20)
+	// shifted gives the rows of the prompt from the row from, to the row
+	// before to, with "(ins)" in front of the prompt, and then the rows
+	// text.
+	shifted := func(from, to int, text ...string) []string {
+		all := "(ins)" + letters
+		var r []string
+		for i := from; i < to-1; i++ {
+			r = append(r, all[i*20:i*20+20])
+		}
+		return append(r, text...)
+	}
+	for _, tc := range []struct {
+		name   string
+		prompt int
+		rc     []string
+		keys   []string
+		want   []shownScreen
+	}{
+		{"a prompt of seven rows", 130, nil, []string{"abc", "defghijklmnopq", "rstuvwxyz", kCtrlA, "X"}, []shownScreen{
+			{slices.Concat(p(2, 6), one("GGGGGGGGGG")), 4, 10},
+			{slices.Concat(p(2, 6), one("GGGGGGGGGGabc")), 4, 13},
+			{slices.Concat(p(3, 6), one("GGGGGGGGGGabcdefghij", "klmnopq")), 4, 7},
+			{slices.Concat(p(3, 6), one("GGGGGGGGGGabcdefghij", "klmnopqrstuvwxyz")), 4, 16},
+			{slices.Concat(p(3, 6), one("GGGGGGGGGGabcdefghij", "klmnopqrstuvwxyz")), 3, 10},
+			{slices.Concat(p(3, 6), one("GGGGGGGGGGXabcdefghi", "jklmnopqrstuvwxyz")), 3, 11},
+		}},
+		{"text that pushes a prompt of seven rows off", 130, nil, []string{
+			strings.Repeat("a", 50) + strings.Repeat("b", 50), kCtrlA, "X", kCtrlE,
+		}, []shownScreen{
+			{slices.Concat(p(2, 6), one("GGGGGGGGGG")), 4, 10},
+			{one(a, a, b, b, "bbbbbbbbbb"), 4, 10},
+			// bash left the last two rows empty.
+			{slices.Concat(p(2, 6), one("GGGGGGGGGGaaaaaaaaaa")), 4, 10},
+			// bash left the last two rows empty.
+			{slices.Concat(p(2, 6), one("GGGGGGGGGGXaaaaaaaaa")), 4, 11},
+			{one(a, a, "a"+strings.Repeat("b", 19), b, "bbbbbbbbbbb"), 4, 11},
+		}},
+		{"a prompt of four rows", 75, nil, []string{"abcdefghij", "klmnopqrstuvwxyz", kCtrlA, "X", kCtrlE, "Y"}, []shownScreen{
+			{slices.Concat(p(0, 3), one("DDDDDDDDDDDDDDD")), 3, 15},
+			{slices.Concat(p(0, 3), one("DDDDDDDDDDDDDDDabcde", "fghij")), 4, 5},
+			{slices.Concat(p(1, 3), one("DDDDDDDDDDDDDDDabcde", "fghijklmnopqrstuvwxy", "z")), 4, 1},
+			{slices.Concat(p(1, 3), one("DDDDDDDDDDDDDDDabcde", "fghijklmnopqrstuvwxy", "z")), 2, 15},
+			// bash left "z" on the last row.
+			{slices.Concat(p(1, 3), one("DDDDDDDDDDDDDDDXabcd", "efghijklmnopqrstuvwx", "yz")), 2, 16},
+			{slices.Concat(p(1, 3), one("DDDDDDDDDDDDDDDXabcd", "efghijklmnopqrstuvwx", "yz")), 4, 2},
+			{slices.Concat(p(1, 3), one("DDDDDDDDDDDDDDDXabcd", "efghijklmnopqrstuvwx", "yzY")), 4, 3},
+		}},
+		{"a prompt that fills every row but the last", 80, nil, []string{"abcdefghij", "klmnopqrstuvwxyz", kCtrlA, "X", kCtrlE, "Y"}, []shownScreen{
+			{p(0, 4), 4, 0},
+			{slices.Concat(p(0, 4), one("abcdefghij")), 4, 10},
+			{slices.Concat(p(1, 4), one("abcdefghijklmnopqrst", "uvwxyz")), 4, 6},
+			{slices.Concat(p(1, 4), one("abcdefghijklmnopqrst", "uvwxyz")), 3, 0},
+			// bash left "uvwxyz" on the last row.
+			{slices.Concat(p(1, 4), one("Xabcdefghijklmnopqrs", "tuvwxyz")), 3, 1},
+			{slices.Concat(p(1, 4), one("Xabcdefghijklmnopqrs", "tuvwxyz")), 4, 7},
+			{slices.Concat(p(1, 4), one("Xabcdefghijklmnopqrs", "tuvwxyzY")), 4, 8},
+		}},
+		{"text that pushes a prompt of three rows off", 50, nil, []string{
+			strings.Repeat("a", 40) + strings.Repeat("b", 40) + strings.Repeat("c", 30), kCtrlA, "X", kCtrlE, "Y",
+		}, []shownScreen{
+			{slices.Concat(p(0, 2), one("CCCCCCCCCC")), 2, 10},
+			{one("aaaaaaaaaabbbbbbbbbb", b, "bbbbbbbbbbcccccccccc", strings.Repeat("c", 20)), 4, 0},
+			{slices.Concat(p(0, 2), one("CCCCCCCCCCaaaaaaaaaa", a, "aaaaaaaaaabbbbbbbbbb")), 2, 10},
+			{slices.Concat(p(0, 2), one("CCCCCCCCCCXaaaaaaaaa", a, "aaaaaaaaaaabbbbbbbbb")), 2, 11},
+			{one("aaaaaaaaaaabbbbbbbbb", b, "bbbbbbbbbbbccccccccc", strings.Repeat("c", 20), "c"), 4, 1},
+			{one("aaaaaaaaaaabbbbbbbbb", b, "bbbbbbbbbbbccccccccc", strings.Repeat("c", 20), "cY"), 4, 2},
+		}},
+		{"a line that gets shorter", 50, nil, []string{
+			strings.Repeat("a", 40) + strings.Repeat("b", 40) + strings.Repeat("c", 30), strings.Repeat(kBackspace, 30),
+		}, []shownScreen{
+			{slices.Concat(p(0, 2), one("CCCCCCCCCC")), 2, 10},
+			{one("aaaaaaaaaabbbbbbbbbb", b, "bbbbbbbbbbcccccccccc", strings.Repeat("c", 20)), 4, 0},
+			{one("aaaaaaaaaabbbbbbbbbb", b, "bbbbbbbbbb"), 2, 10},
+		}},
+		// The mode string changes, so the prompt is written again, without
+		// the rows of it above the screen. bash 5.3 showed the rows of the
+		// prompt one row too high after the Esc, and the cursor on an empty
+		// row.
+		{"a prompt written again after the line got shorter", 125, []string{
+			"set editing-mode vi", "set show-mode-in-prompt on",
+		}, []string{"abcdefghijklmnopq", strings.Repeat(kBackspace, 8), kEsc + kPause}, []shownScreen{
+			{shifted(2, 7, "FFFFFGGGGG"), 4, 10},
+			{shifted(3, 7, "FFFFFGGGGGabcdefghij", "klmnopq"), 4, 7},
+			{shifted(3, 7, "FFFFFGGGGGabcdefghi"), 3, 19},
+			{shifted(3, 7, "FFFFFGGGGGabcdefghi"), 3, 18},
+		}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			prompt := letters[:tc.prompt]
+			for n := range len(tc.keys) + 1 {
+				keys := strings.Join(tc.keys[:n], "")
+				got := screenAfterKeysIn(t, 20, 5, prompt, nil, keys, true, tc.rc...)
+				want := tc.want[n]
+				if !slices.Equal(got.rows, want.rows) || got.row != want.row || got.col != want.col {
+					t.Errorf("after %d groups of keys the screen shows\n%q with the cursor at %d,%d\nwant\n%q with the cursor at %d,%d",
+						n, got.rows, got.row, got.col, want.rows, want.row, want.col)
+				}
+			}
+		})
+	}
+}
+
+// TestARowPromptWiderThanTheTerminal checks that the prompt of a row after a
+// newline, as wide as the terminal or wider, wraps onto rows of its own that
+// are counted, in both layouts, on a terminal 20 columns wide (backlog item
+// 106). In readline's layout each screen is what bash 5.3.20 showed under
+// tmux on 2026-11-30 for a PS2 of the same width, in a command that goes on
+// after "echo 'a", with TERM=xterm and no inputrc. bash reads the second line
+// apart from the first, so C-a there is C-b to the start of the row here. A
+// PS2 that ends at the edge has the cursor on the row below it, as for a wide
+// first prompt. In isocline's layout the screens are from the intent: every
+// row after the first has a prompt, which wraps in the same way, and a row
+// wraps one column early with the wrap mark.
+func TestARowPromptWiderThanTheTerminal(t *testing.T) {
+	t.Parallel()
+	q := strings.Repeat("Q", 20)
+	keys := []string{"echo 'a", kEnter, "b", "cdefghijklmnopqrstuvwxyz", strings.Repeat(kBackspace, 10),
+		strings.Repeat(kCtrlB, 15), "X"}
+	for _, tc := range []struct {
+		name       string
+		width      int
+		noWrapMark bool
+		want       []shownScreen
+	}{
+		{"25 columns", 25, true, []shownScreen{
+			{[]string{"$"}, 0, 2},
+			{[]string{"$ echo 'a"}, 0, 9},
+			{[]string{"$ echo 'a", q, "QQQ>"}, 2, 5},
+			{[]string{"$ echo 'a", q, "QQQ> b"}, 2, 6},
+			{[]string{"$ echo 'a", q, "QQQ> bcdefghijklmnop", "qrstuvwxyz"}, 3, 10},
+			{[]string{"$ echo 'a", q, "QQQ> bcdefghijklmnop"}, 3, 0},
+			{[]string{"$ echo 'a", q, "QQQ> bcdefghijklmnop"}, 2, 5},
+			{[]string{"$ echo 'a", q, "QQQ> Xbcdefghijklmno", "p"}, 2, 6},
+		}},
+		{"20 columns", 20, true, []shownScreen{
+			{[]string{"$"}, 0, 2},
+			{[]string{"$ echo 'a"}, 0, 9},
+			{[]string{"$ echo 'a", "QQQQQQQQQQQQQQQQQQ>"}, 2, 0},
+			{[]string{"$ echo 'a", "QQQQQQQQQQQQQQQQQQ>", "b"}, 2, 1},
+			{[]string{"$ echo 'a", "QQQQQQQQQQQQQQQQQQ>", "bcdefghijklmnopqrstu", "vwxyz"}, 3, 5},
+			{[]string{"$ echo 'a", "QQQQQQQQQQQQQQQQQQ>", "bcdefghijklmnop"}, 2, 15},
+			{[]string{"$ echo 'a", "QQQQQQQQQQQQQQQQQQ>", "bcdefghijklmnop"}, 2, 0},
+			{[]string{"$ echo 'a", "QQQQQQQQQQQQQQQQQQ>", "Xbcdefghijklmnop"}, 2, 1},
+		}},
+		// A row that only wraps has the continuation marker, which is empty
+		// here, padded to the width of the prompts of the rows after a
+		// newline. The padding wraps as the prompt does, and leaves an empty
+		// row.
+		{"25 columns with the wrap mark", 25, false, []shownScreen{
+			{[]string{"$"}, 0, 2},
+			{[]string{"$ echo 'a"}, 0, 9},
+			{[]string{"$ echo 'a", q, "QQQ>"}, 2, 5},
+			{[]string{"$ echo 'a", q, "QQQ> b"}, 2, 6},
+			{[]string{"$ echo 'a", q, "QQQ> bcdefghijklmn←", "", "     opqrstuvwxyz"}, 4, 17},
+			{[]string{"$ echo 'a", q, "QQQ> bcdefghijklmn←", "", "     op"}, 4, 7},
+			{[]string{"$ echo 'a", q, "QQQ> bcdefghijklmn←", "", "     op"}, 2, 5},
+			{[]string{"$ echo 'a", q, "QQQ> Xbcdefghijklm←", "", "     nop"}, 2, 6},
+		}},
+		{"20 columns with the wrap mark", 20, false, []shownScreen{
+			{[]string{"$"}, 0, 2},
+			{[]string{"$ echo 'a"}, 0, 9},
+			{[]string{"$ echo 'a", "QQQQQQQQQQQQQQQQQQ>"}, 2, 0},
+			{[]string{"$ echo 'a", "QQQQQQQQQQQQQQQQQQ>", "b"}, 2, 1},
+			{[]string{"$ echo 'a", "QQQQQQQQQQQQQQQQQQ>", "bcdefghijklmnopqrs←", "", "tuvwxyz"}, 4, 7},
+			{[]string{"$ echo 'a", "QQQQQQQQQQQQQQQQQQ>", "bcdefghijklmnop"}, 2, 15},
+			{[]string{"$ echo 'a", "QQQQQQQQQQQQQQQQQQ>", "bcdefghijklmnop"}, 2, 0},
+			{[]string{"$ echo 'a", "QQQQQQQQQQQQQQQQQQ>", "Xbcdefghijklmnop"}, 2, 1},
+		}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			marker := strings.Repeat("Q", tc.width-2) + "> "
+			rowPrompt := func(string) string { return marker }
+			for n := range len(keys) + 1 {
+				got := screenAfterKeysWith(t, 20, 0, "$ ", nil, strings.Join(keys[:n], ""), tc.noWrapMark, rowPrompt)
+				want := tc.want[n]
+				if !slices.Equal(got.rows, want.rows) || got.row != want.row || got.col != want.col {
+					t.Errorf("after %d groups of keys the screen shows\n%q with the cursor at %d,%d\nwant\n%q with the cursor at %d,%d",
+						n, got.rows, got.row, got.col, want.rows, want.row, want.col)
+				}
+			}
+		})
+	}
+	// Enter on the first row finishes the line, and moves the cursor to the
+	// end of the line, below the rows that the prompt of the second row
+	// fills, as readline does (D89).
+	ev, sink := feedEnv(t, "echo 'a"+kEnter+"b'"+strings.Repeat(kCtrlB, 10)+kEnter, feedOpts{
+		Continue: func(s string) bool { return strings.Count(s, "'")%2 == 1 },
+	})
+	ev.term = newTerm(sink, termOptions{Sizer: fixedSize{cols: 20, rows: 24}})
+	ev.bb = newBBCode(ev.term)
+	ev.noWrapMark = true
+	ev.promptMarker, ev.cpromptMarker = "", ""
+	ev.rowPrompt = func(string) string { return strings.Repeat("Q", 23) + "> " }
+	ev.editLine("$ ")
+	ev.term.flush()
+	rows, row, col := screenAt(sink.String(), 20)
+	if want := []string{"$ echo 'a", strings.Repeat("Q", 20), "QQQ> b'"}; !slices.Equal(rows, want) || row != 2 || col != 7 {
+		t.Errorf("the finished line shows %q with the cursor at %d,%d, want %q at 2,7", rows, row, col, want)
+	}
+}
+
+// TestWriteShownFromKeepsTheColors checks that the rows of a prompt that are
+// above the screen are left out of a draw without the sequences in them, so
+// that the rows that are drawn keep the colors of the prompt (backlog item
+// 105).
+func TestWriteShownFromKeepsTheColors(t *testing.T) {
+	t.Parallel()
+	ev, _ := feedEnv(t, "", feedOpts{})
+	// run gives what fn writes on a terminal of its own.
+	run := func(fn func()) string {
+		var sink bytes.Buffer
+		ev.term = newTerm(&sink, termOptions{Color: true, Sizer: fixedSize{cols: 20, rows: 5}})
+		fn()
+		ev.term.flush()
+		return sink.String()
+	}
+	for _, tc := range []struct {
+		s    string
+		skip int
+		want string // what is left of s to write
+		left int
+	}{
+		{"ab\x1b[31mcd", 3, "\x1b[31md", 0},
+		{"\x01\x1b[1m\x02abc", 2, "\x01\x1b[1m\x02c", 0},
+		{"ab", 5, "", 3},
+		{"abc", 0, "abc", 0},
+		{"\x01zz\x02abc", 2, "\x01zz\x02c", 0},
+		{"日本語", 2, "本語", 0},
+	} {
+		want := run(func() { ev.writeShown(tc.want) })
+		skip := tc.skip
+		got := run(func() { ev.writeShownFrom(tc.s, &skip) })
+		if got != want || skip != tc.left {
+			t.Errorf("%q less %d columns wrote %q and left %d to skip, want %q and %d",
+				tc.s, tc.skip, got, skip, want, tc.left)
+		}
+	}
+}
+
+// TestAPromptWiderThanTheTerminal checks that a prompt that the terminal
+// wraps onto more rows than one, as the prompt of a search does in a narrow
+// terminal, counts in the redraw, so that each draw starts on the row where
+// the last one did and no row of an old draw stays on the screen. Ken saw the
+// second row of reverse-i-search stay. The terminal is 20 columns wide.
+//
+// In readline's layout each screen is what bash 5.3.20 showed for the same
+// keys and the same PS1 on 2026-11-30, with TERM=xterm and no inputrc, each
+// group of keys in one write. A prompt that ends at the edge has the cursor
+// below it, as bash puts it there. In isocline's layout the text wraps one
+// column early with the wrap mark, and the rows after the first line up
+// under the first row of the text, at column 6 (item 84 of docs/BACKLOG.md).
+func TestAPromptWiderThanTheTerminal(t *testing.T) {
+	t.Parallel()
+	const wide = "0123456789abcdefghijklmn$ "
+	// with gives the rows of the screen: the first row of the prompt, which
+	// it fills, and the rows after it.
+	with := func(rows ...string) []string { return append([]string{"0123456789abcdefghij"}, rows...) }
+	lines := func(rows ...string) []string { return append([]string{"first line"}, rows...) }
+	search := []shownScreen{
+		{[]string{"$"}, 0, 2},
+		{[]string{"(reverse-i-search)`'", ":"}, 1, 2},
+		{[]string{"(reverse-i-search)`e", "': select 1"}, 1, 6},
+		{[]string{"(reverse-i-search)`e", "c': select 1"}, 1, 7},
+		{[]string{"(reverse-i-search)`e", "ch': echo hello"}, 1, 5},
+		{[]string{"(reverse-i-search)`e", "c': echo hello"}, 1, 4},
+		{[]string{"(reverse-i-search)`e", "': echo hello"}, 1, 3},
+		{[]string{"$"}, 0, 2},
+	}
+	exact := []shownScreen{
+		{[]string{"0123456789abcdefghi$"}, 1, 0},
+		{[]string{"0123456789abcdefghi$", "a"}, 1, 1},
+		{[]string{"0123456789abcdefghi$", "ab"}, 1, 2},
+		{[]string{"0123456789abcdefghi$", "a"}, 1, 1},
+		{[]string{"0123456789abcdefghi$"}, 1, 0},
+		{[]string{"0123456789abcdefghi$", "x"}, 1, 1},
+	}
+	long := []string{"abcdefghijklm", "n", "o", kBackspace, kBackspace, kCtrlA, "X"}
+	for _, tc := range []struct {
+		name, prompt string
+		noWrapMark   bool
+		history      []string
+		keys         []string
+		want         []shownScreen
+	}{
+		{"a search", "$ ", true, []string{"echo hello", "select 1"},
+			[]string{"\x12", "e", "c", "h", kBackspace, kBackspace, "\x07"}, search},
+		{"a search with the wrap mark", "$ ", false, []string{"echo hello", "select 1"},
+			[]string{"\x12", "e", "c", "h", kBackspace, kBackspace, "\x07"}, search},
+		{"a prompt that ends at the edge", "0123456789abcdefghi$", true, nil,
+			[]string{"a", "b", kBackspace, kBackspace, "x"}, exact},
+		{"a prompt that ends at the edge with the wrap mark", "0123456789abcdefghi$", false, nil,
+			[]string{"a", "b", kBackspace, kBackspace, "x"}, exact},
+		{"text after the prompt", wide, true, nil, long, []shownScreen{
+			{with("klmn$"), 1, 6},
+			{with("klmn$ abcdefghijklm"), 1, 19},
+			{with("klmn$ abcdefghijklmn"), 2, 0},
+			{with("klmn$ abcdefghijklmn", "o"), 2, 1},
+			{with("klmn$ abcdefghijklmn"), 2, 0},
+			{with("klmn$ abcdefghijklm"), 1, 19},
+			{with("klmn$ abcdefghijklm"), 1, 6},
+			{with("klmn$ Xabcdefghijklm"), 1, 7},
+		}},
+		{"text after the prompt with the wrap mark", wide, false, nil, long, []shownScreen{
+			{with("klmn$"), 1, 6},
+			{with("klmn$ abcdefghijkl←", "      m"), 2, 7},
+			{with("klmn$ abcdefghijkl←", "      mn"), 2, 8},
+			{with("klmn$ abcdefghijkl←", "      mno"), 2, 9},
+			{with("klmn$ abcdefghijkl←", "      mn"), 2, 8},
+			{with("klmn$ abcdefghijkl←", "      m"), 2, 7},
+			{with("klmn$ abcdefghijkl←", "      m"), 1, 6},
+			{with("klmn$ Xabcdefghijk←", "      lm"), 1, 7},
+		}},
+		{"a prompt of two lines", "first line\n" + wide, true, nil, long, []shownScreen{
+			{lines(with("klmn$")...), 2, 6},
+			{lines(with("klmn$ abcdefghijklm")...), 2, 19},
+			{lines(with("klmn$ abcdefghijklmn")...), 3, 0},
+			{lines(with("klmn$ abcdefghijklmn", "o")...), 3, 1},
+			{lines(with("klmn$ abcdefghijklmn")...), 3, 0},
+			{lines(with("klmn$ abcdefghijklm")...), 2, 19},
+			{lines(with("klmn$ abcdefghijklm")...), 2, 6},
+			{lines(with("klmn$ Xabcdefghijklm")...), 2, 7},
+		}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			for n := range len(tc.keys) + 1 {
+				keys := strings.Join(tc.keys[:n], "")
+				got := screenAfterKeys(t, 20, tc.prompt, tc.history, keys, tc.noWrapMark)
+				want := tc.want[n]
+				if !slices.Equal(got.rows, want.rows) || got.row != want.row || got.col != want.col {
+					t.Errorf("after %q the screen shows\n%q with the cursor at %d,%d\nwant\n%q with the cursor at %d,%d",
+						keys, got.rows, got.row, got.col, want.rows, want.row, want.col)
+				}
+			}
+		})
+	}
+	// Enter with the cursor at the start of the line moves it to the end of
+	// the line, below the row that the prompt fills, as readline does (D89).
+	for _, end := range []struct {
+		noWrapMark bool
+		rows       []string
+		col        int
+	}{
+		{true, with("klmn$ abcdefghijklmn", "o"), 1},
+		{false, with("klmn$ abcdefghijkl←", "      mno"), 9},
+	} {
+		noWrapMark := end.noWrapMark
+		ev, sink := feedEnv(t, "abcdefghijklmno"+kCtrlA+kEnter, feedOpts{})
+		ev.term = newTerm(sink, termOptions{Sizer: fixedSize{cols: 20, rows: 24}})
+		ev.bb = newBBCode(ev.term)
+		ev.noWrapMark = noWrapMark
+		ev.promptMarker, ev.cpromptMarker = "", ""
+		ev.editLine(wide)
+		ev.term.flush()
+		rows, row, col := screenAt(sink.String(), 20)
+		if !slices.Equal(rows, end.rows) || row != 2 || col != end.col {
+			t.Errorf("without the wrap mark %t, the finished line shows %q with the cursor at %d,%d, want %q at 2,%d",
+				noWrapMark, rows, row, col, end.rows, end.col)
+		}
 	}
 }
 
@@ -2572,6 +4383,54 @@ func TestAWidePromptWithNoOutputStartsAtTheTop(t *testing.T) {
 	}
 }
 
+// TestACommandThatCanDoNothingRingsTheBell checks that a command that has
+// nothing to do rings the bell once, through the edit loop, and changes
+// nothing, and that a command that moves rings nothing. bash 5.3.20 on
+// Linux amd64 gave each line and each count of bells under a
+// pseudo-terminal on 2026-11-30, with no inputrc, through read -e. The cases
+// of unix-line-discard, backward-kill-line and kill-line came from bash
+// --norc --noprofile -i on 2026-12-01.
+func TestACommandThatCanDoNothingRingsTheBell(t *testing.T) {
+	t.Parallel()
+	tests := []struct {
+		name, keys, line string
+		bells            int
+	}{
+		{"backward-delete-char on an empty line", kBackspace + "x", "x", 1},
+		{"backward-char at the start", "ab" + kCtrlA + kCtrlB, "ab", 1},
+		{"Left at the start", "ab" + kCtrlA + kLeft, "ab", 1},
+		{"forward-char at the end", "ab" + kCtrlF, "ab", 1},
+		{"Right at the end", "ab" + kRight, "ab", 1},
+		{"yank with nothing killed", "ab\x19", "ab", 1},
+		{"Delete at the end", "ab" + kDel, "ab", 1},
+		{"yank-pop after no yank", "ab\x1by", "ab", 1},
+		{"unix-word-rubout at the start", "ab" + kCtrlA + kCtrlW, "ab", 1},
+		{"unix-line-discard on an empty line", kCtrlU + "x", "x", 1},
+		{"unix-line-discard at the start", "ab" + kCtrlA + kCtrlU, "ab", 1},
+		{"backward-kill-line at the start", "ab" + kCtrlA + "\x18" + kBackspace, "ab", 1},
+		{"unix-line-discard in the line", "ab" + kLeft + kCtrlU, "b", 0},
+		{"kill-line at the end", "ab" + kCtrlK, "ab", 0},
+		{"Left in the line", "ab" + kLeft, "ab", 0},
+	}
+	for _, test := range tests {
+		t.Run(test.name, func(t *testing.T) {
+			t.Parallel()
+			ev, _ := feedEnv(t, test.keys+kEnter, feedOpts{})
+			// The bell goes to the error stream of the terminal.
+			bells := &bytes.Buffer{}
+			ev.term.beep, ev.term.stderr = true, bells
+			line, _, _ := ev.editLine("")
+			ev.term.flush()
+			if line != test.line {
+				t.Errorf("the line is %q, want %q", line, test.line)
+			}
+			if got := strings.Count(bells.String(), "\a"); got != test.bells {
+				t.Errorf("the bell rang %d times, want %d", got, test.bells)
+			}
+		})
+	}
+}
+
 // TestAFocusNotificationRingsTheBell checks that the notifications a terminal
 // sends when its window gets or loses the focus change nothing and ring the
 // bell once each, as readline 8.3 does in bash 5.3, which binds neither
@@ -2579,10 +4438,9 @@ func TestAWidePromptWithNoOutputStartsAtTheTop(t *testing.T) {
 // 483 and 490 may be.
 func TestAFocusNotificationRingsTheBell(t *testing.T) {
 	t.Parallel()
-	// A notification comes when the window changes, long before the next
-	// key, so a pause follows each. Without one, a byte straight after
-	// ESC [ O is read as part of a sequence.
-	ev, sink := feedEnv(t, "ab\x1b[I"+kPause+"cd\x1b[O"+kPause+"ef"+kEnter, feedOpts{})
+	// No pause follows a notification, so the byte after it comes at once.
+	// It is a key of its own all the same.
+	ev, sink := feedEnv(t, "ab\x1b[Icd\x1b[Oef"+kEnter, feedOpts{})
 	// The bell goes to the error stream of the terminal.
 	bells := &bytes.Buffer{}
 	ev.term.beep, ev.term.stderr = true, bells
@@ -2947,6 +4805,62 @@ func TestAPromptOfSeveralLines(t *testing.T) {
 	}
 }
 
+// TestTheCompletionListDrawsThePromptAgain checks that the line below the
+// list of every completion, which Page Down in the completion menu prints,
+// has its prompt, as the line above the list has, and that a prompt wider
+// than the terminal starts on the first row of the line above the list and
+// is drawn whole below it. Before, the line below the list had no prompt
+// (D90), and the list started one row low (item 84 of docs/BACKLOG.md).
+func TestTheCompletionListDrawsThePromptAgain(t *testing.T) {
+	t.Parallel()
+	words := make([]string, 12)
+	for i := range words {
+		words[i] = fmt.Sprintf("w%02d", i)
+	}
+	menu := feedOpts{Completer: wordsCompleter(words), CompletionMenu: true}
+	const wide = "0123456789abcdefghijklmnopqrstuvwxyzABCD"
+	for _, tc := range []struct {
+		name, prompt string
+		want         []string
+		row, col     int
+	}{
+		{"a prompt of one row", "abc", slices.Concat([]string{"abc$"}, words,
+			[]string{"(12 possible completions)", "", "abc$ w"}), 15, 6},
+		{"a prompt wider than the terminal", wide, slices.Concat([]string{wide, "$"}, words,
+			[]string{"(12 possible completions)", "", wide, "$ w"}), 17, 3},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			got, row, col := drawPrompt(t, 40, "", tc.prompt, "$ ", "w"+kTab+kPageDown+kEnter, menu)
+			if !slices.Equal(got, tc.want) || row != tc.row || col != tc.col {
+				t.Errorf("the screen shows\n%q\nwith the cursor at row %d column %d, want\n%q\nat row %d column %d",
+					got, row, col, tc.want, tc.row, tc.col)
+			}
+		})
+	}
+	// The prompt of the row after a newline is wider than the terminal, so
+	// the line below the list has a row more for it (backlog item 106).
+	t.Run("a prompt of a row wider than the terminal", func(t *testing.T) {
+		t.Parallel()
+		opt := menu
+		opt.Continue = func(s string) bool { return s == "a" }
+		ev, sink := feedEnv(t, "a"+kEnter+"w"+kTab+kPageDown+kEnter, opt)
+		ev.term = newTerm(sink, termOptions{Sizer: fixedSize{cols: 40, rows: 24}})
+		ev.bb = newBBCode(ev.term)
+		ev.keys.isUTF8 = false
+		ev.promptMarker, ev.cpromptMarker = "$ ", strings.Repeat("M", 43)+"> "
+		ev.editLine("abc")
+		ev.term.flush()
+		got, row, col := screenAt(sink.String(), 40)
+		want := slices.Concat([]string{"abc$"}, words,
+			[]string{"(12 possible completions)", "", "abc$ a", strings.Repeat("M", 40), "MMM> w"})
+		if !slices.Equal(got, want) || row != 17 || col != 6 {
+			t.Errorf("the screen shows\n%q\nwith the cursor at row %d column %d, want\n%q\nat row 17 column 6",
+				got, row, col, want)
+		}
+	})
+}
+
 // TestAPromptOfSeveralLinesAfterOutput checks that the whole prompt is drawn
 // again below what a command such as dump-variables prints (D71).
 func TestAPromptOfSeveralLinesAfterOutput(t *testing.T) {
@@ -3104,6 +5018,273 @@ func TestManualHistoryReachesTheEditor(t *testing.T) {
 	}
 }
 
+// newHistoryPrompt returns a Prompt that reads no keys, with opts.
+func newHistoryPrompt(t *testing.T, opts ...Option) *Prompt {
+	t.Helper()
+	p, err := New(append([]Option{WithStdin(strings.NewReader("")), WithStdout(io.Discard)}, opts...)...)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = p.Close() })
+	return p
+}
+
+// oldestFirst returns the history of p, oldest first, as bash's history
+// prints it.
+func oldestFirst(p *Prompt) []string {
+	h := p.History()
+	slices.Reverse(h)
+	return h
+}
+
+// TestHistoryControlFollowsBash checks that WithHistoryControl leaves out
+// what HISTCONTROL leaves out in bash (D99). Each want is what bash 5.3
+// printed with history after the same lines, run as bash --norc -i on
+// 2026-11-30. bash applies HISTCONTROL to history -s as well, so AddHistory
+// adds the lines here. Every case keeps every copy of a line, as bash does,
+// except the last, which keeps D72.
+func TestHistoryControlFollowsBash(t *testing.T) {
+	t.Parallel()
+	for _, tc := range []struct {
+		name       string
+		control    HistoryControl
+		duplicates bool
+		lines      []string
+		want       []string
+	}{
+		{"none", 0, true, []string{"echo a", "echo a", " echo b"}, []string{"echo a", "echo a", " echo b"}},
+		{"ignorespace", HistoryIgnoreSpace, true,
+			[]string{"echo a", " echo b", "\techo c"}, []string{"echo a", "\techo c"}},
+		{"ignoredups", HistoryIgnoreDups, true,
+			[]string{"echo a", "echo b", "echo b", "echo a"}, []string{"echo a", "echo b", "echo a"}},
+		{"ignoredups with a space", HistoryIgnoreDups, true,
+			[]string{"echo a", " echo a", "echo a"}, []string{"echo a", " echo a", "echo a"}},
+		{"erasedups", HistoryEraseDups, true,
+			[]string{"echo a", "echo b", "echo b", "echo a"}, []string{"echo b", "echo a"}},
+		{"ignoreboth", HistoryIgnoreBoth, true,
+			[]string{"echo a", " echo b", "echo a", "echo a"}, []string{"echo a"}},
+		{"erasedups and ignorespace", HistoryEraseDups | HistoryIgnoreSpace, true,
+			[]string{"echo a", " echo a"}, []string{"echo a"}},
+		// D72 still moves a line that is there to the end.
+		{"ignorespace without duplicates", HistoryIgnoreSpace, false,
+			[]string{"echo a", "echo b", " echo c", "echo a"}, []string{"echo b", "echo a"}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			p := newHistoryPrompt(t, WithHistoryControl(tc.control), WithHistoryDuplicates(tc.duplicates))
+			for _, line := range tc.lines {
+				p.AddHistory(line)
+			}
+			if got := oldestFirst(p); !slices.Equal(got, tc.want) {
+				t.Errorf("the history is %q, oldest first, want %q", got, tc.want)
+			}
+		})
+	}
+}
+
+// TestHistoryFilterComesAfterTheControl checks that WithHistoryFilter sees
+// the newest entry as previous, and only the lines that the control kept,
+// as bash tests HISTIGNORE after HISTCONTROL (D99). The filter stands for
+// HISTIGNORE="&", which matches the previous line. With HISTCONTROL at
+// ignorespace, bash 5.3 kept "echo a" and "echo b" of these lines.
+func TestHistoryFilterComesAfterTheControl(t *testing.T) {
+	t.Parallel()
+	var asked [][2]string
+	filter := func(line, previous string) bool {
+		asked = append(asked, [2]string{line, previous})
+		return line != previous
+	}
+	p := newHistoryPrompt(t, WithHistoryDuplicates(true),
+		WithHistoryControl(HistoryIgnoreSpace), WithHistoryFilter(filter))
+	for _, line := range []string{"echo a", "echo a", " echo b", "echo b"} {
+		p.AddHistory(line)
+	}
+	if got, want := oldestFirst(p), []string{"echo a", "echo b"}; !slices.Equal(got, want) {
+		t.Errorf("the history is %q, oldest first, want %q", got, want)
+	}
+	want := [][2]string{{"echo a", ""}, {"echo a", "echo a"}, {"echo b", "echo a"}}
+	if !slices.Equal(asked, want) {
+		t.Errorf("the filter was asked about %q, want %q", asked, want)
+	}
+}
+
+// TestReadLineAppliesTheHistoryControl checks that the lines that ReadLine
+// adds go through the control and the filter (D99), and that a line that
+// is not kept leaves an earlier copy of itself in the history. Before D99, a
+// line of one character and a line that Ctrl-C gave up took their earlier
+// copies out.
+func TestReadLineAppliesTheHistoryControl(t *testing.T) {
+	t.Parallel()
+	keys := " secret" + kEnter + "x" + kEnter + "select 1\x03" + "drop" + kEnter + "two" + kEnter
+	for _, duplicates := range []bool{true, false} {
+		ev, sink := feedEnv(t, keys, feedOpts{})
+		ev.history.allowDuplicates = duplicates
+		ev.history.control = HistoryIgnoreSpace
+		ev.history.filter = func(line, _ string) bool { return line != "drop" }
+		// Earlier copies, as a history file gives them.
+		ev.history.push("x")
+		ev.history.push("select 1")
+		lines, _ := readLines(t, ev, sink, 5)
+		if want := []string{" secret", "x", "drop", "two"}; !slices.Equal(lines, want) {
+			t.Fatalf("duplicates %t: the lines are %q, want %q", duplicates, lines, want)
+		}
+		got := ev.history.all()
+		slices.Reverse(got)
+		if want := []string{"x", "select 1", "two"}; !slices.Equal(got, want) {
+			t.Errorf("duplicates %t: the history holds %q, oldest first, want %q", duplicates, got, want)
+		}
+	}
+}
+
+// TestHistoryControlKeepsEveryLine checks that ReadLine adds every line
+// that is not empty when the program gives WithHistoryControl, as bash does
+// (D103), and that without it a line must hold two characters or more, as in
+// isocline. Each want with a control is what bash 5.3 printed with history
+// after the same lines, typed at bash --norc -i under a pseudo-terminal on
+// 2026-11-30, with HISTCONTROL at the value that the control is named for.
+// bash kept the line of one character and the lines of only spaces, left out
+// the empty line, and left out the lines of spaces under ignorespace, since
+// they start with a space. A line that Ctrl-C gives up never goes in.
+func TestHistoryControlKeepsEveryLine(t *testing.T) {
+	t.Parallel()
+	keys := "Q" + kEnter + "   " + kEnter + " " + kEnter + kEnter + "abc\x03" + "Q" + kEnter
+	for _, tc := range []struct {
+		name    string
+		given   bool
+		control HistoryControl
+		want    []string
+	}{
+		{"without a control", false, 0, []string{"   "}},
+		{"none", true, 0, []string{"Q", "   ", " ", "Q"}},
+		{"ignorespace", true, HistoryIgnoreSpace, []string{"Q", "Q"}},
+		{"ignoredups", true, HistoryIgnoreDups, []string{"Q", "   ", " ", "Q"}},
+		{"erasedups", true, HistoryEraseDups, []string{"   ", " ", "Q"}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			ev, sink := feedEnv(t, keys, feedOpts{})
+			ev.history.allowDuplicates = true
+			ev.history.control = tc.control
+			ev.history.everyLine = tc.given
+			lines, _ := readLines(t, ev, sink, 6)
+			if want := []string{"Q", "   ", " ", "", "Q"}; !slices.Equal(lines, want) {
+				t.Fatalf("the lines are %q, want %q", lines, want)
+			}
+			got := ev.history.all()
+			slices.Reverse(got)
+			if !slices.Equal(got, tc.want) {
+				t.Errorf("the history holds %q, oldest first, want %q", got, tc.want)
+			}
+		})
+	}
+}
+
+// TestHistoryControlReachesTheHistory checks that WithHistoryControl, at
+// any value, tells the history to keep every line that is not empty, and
+// that its absence leaves the rule of two characters (D103).
+func TestHistoryControlReachesTheHistory(t *testing.T) {
+	t.Parallel()
+	for _, tc := range []struct {
+		name string
+		opts []Option
+		want bool
+	}{
+		{"without the option", nil, false},
+		{"at zero", []Option{WithHistoryControl(0)}, true},
+		{"at ignoreboth", []Option{WithHistoryControl(HistoryIgnoreBoth)}, true},
+	} {
+		p := newHistoryPrompt(t, tc.opts...)
+		if got := p.env.history.everyLine; got != tc.want {
+			t.Errorf("%s: the history keeps every line: %t, want %t", tc.name, got, tc.want)
+		}
+	}
+}
+
+// TestHistoryFileLimitKeepsTheNewest checks that WithHistoryFileLimit writes
+// the newest entries to the file, as bash truncates the file to
+// HISTFILESIZE by removing the oldest, and that the history itself keeps
+// every entry (D99). Zero writes an empty file, as HISTFILESIZE=0 truncates
+// the file to zero size in bash.
+func TestHistoryFileLimitKeepsTheNewest(t *testing.T) {
+	t.Parallel()
+	for _, tc := range []struct {
+		name string
+		opts []Option
+		want string
+	}{
+		{"by default", nil, "one\ntwo\nthree\n"},
+		{"with no limit", []Option{WithHistoryFileLimit(NoHistoryLimit)}, "one\ntwo\nthree\n"},
+		{"at two", []Option{WithHistoryFileLimit(2)}, "two\nthree\n"},
+		{"above the history", []Option{WithHistoryFileLimit(9)}, "one\ntwo\nthree\n"},
+		{"at zero", []Option{WithHistoryFileLimit(0)}, ""},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			name := filepath.Join(t.TempDir(), "history")
+			p := newHistoryPrompt(t, append([]Option{WithHistoryFile(name)}, tc.opts...)...)
+			for _, line := range []string{"one", "two", "three"} {
+				p.AddHistory(line)
+			}
+			if err := p.SaveHistory(); err != nil {
+				t.Fatal(err)
+			}
+			b, err := os.ReadFile(name)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if string(b) != tc.want {
+				t.Errorf("the file holds %q, want %q", b, tc.want)
+			}
+			if got := oldestFirst(p); !slices.Equal(got, []string{"one", "two", "three"}) {
+				t.Errorf("the history holds %q after the save, want every entry", got)
+			}
+		})
+	}
+}
+
+// TestReadLineKeepsTheHistoryLimit checks that lines read with ReadLine fill
+// the history to its limit, and that a read that gives no line takes no
+// entry out, as bash keeps HISTSIZE lines. With HISTSIZE=3, bash 5.3 run as
+// bash --norc -i on 2026-11-30 listed ":three", ":four" and "history" after
+// the lines ":one", ":three", ":four" and "history". Before the fix each read
+// with a full history took the oldest entry out for the line being read, and
+// so the history held one entry fewer than its limit.
+func TestReadLineKeepsTheHistoryLimit(t *testing.T) {
+	t.Parallel()
+	ev, sink := feedEnv(t, "one"+kEnter+"three"+kEnter+"four"+kEnter+"history"+kEnter, feedOpts{})
+	ev.history.max = 3
+	readLines(t, ev, sink, 4)
+	// The input ends here, and the read that finds the end gives no line.
+	_, _, _ = ev.readLine("")
+	got := ev.history.all()
+	slices.Reverse(got)
+	if want := []string{"three", "four", "history"}; !slices.Equal(got, want) {
+		t.Errorf("the history holds %q, oldest first, want %q", got, want)
+	}
+}
+
+// TestNoHistoryLimitKeepsEveryEntry checks that WithHistoryLimit with
+// NoHistoryLimit keeps every entry, as a negative HISTSIZE does in bash,
+// where the default keeps DefaultHistoryEntries (D99).
+func TestNoHistoryLimitKeepsEveryEntry(t *testing.T) {
+	t.Parallel()
+	for _, tc := range []struct {
+		opts []Option
+		want int
+	}{
+		{nil, DefaultHistoryEntries},
+		{[]Option{WithHistoryLimit(NoHistoryLimit)}, DefaultHistoryEntries + 100},
+	} {
+		p := newHistoryPrompt(t, tc.opts...)
+		for i := range DefaultHistoryEntries + 100 {
+			p.AddHistory("line " + strconv.Itoa(i))
+		}
+		if got := len(p.History()); got != tc.want {
+			t.Errorf("%d options: the history holds %d entries, want %d", len(tc.opts), got, tc.want)
+		}
+	}
+}
+
 // TestTheLineStartsWithText checks that a line can start with text, with the
 // cursor at its end and an undo that takes it out, as bash's read -e -i
 // starts it (D73).
@@ -3160,7 +5341,7 @@ func TestTheEndOfInputStaysOnTheLine(t *testing.T) {
 	ev.promptMarker = "$ "
 	_, out := readLines(t, ev, sink, 3)
 	screen, row, col := screenAt(out, 80)
-	if want := []string{"$ ab", "$", "$"}; !slices.Equal(screen, want) || row != 2 || col != 2 {
+	if want := []string{"$ ab", "$ cd^C", "$"}; !slices.Equal(screen, want) || row != 2 || col != 2 {
 		t.Errorf("the screen shows %q with the cursor at row %d column %d, want %q at row 2 column 2",
 			screen, row, col, want)
 	}
@@ -3417,6 +5598,9 @@ func TestSetVariableReadsAsReadlineDoes(t *testing.T) {
 		{"comment-begin", "--", "--"},
 		{"editing-mode", "vi", "vi"},
 		{"bell-style", "none", "none"},
+		// readline has no default for isearch-terminators, and bash's bind
+		// sets it and bind -v then lists it.
+		{"isearch-terminators", "ab", "ab"},
 	} {
 		if err := s.SetVariable(v[0], v[1]); err != nil {
 			t.Fatalf("SetVariable(%q, %q): %v", v[0], v[1], err)
@@ -3467,6 +5651,154 @@ func TestSetVariableTakesEffectAtTheNextLine(t *testing.T) {
 	}
 }
 
+// TestVariablesReadAsReadlineDoes checks that a value of a variable is read
+// as readline 8.3 reads it, whether it comes from an inputrc file, from the
+// user's file, from WithInputrcLines, from ReadInputrc, from ParseAndBind or
+// from SetVariable. A number is read up to the first character that is not
+// part of it, and kept to the low 32 bits as a C int keeps it. Some number
+// variables have a lowest value, and an empty number has a value of its own
+// for some of them. An on or off variable with no value is on. A text
+// variable takes the rest of the line without the spaces at its end, and a
+// value that starts with a double quote ends at the closing quote.
+// bell-style is a text variable, so a comment after its value makes the
+// value wrong. The parser of inputrc reads each value, and rline takes what
+// it gives (D109, D129).
+// Each want is what bash 5.3.20's bind -v printed after the lines, as the
+// value of INPUTRC, on 2026-11-30, and on 2026-12-02 for the text values
+// and bell-style.
+//
+// It sets INPUTRC, so it does not run in parallel.
+func TestVariablesReadAsReadlineDoes(t *testing.T) {
+	for _, tc := range []struct {
+		lines      []string
+		name, want string
+	}{
+		{[]string{"set completion-query-items 12abc"}, "completion-query-items", "12"},
+		{[]string{"set completion-display-width 7x"}, "completion-display-width", "7"},
+		{[]string{"set completion-prefix-display-length 3z"}, "completion-prefix-display-length", "3"},
+		{[]string{"set history-size 25q"}, "history-size", "25"},
+		{[]string{"set keyseq-timeout 250x"}, "keyseq-timeout", "250"},
+		{[]string{"set keyseq-timeout abc"}, "keyseq-timeout", "0"},
+		{[]string{"set keyseq-timeout -1"}, "keyseq-timeout", "0"},
+		{[]string{"set keyseq-timeout 2147483648"}, "keyseq-timeout", "0"},
+		{[]string{"set history-size 99999999999999999999"}, "history-size", "-1"},
+		{[]string{"set history-size 2147483648"}, "history-size", "-1"},
+		{[]string{"set completion-query-items 4294967297"}, "completion-query-items", "1"},
+		{[]string{"set completion-query-items -3"}, "completion-query-items", "0"},
+		{[]string{"set completion-prefix-display-length -3"}, "completion-prefix-display-length", "0"},
+		{[]string{"set completion-display-width -5"}, "completion-display-width", "-5"},
+		{[]string{"set completion-display-width 2147483648"}, "completion-display-width", "-2147483648"},
+		{[]string{"set completion-display-width -2147483649"}, "completion-display-width", "2147483647"},
+		{[]string{"set mark-directories off", "set mark-directories"}, "mark-directories", "on"},
+		{[]string{"set expand-tilde off", "set expand-tilde yes"}, "expand-tilde", "off"},
+		{[]string{"set completion-query-items abc"}, "completion-query-items", "0"},
+		{[]string{"set completion-display-width -3x"}, "completion-display-width", "-3"},
+		{[]string{"set completion-prefix-display-length on"}, "completion-prefix-display-length", "0"},
+		{[]string{"set completion-query-items +8"}, "completion-query-items", "8"},
+		{[]string{"set completion-display-width 1.5"}, "completion-display-width", "1"},
+		{[]string{"set history-size -1z"}, "history-size", "-1"},
+		{[]string{"set completion-query-items 5", "set completion-query-items"}, "completion-query-items", "100"},
+		{[]string{"set completion-display-width 5", "set completion-display-width"}, "completion-display-width", "-1"},
+		{[]string{"set completion-prefix-display-length 3", "set completion-prefix-display-length"}, "completion-prefix-display-length", "0"},
+		{[]string{"set history-size 5", "set history-size"}, "history-size", "500"},
+		{[]string{"set keyseq-timeout 100", "set keyseq-timeout"}, "keyseq-timeout", "0"},
+		{[]string{"set show-all-if-ambiguous 2"}, "show-all-if-ambiguous", "off"},
+		{[]string{"set page-completions yes"}, "page-completions", "off"},
+		{[]string{"set expand-tilde ON"}, "expand-tilde", "on"},
+		{[]string{"set comment-begin 01"}, "comment-begin", "01"},
+		{[]string{"set isearch-terminators 1"}, "isearch-terminators", "1"},
+		{[]string{"set comment-begin a  b # c  "}, "comment-begin", "a  b # c"},
+		{[]string{`set comment-begin "a b" c`}, "comment-begin", "a b"},
+		{[]string{`set comment-begin "a b`}, "comment-begin", "a b"},
+		{[]string{"set emacs-mode-string x\ty "}, "emacs-mode-string", "x\ty"},
+		{[]string{"set bell-style visible", "set bell-style none # c"}, "bell-style", "visible"},
+	} {
+		t.Run(strings.Join(tc.lines, "; "), func(t *testing.T) {
+			checkVariableOnEveryPath(t, tc.lines, tc.name, tc.want)
+		})
+	}
+}
+
+// checkVariableOnEveryPath checks that lines set the variable called name to
+// want on each of the six paths of TestVariablesReadAsReadlineDoes.
+func checkVariableOnEveryPath(t *testing.T, lines []string, name, want string) {
+	t.Helper()
+	text := strings.Join(lines, "\n") + "\n"
+	dir := t.TempDir()
+	file := filepath.Join(dir, "inputrc")
+	if err := os.WriteFile(file, []byte(text), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	for _, path := range []struct {
+		name string
+		read func(ev *env, s *Session) error
+	}{
+		{"the inputrc file", func(ev *env, _ *Session) error {
+			ev.readInputrc(&config{inputrcFile: file, appName: DefaultAppName})
+			return nil
+		}},
+		{"the user's file", func(ev *env, _ *Session) error {
+			t.Setenv("INPUTRC", file)
+			ev.readInputrc(&config{userInputrc: true, appName: DefaultAppName})
+			return nil
+		}},
+		{"WithInputrcLines", func(ev *env, _ *Session) error {
+			ev.readInputrc(&config{inputrcLines: lines, appName: DefaultAppName})
+			return nil
+		}},
+		{"ReadInputrc", func(_ *env, s *Session) error {
+			return s.ReadInputrc(file)
+		}},
+		{"ParseAndBind", func(_ *env, s *Session) error {
+			for _, line := range lines {
+				if err := s.ParseAndBind(line); err != nil {
+					return err
+				}
+			}
+			return nil
+		}},
+		{"SetVariable", func(_ *env, s *Session) error {
+			for _, line := range lines {
+				_, value, _ := strings.Cut(strings.TrimPrefix(line, "set "+name), " ")
+				if err := s.SetVariable(name, value); err != nil {
+					return err
+				}
+			}
+			return nil
+		}},
+	} {
+		ev, _ := feedEnv(t, "", feedOpts{})
+		s := &Session{env: ev}
+		if err := path.read(ev, s); err != nil {
+			t.Errorf("%q through %s: %v", lines, path.name, err)
+			continue
+		}
+		if got := s.Variables()[name]; got != want {
+			t.Errorf("%q through %s: %s is %q, want %q as bash prints it", lines, path.name, name, got, want)
+		}
+	}
+}
+
+// TestIsearchTerminatorsFromAFileAreKeys checks that "set isearch-terminators
+// 1" in an inputrc file makes the key 1 end an incremental search, as readline
+// reads the value as a key sequence and not as a number. The search finds b
+// in the line abc of the history, 1 ends it, and X goes in at the match.
+func TestIsearchTerminatorsFromAFileAreKeys(t *testing.T) {
+	t.Parallel()
+	file := filepath.Join(t.TempDir(), "inputrc")
+	if err := os.WriteFile(file, []byte("set isearch-terminators 1\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	ev, _ := feedEnv(t, "\x12b1X"+kEnter, feedOpts{})
+	ev.readInputrc(&config{inputrcFile: file, appName: DefaultAppName})
+	ev.history.push("abc")
+	e := &editor.Editor{Opts: ev.opts, TermW: 80, CurRows: 1}
+	ev.runEditLoop(e)
+	if got := e.Input.String(); got != "aXbc" {
+		t.Errorf("the line is %q, want %q", got, "aXbc")
+	}
+}
+
 // TestReadInputrcGoesOverWhatIsThere checks that ReadInputrc reads a file
 // over the bindings and variables in place, as bash's bind -f does, and
 // that a missing file is an error (D76).
@@ -3504,8 +5836,9 @@ func TestReadInputrcGoesOverWhatIsThere(t *testing.T) {
 	if err := os.WriteFile(bad, []byte("set editing-mode ed\nset comment-begin --\n"), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	if err := s.ReadInputrc(bad); err == nil {
-		t.Error("a line that cannot be parsed gave no error")
+	var pe *inputrc.ParseError
+	if err := s.ReadInputrc(bad); !errors.As(err, &pe) || pe.Name != bad || pe.Line != 1 {
+		t.Errorf("a line that cannot be parsed gave %v, want the fault of line 1 of %s", err, bad)
 	}
 	if v := s.Variables()["comment-begin"]; v != "--" {
 		t.Errorf("the line after the fault set comment-begin to %q, want --", v)
@@ -3541,6 +5874,10 @@ func TestParseAndBindReadsALineOfInputrc(t *testing.T) {
 		{"a command", "ab\x18aX" + kEnter, []string{`"\C-xa": beginning-of-line`}, "Xab"},
 		{"a macro", "ab\x18m" + kEnter, []string{`"\C-xm": "\C-ahi "`}, "hi ab"},
 		{"a key by its name", "ab\x01X" + kEnter, []string{`Control-a: end-of-line`}, "abX"},
+		// bash 5.3.20's bind took a space for the colon in both forms on
+		// 2026-11-30, and bind -p then listed these bindings.
+		{"a space after the key", "ab\x18aX" + kEnter, []string{`"\C-xa" beginning-of-line`}, "Xab"},
+		{"a space after the key name", "ab\x01X" + kEnter, []string{`Control-a end-of-line`}, "abX"},
 		{"a variable", "ab\x1b#", []string{"set comment-begin --"}, "--ab"},
 		{"the keymap of vi's insert mode", "ab\x18aX" + kEnter,
 			[]string{"set editing-mode vi", `"\C-xa": beginning-of-line`}, "Xab"},
@@ -3581,7 +5918,9 @@ func TestParseAndBindRefusesALineAtFault(t *testing.T) {
 			t.Errorf("%q gave %v, want %v", tc.line, err, tc.want)
 		}
 	}
-	for _, line := range []string{"set keymap emacs-fancy", `"\C-a" end-of-line`, "set editing-mode ed"} {
+	// bash 5.3 refuses each of these lines. It binds `"\C-a" end-of-line`,
+	// with a space and no colon, and refuses the line with neither.
+	for _, line := range []string{"set keymap emacs-fancy", `"\C-a"end-of-line`, "set editing-mode ed", "$foo"} {
 		if err := s.ParseAndBind(line); err == nil {
 			t.Errorf("%q gave no error", line)
 		}
@@ -3693,7 +6032,6 @@ func TestWhatTheLineWroteComesBeforePasteOff(t *testing.T) {
 	t.Parallel()
 	ev, sink := feedEnv(t, "ab"+"\x03", feedOpts{})
 	ev.keys.ctrl = &pasteTerminal{feedKeys: ev.keys.src.(*feedKeys), out: sink}
-	ev.keepInterrupted = true
 	ev.promptMarker = "$ "
 	_, out := readLines(t, ev, sink, 1)
 	if i, j := strings.LastIndex(out, "^C"), strings.LastIndex(out, "\x1b[?2004l\r"); i < 0 || j < i {
@@ -3701,6 +6039,42 @@ func TestWhatTheLineWroteComesBeforePasteOff(t *testing.T) {
 	}
 	if screen := screenOf(out, 80); len(screen) == 0 || screen[0] != "$ ab^C" {
 		t.Errorf("the screen shows %q, want the first row to be %q", screen, "$ ab^C")
+	}
+}
+
+// TestTTYStatusRingsTheBell checks that tty-status rings the bell once and
+// leaves the line and the screen as they were, on every system. bash 5.3 on
+// Linux amd64 wrote only the bell for it under a pseudo-terminal on
+// 2026-11-30, and drew nothing again (D110, D113).
+func TestTTYStatusRingsTheBell(t *testing.T) {
+	t.Parallel()
+	// run reads keys with tty-status bound to Ctrl-X t, and returns the
+	// line, what the terminal got and the bells.
+	run := func(keys string) (string, string, string) {
+		ev, sink := feedEnv(t, keys+kEnter, feedOpts{})
+		// The bell goes to the error stream of the terminal.
+		bells := &bytes.Buffer{}
+		ev.term.beep, ev.term.stderr = true, bells
+		s := &Session{env: ev}
+		if err := s.Bind("emacs", `\C-xt`, "tty-status"); err != nil {
+			t.Fatal(err)
+		}
+		e := &editor.Editor{Opts: ev.opts, TermW: 80, CurRows: 1}
+		ev.runEditLoop(e)
+		ev.term.flush()
+		return e.Input.String(), sink.String(), bells.String()
+	}
+	line, out, bells := run("ab\x18tx")
+	if line != "abx" {
+		t.Errorf("the line is %q, want %q", line, "abx")
+	}
+	if bells != "\a" {
+		t.Errorf("the bell rang %q, want once", bells)
+	}
+	// Nothing is drawn for tty-status, so the terminal gets what it gets
+	// when the same line is typed without it.
+	if _, want, _ := run("abx"); out != want {
+		t.Errorf("the terminal got %q, want %q, as with no tty-status", out, want)
 	}
 }
 
@@ -3957,7 +6331,8 @@ func TestACommandAcceptsAndReleases(t *testing.T) {
 }
 
 // TestTheWrapMarkCanBeLeftOut checks WithWrapMark(false): a row that fills
-// the terminal ends with no mark (D86).
+// the terminal ends with no mark (D86). With the mark, the mark is a left
+// arrow on every system, macOS too (D114).
 func TestTheWrapMarkCanBeLeftOut(t *testing.T) {
 	t.Parallel()
 	for _, mark := range []bool{true, false} {
@@ -3969,7 +6344,7 @@ func TestTheWrapMarkCanBeLeftOut(t *testing.T) {
 		ev.editLine("")
 		ev.term.flush()
 		screen := strings.Join(screenOf(sink.String(), 20), "\n")
-		if got := strings.ContainsAny(screen, "←↵"); got != mark {
+		if got := strings.Contains(screen, "←"); got != mark {
 			t.Errorf("with the mark %t, the screen holds a mark %t:\n%s", mark, got, screen)
 		}
 	}
@@ -4018,10 +6393,24 @@ func TestTheEndOfALineDrawsNothingMore(t *testing.T) {
 	if !slices.Equal(screen, []string{"$ ab"}) {
 		t.Errorf("a line typed ahead shows %q, want %q", screen, []string{"$ ab"})
 	}
-	// Ctrl-C empties the line, and the empty line is drawn.
-	_, screen, _, _ = draws("ab\x03", feedOpts{}, nil)
-	if !slices.Equal(screen, []string{"$"}) {
-		t.Errorf("a line that Ctrl-C gave up shows %q, want %q", screen, []string{"$"})
+	// Ctrl-C leaves the line as the screen shows it, and ^C goes where the
+	// cursor is, as bash writes it (D122).
+	out, screen, _, _ = draws("ab\x03", feedOpts{}, nil)
+	if n := strings.Count(out, "ab\x1b[K"); n != 1 || !slices.Equal(screen, []string{"$ ab^C"}) {
+		t.Errorf("a line that Ctrl-C gave up was drawn %d times and shows %q, want once and %q:\n%q",
+			n, screen, []string{"$ ab^C"}, out)
+	}
+	// Keys typed ahead of Ctrl-C are not drawn, as bash does not draw them,
+	// because the terminal throws them away when it sends the signal.
+	out, screen, _, _ = draws("ab\x03", feedOpts{Typeahead: true}, nil)
+	if strings.Contains(out, "ab") || !slices.Equal(screen, []string{"$ ^C"}) {
+		t.Errorf("a line typed ahead of Ctrl-C shows %q, want %q:\n%q", screen, []string{"$ ^C"}, out)
+	}
+	// A hint goes when Ctrl-C comes, so the line is drawn once more without
+	// it.
+	out, screen, _, _ = draws("ls f/b\x03", feedOpts{Hints: true, Completer: filesCompleter("alpha", "beta")}, nil)
+	if !strings.Contains(out, "eta") || !slices.Equal(screen, []string{"$ ls f/b^C"}) {
+		t.Errorf("a line with a hint that Ctrl-C gave up shows %q, want %q:\n%q", screen, []string{"$ ls f/b^C"}, out)
 	}
 	// A highlighted brace goes, so the line is drawn once more.
 	// Brace insertion is off, so that ")" is typed and not stepped over, and
@@ -4034,6 +6423,17 @@ func TestTheEndOfALineDrawsNothingMore(t *testing.T) {
 	})
 	if n := strings.Count(out, "(a)\x1b[K"); n != 2 {
 		t.Errorf("a line with a highlighted brace was drawn %d times, want twice, the last without the highlight:\n%q", n, out)
+	}
+	// The same holds for a line that Ctrl-C gave up.
+	out, screen, _, _ = draws("(a)\x03", feedOpts{}, func(ev *env) {
+		ev.braceMatching, ev.opts.AutoPair = true, false
+		for _, st := range defaultStyles {
+			ev.bb.styleDef(st[0], st[1])
+		}
+	})
+	if n := strings.Count(out, "(a)\x1b[K"); n != 2 || !slices.Equal(screen, []string{"$ (a)^C"}) {
+		t.Errorf("a line with a highlighted brace that Ctrl-C gave up was drawn %d times and shows %q, want twice and %q:\n%q",
+			n, screen, []string{"$ (a)^C"}, out)
 	}
 }
 
@@ -4251,4 +6651,483 @@ func drawRowPrompts(t *testing.T, keys string, indent bool, width int, rowPrompt
 	ev.term.flush()
 	screen, row, col := screenAt(sink.String(), width)
 	return screen, row, col, asked
+}
+
+// pacedKey is keys that the user types after waiting for after.
+type pacedKey struct {
+	after time.Duration
+	keys  string
+}
+
+// paced joins the keys, and returns where each wait falls, for feedOpts.Gaps.
+func paced(ps ...pacedKey) (string, map[int]time.Duration) {
+	var sb strings.Builder
+	gaps := make(map[int]time.Duration)
+	for _, p := range ps {
+		if p.after > 0 {
+			gaps[sb.Len()] = p.after
+		}
+		sb.WriteString(p.keys)
+	}
+	return sb.String(), gaps
+}
+
+// TestKeyseqTimeout checks that rline waits for the rest of a key sequence as
+// readline waits (D98). Keys that are bound and could go on wait
+// keyseq-timeout, and keys that only start a longer sequence wait for the
+// next key. Each expected line is what bash 5.3 left with the same keys and
+// the same waits, run under a pseudo-terminal on 2026-11-30.
+func TestKeyseqTimeout(t *testing.T) {
+	t.Parallel()
+	const ms = time.Millisecond
+	k := func(after time.Duration, keys string) pacedKey { return pacedKey{after, keys} }
+	viEx := []string{`"\ex": "XX"`}
+	ctrlT := []string{`"\C-t": "XX"`, `"\C-tq": "QQ"`}
+	tests := []struct {
+		name    string
+		vi      bool
+		rc      []string
+		history []string
+		keys    []pacedKey
+		want    string
+	}{
+		// usql's case from backlog 81, which became "select abc DEf".
+		{"Delete with its bytes 30 ms apart", false, nil, nil, []pacedKey{
+			k(0, "select abc def"+kCtrlB+kCtrlB+kCtrlB+"\x1b"), k(30*ms, "["), k(30*ms, "3"), k(30*ms, "~"), k(0, kEnter),
+		}, "select abc ef"},
+		{"Delete waits longer than keyseq-timeout", false, nil, nil, []pacedKey{
+			k(0, "select abc def"+kCtrlB+kCtrlB+kCtrlB+"\x1b["), k(700*ms, "3~"+kEnter),
+		}, "select abc ef"},
+		{"Delete with 700 ms after its escape", false, nil, nil, []pacedKey{
+			k(0, "select abc def"+kCtrlB+kCtrlB+kCtrlB+"\x1b"), k(700*ms, "[3~"+kEnter),
+		}, "select abc ef"},
+		{"Esc in emacs waits for the next key", false, nil, nil, []pacedKey{
+			k(0, "one two"+kCtrlA+kEsc), k(700*ms, "fX"+kEnter),
+		}, "oneX two"},
+
+		// Backlog 61: in a search, Esc and a key soon after are a sequence.
+		{"M-f ends a search and moves a word", false, nil, []string{"echo one two"}, []pacedKey{
+			k(0, "\x12on"+kEsc+"fX"+kEnter),
+		}, "echo oneX two"},
+		{"Esc and f later end a search and type f", false, nil, []string{"echo one two"}, []pacedKey{
+			k(0, "\x12on"+kEsc), k(300*ms, "fX"+kEnter),
+		}, "echo fXone two"},
+
+		// Backlog 64: with \ex bound in vi insert mode, a lone Esc acts after
+		// keyseq-timeout.
+		{"vi Esc and x soon after run \\ex", true, viEx, nil, []pacedKey{
+			k(0, "abc"+kEsc), k(300*ms, "x"+kEnter),
+		}, "abcXX"},
+		{"vi Esc acts after keyseq-timeout", true, append([]string{"set keyseq-timeout 100"}, viEx...), nil, []pacedKey{
+			k(0, "abc"+kEsc), k(300*ms, "x"+kEnter),
+		}, "ab"},
+		// kPause is a wait for the rest of the sequence that ran out, after
+		// which the Esc acts without a second wait.
+		{"vi Esc that waited does not wait again", true, viEx, nil, []pacedKey{
+			k(0, "abc"+kEsc+kPause+"x"+kEnter),
+		}, "ab"},
+		{"vi Esc acts at once at keyseq-timeout 0", true, append([]string{"set keyseq-timeout 0"}, viEx...), nil, []pacedKey{
+			k(0, "abc"+kEsc), k(20*ms, "x"+kEnter),
+		}, "ab"},
+
+		// A sequence of the keymap that is bound and starts a longer one.
+		{"C-t and q soon after run C-t q", false, ctrlT, nil, []pacedKey{
+			k(0, "a\x14"), k(300*ms, "q"+kEnter),
+		}, "aQQ"},
+		{"C-t runs after keyseq-timeout", false, append([]string{"set keyseq-timeout 100"}, ctrlT...), nil, []pacedKey{
+			k(0, "a\x14"), k(300*ms, "q"+kEnter),
+		}, "aXXq"},
+		{"C-t waits for a key at keyseq-timeout 0", false, append([]string{"set keyseq-timeout 0"}, ctrlT...), nil, []pacedKey{
+			k(0, "a\x14"), k(300*ms, "b"+kEnter),
+		}, "aXXb"},
+	}
+	for _, test := range tests {
+		t.Run(test.name, func(t *testing.T) {
+			t.Parallel()
+			keys, gaps := paced(test.keys...)
+			ev, _ := feedEnv(t, keys, feedOpts{Gaps: gaps})
+			ev.viMode = test.vi
+			for _, line := range test.rc {
+				if err := ev.parseAndBind(line); err != nil {
+					t.Fatalf("%s: %v", line, err)
+				}
+			}
+			for _, h := range test.history {
+				ev.history.push(h)
+			}
+			e := &editor.Editor{Opts: ev.opts, TermW: 80, CurRows: 1}
+			if c := ev.runEditLoop(e); c != key.Enter {
+				t.Fatalf("the line ended with %v, want Enter, and holds %q", c, e.Input.String())
+			}
+			if got := e.Input.String(); got != test.want {
+				t.Errorf("the line is %q, want %q, as bash 5.3 left it", got, test.want)
+			}
+		})
+	}
+}
+
+// waitsCorpusPath holds what readline 8.3 did with the keys of waitCases,
+// typed with their waits under a pseudo-terminal (backlog item 94).
+const waitsCorpusPath = "testdata/readline-waits.txt"
+
+// recordWaits types the keys of waitCases into the probe under a
+// pseudo-terminal, and returns a line of the corpus for each case. It is
+// nil on a system that cannot record.
+var recordWaits func(t *testing.T) []string
+
+// waitCase is keys typed with waits between them, in emacs mode or in vi
+// insert mode, with lines of an inputrc file and a history.
+type waitCase struct {
+	name    string
+	vi      bool
+	rc      []string
+	history []string
+	keys    []pacedKey
+}
+
+// waitCases are the cases of the corpus of waits (D98). A wait in a case is
+// well below the wait of readline that it is about, or well above it, so that
+// the time that it takes the keys to get to the program does not change the
+// result.
+func waitCases() []waitCase {
+	const ms = time.Millisecond
+	k := func(after time.Duration, keys string) pacedKey { return pacedKey{after, keys} }
+	ex := []string{`"\ex": "XX"`}
+	ctrlT := []string{`"\C-t": "XX"`, `"\C-tq": "QQ"`}
+	with := func(n string, rc []string) []string { return append([]string{"set keyseq-timeout " + n}, rc...) }
+	text := "select abc def" + kCtrlB + kCtrlB + kCtrlB
+	hist := []string{"echo one two"}
+	return []waitCase{
+		// The bytes of a key that only start a longer sequence wait for the
+		// next byte, however long it takes.
+		{"delete-30", false, nil, nil, []pacedKey{k(0, text+"\x1b"), k(30*ms, "["), k(30*ms, "3"), k(30*ms, "~"), k(0, kEnter)}},
+		{"delete-1000-after-esc", false, nil, nil, []pacedKey{k(0, text+"\x1b"), k(1000*ms, "[3~"+kEnter)}},
+		{"delete-1000-after-bracket", false, nil, nil, []pacedKey{k(0, text+"\x1b["), k(1000*ms, "3~"+kEnter)}},
+		{"emacs-esc-1000", false, nil, nil, []pacedKey{k(0, "one two"+kCtrlA+kEsc), k(1000*ms, "fX"+kEnter)}},
+		{"emacs-esc-1000-at-0", false, with("0", nil), nil, []pacedKey{k(0, "one two"+kCtrlA+kEsc), k(1000*ms, "fX"+kEnter)}},
+
+		// In a search, Esc waits 100 ms for the next key, whatever
+		// keyseq-timeout says.
+		{"isearch-esc-0", false, nil, hist, []pacedKey{k(0, "\x12on"+kEsc+"fX"+kEnter)}},
+		{"isearch-esc-30", false, nil, hist, []pacedKey{k(0, "\x12on"+kEsc), k(30*ms, "fX"+kEnter)}},
+		{"isearch-esc-300", false, nil, hist, []pacedKey{k(0, "\x12on"+kEsc), k(300*ms, "fX"+kEnter)}},
+		{"isearch-esc-30-at-2000", false, with("2000", nil), hist, []pacedKey{k(0, "\x12on"+kEsc), k(30*ms, "fX"+kEnter)}},
+		{"isearch-esc-300-at-2000", false, with("2000", nil), hist, []pacedKey{k(0, "\x12on"+kEsc), k(300*ms, "fX"+kEnter)}},
+		{"isearch-esc-300-at-0", false, with("0", nil), hist, []pacedKey{k(0, "\x12on"+kEsc), k(300*ms, "fX"+kEnter)}},
+
+		// In vi insert mode Esc is bound, and with \ex bound too it waits
+		// keyseq-timeout, 500 ms unless it is set.
+		{"vi-esc-x-200", true, ex, nil, []pacedKey{k(0, "abc"+kEsc), k(200*ms, "x"+kEnter)}},
+		{"vi-esc-x-900", true, ex, nil, []pacedKey{k(0, "abc"+kEsc), k(900*ms, "x"+kEnter)}},
+		{"vi-esc-x-600-at-1000", true, with("1000", ex), nil, []pacedKey{k(0, "abc"+kEsc), k(600*ms, "x"+kEnter)}},
+		{"vi-esc-x-1500-at-1000", true, with("1000", ex), nil, []pacedKey{k(0, "abc"+kEsc), k(1500*ms, "x"+kEnter)}},
+		{"vi-esc-x-0-at-200", true, with("200", ex), nil, []pacedKey{k(0, "abc"+kEsc+"x"+kEnter)}},
+		{"vi-esc-x-600-at-200", true, with("200", ex), nil, []pacedKey{k(0, "abc"+kEsc), k(600*ms, "x"+kEnter)}},
+		{"vi-esc-x-300-at-0", true, with("0", ex), nil, []pacedKey{k(0, "abc"+kEsc), k(300*ms, "x"+kEnter)}},
+		{"vi-esc-x-300-at-minus-1", true, with("-1", ex), nil, []pacedKey{k(0, "abc"+kEsc), k(300*ms, "x"+kEnter)}},
+		{"vi-esc-x-300-at-abc", true, with("abc", ex), nil, []pacedKey{k(0, "abc"+kEsc), k(300*ms, "x"+kEnter)}},
+
+		// A key sequence of the keymap that is bound and starts a longer one
+		// waits keyseq-timeout, and at zero or less waits for the next key.
+		{"ctrl-t-q-200", false, ctrlT, nil, []pacedKey{k(0, "a\x14"), k(200*ms, "q"+kEnter)}},
+		{"ctrl-t-q-900", false, ctrlT, nil, []pacedKey{k(0, "a\x14"), k(900*ms, "q"+kEnter)}},
+		{"ctrl-t-q-0-at-200", false, with("200", ctrlT), nil, []pacedKey{k(0, "a\x14q"+kEnter)}},
+		{"ctrl-t-q-600-at-200", false, with("200", ctrlT), nil, []pacedKey{k(0, "a\x14"), k(600*ms, "q"+kEnter)}},
+		{"ctrl-t-q-1000-at-0", false, with("0", ctrlT), nil, []pacedKey{k(0, "a\x14"), k(1000*ms, "q"+kEnter)}},
+		{"ctrl-t-b-1000-at-0", false, with("0", ctrlT), nil, []pacedKey{k(0, "a\x14"), k(1000*ms, "b"+kEnter)}},
+		{"ctrl-t-q-1000-at-minus-1", false, with("-1", ctrlT), nil, []pacedKey{k(0, "a\x14"), k(1000*ms, "q"+kEnter)}},
+	}
+}
+
+// TestWaitsMatchReadline checks that rline waits for the rest of a key
+// sequence as long as readline 8.3 waits (D98). It types the keys of each
+// case with their waits, in real time, and compares the line with what
+// readline gave back for the same keys and waits under a pseudo-terminal,
+// which testdata/readline-waits.txt holds. Record it on Linux with
+// tools/build-probe-waits.sh and go test . -run TestWaitsMatchReadline
+// -update.
+func TestWaitsMatchReadline(t *testing.T) {
+	t.Parallel()
+	if *update {
+		if recordWaits == nil {
+			t.Fatal("the waits are recorded under a pseudo-terminal, on Linux or macOS")
+		}
+		lines := recordWaits(t)
+		if err := os.WriteFile(waitsCorpusPath, []byte(strings.Join(lines, "\n")+"\n"), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	b, err := os.ReadFile(waitsCorpusPath)
+	if err != nil {
+		t.Fatalf("reading the corpus: %v (run tools/build-probe-waits.sh, then go test . -run TestWaitsMatchReadline -update)", err)
+	}
+	want := make(map[string]string)
+	for _, line := range strings.Split(strings.TrimRight(string(b), "\n"), "\n") {
+		f := strings.Fields(line)
+		if len(f) != 2 {
+			t.Fatalf("%s: a line has %d fields, want 2: %q", waitsCorpusPath, len(f), line)
+		}
+		want[f[0]] = string(mustHex(t, f[1]))
+	}
+	cases := waitCases()
+	if len(want) != len(cases) {
+		t.Errorf("the corpus holds %d cases and waitCases %d", len(want), len(cases))
+	}
+	for _, wc := range cases {
+		t.Run(wc.name, func(t *testing.T) {
+			t.Parallel()
+			w, ok := want[wc.name]
+			if !ok {
+				t.Fatalf("%s holds no line for the case", waitsCorpusPath)
+			}
+			keys, gaps := paced(wc.keys...)
+			ev, _ := feedEnv(t, keys, feedOpts{Gaps: gaps})
+			ev.viMode = wc.vi
+			for _, line := range wc.rc {
+				if err := ev.parseAndBind(line); err != nil {
+					t.Fatalf("%s: %v", line, err)
+				}
+			}
+			for _, h := range wc.history {
+				ev.history.push(h)
+			}
+			e := &editor.Editor{Opts: ev.opts, TermW: 80, CurRows: 1}
+			if c := ev.runEditLoop(e); c != key.Enter {
+				t.Fatalf("the line ended with %v, want Enter, and holds %q", c, e.Input.String())
+			}
+			if got := e.Input.String(); got != w {
+				t.Errorf("the line is %q, want %q, as readline 8.3 gave it back", got, w)
+			}
+		})
+	}
+}
+
+// stampWriter keeps the time at which each write came, after start.
+type stampWriter struct {
+	start time.Time
+	mu    sync.Mutex
+	text  strings.Builder
+	at    []int // where each write starts in text
+	when  []time.Duration
+}
+
+func (w *stampWriter) Write(p []byte) (int, error) {
+	w.mu.Lock()
+	defer w.mu.Unlock()
+	w.at = append(w.at, w.text.Len())
+	w.when = append(w.when, time.Since(w.start))
+	w.text.Write(p)
+	return len(p), nil
+}
+
+// first returns when s was first written whole, and false when it was not.
+func (w *stampWriter) first(s string) (time.Duration, bool) {
+	w.mu.Lock()
+	defer w.mu.Unlock()
+	i := strings.Index(w.text.String(), s)
+	if i < 0 {
+		return 0, false
+	}
+	end := i + len(s)
+	for j := len(w.at) - 1; j >= 0; j-- {
+		if w.at[j] < end {
+			return w.when[j], true
+		}
+	}
+	return 0, false
+}
+
+// TestViEscActsAfterKeyseqTimeout checks that a lone Esc in vi insert mode, with
+// readline's bindings, acts after keyseq-timeout and does not wait for the
+// next key, and that it acts at once when keyseq-timeout is 0 (D98). bash 5.3
+// under a pseudo-terminal drew its command mode string 500 ms after the Esc
+// with the default, 50 ms after it at 50, and at once at 0.
+func TestViEscActsAfterKeyseqTimeout(t *testing.T) {
+	t.Parallel()
+	const ms = time.Millisecond
+	for _, test := range []struct {
+		name     string
+		rc       string
+		earliest time.Duration
+		latest   time.Duration
+	}{
+		{"the default of 500", "", 500 * ms, 800 * ms},
+		{"set to 150", "set keyseq-timeout 150", 150 * ms, 450 * ms},
+		{"set to 0", "set keyseq-timeout 0", 0, 300 * ms},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			t.Parallel()
+			// The next key comes long after the latest the Esc may act, so
+			// a wait for it would show.
+			keys, gaps := paced(pacedKey{0, "a" + kEsc}, pacedKey{1500 * ms, kEnter})
+			w := &stampWriter{}
+			ev, _ := feedEnv(t, keys, feedOpts{Gaps: gaps, Out: w})
+			ev.viMode = true
+			if err := ev.parseAndBind("set show-mode-in-prompt on"); err != nil {
+				t.Fatal(err)
+			}
+			if err := ev.parseAndBind("set vi-cmd-mode-string CMD"); err != nil {
+				t.Fatal(err)
+			}
+			if test.rc != "" {
+				if err := ev.parseAndBind(test.rc); err != nil {
+					t.Fatal(err)
+				}
+			}
+			e := &editor.Editor{Opts: ev.opts, TermW: 80, CurRows: 1}
+			w.start = time.Now()
+			ev.runEditLoop(e)
+			ev.term.flush()
+			at, ok := w.first("CMD")
+			switch {
+			case !ok:
+				t.Fatalf("command mode was never drawn: %q", w.text.String())
+			case at < test.earliest || at > test.latest:
+				t.Errorf("command mode was drawn %v after the Esc, want between %v and %v", at, test.earliest, test.latest)
+			}
+		})
+	}
+}
+
+// regionScreen is screenOf, with each letter that was written between the
+// two colors of the active region in upper case, so that a row shows which
+// of its characters the screen draws as the region. A letter written again
+// outside the colors is in lower case again, as a terminal draws it.
+func regionScreen(out string, width int, startColor, endColor string) []string {
+	var sb strings.Builder
+	for {
+		i := strings.Index(out, startColor)
+		if i < 0 {
+			break
+		}
+		sb.WriteString(out[:i])
+		out = out[i+len(startColor):]
+		j := strings.Index(out, endColor)
+		if j < 0 {
+			j = len(out)
+		}
+		sb.WriteString(strings.ToUpper(out[:j]))
+		out = out[min(j+len(endColor), len(out)):]
+	}
+	sb.WriteString(out)
+	return screenOf(sb.String(), width)
+}
+
+// TestTheActiveRegionIsDrawnAsReadline checks how the active region is
+// drawn (D107). Each want is the screen after the keys, with the letters
+// that bash 5.3 drew in standout in upper case, run as bash --norc -i under
+// a pseudo-terminal with TERM=xterm on 2026-11-30. bash wrote ESC [7m before
+// the region and ESC [27m after it, the standout sequences of xterm. The
+// keys end with no key that ends the line, so the screen is the one after
+// the last of them.
+func TestTheActiveRegionIsDrawnAsReadline(t *testing.T) {
+	t.Parallel()
+	const (
+		paste = "\x1b[200~"
+		end   = "\x1b[201~"
+		so    = "\x1b[7m"
+		se    = "\x1b[27m"
+	)
+	red := HighlighterFunc(func(l *LineStyle) { l.Style(0, len(l.Text()), "ansi-red") })
+	for _, tc := range []struct {
+		name    string
+		keys    string
+		vars    map[string]any
+		history []string
+		hl      Highlighter
+		want    []string
+	}{
+		{"a paste", paste + "abc" + end, nil, nil, nil, []string{"> ABC"}},
+		{"a paste and a character", paste + "abc" + end + "x", nil, nil, nil, []string{"> abcx"}},
+		{"a paste and abort", paste + "abc" + end + "\x07", nil, nil, nil, []string{"> abc"}},
+		{"a paste inside the line", "12" + kLeft + paste + "ab" + end, nil, nil, nil, []string{"> 1AB2"}},
+		{"a second paste", paste + "ab" + end + paste + "cd" + end, nil, nil, nil, []string{"> abCD"}},
+		{"a paste of two rows", paste + "a\rb" + end, nil, nil, nil, []string{"> A", "> B"}},
+		{"a paste of two rows and a character", paste + "a\rb" + end + "x", nil, nil, nil, []string{"> a", "> bx"}},
+		// The region is the text between the mark and the cursor, so it can
+		// start and end inside a row.
+		{"a second paste on the second row", paste + "a\r" + end + paste + "bc" + end, nil, nil, nil, []string{"> a", "> BC"}},
+		{"a region that ends inside the second row", paste + "a\rbcd" + end + "\x02\x02\x18\x18", nil, nil, nil, []string{"> A", "> Bcd"}},
+		{"a paste and a numeric argument", paste + "abc" + end + "\x1b1", nil, nil, nil, []string{"(arg: 1) ABC"}},
+		{"a paste with enable-active-region off", paste + "abc" + end, map[string]any{"enable-active-region": false}, nil, nil, []string{"> abc"}},
+		{"exchange-point-and-mark", "abcd" + kCtrlA + "\x06\x00\x05\x18\x18", nil, nil, nil, []string{"> aBCD"}},
+		{"an incremental search", "\x12l", nil, []string{"echo hello", "true"}, nil, []string{"(reverse-i-search)`l': echo helLo"}},
+		{"an incremental search that ends", "\x12l\n", nil, []string{"echo hello", "true"}, nil, []string{"> echo hello"}},
+		{"a non-incremental search", "\x1bpll\r", nil, []string{"echo hello", "true"}, nil, []string{"> echo heLLo"}},
+		{"a paste with a highlighter", "x" + paste + "ab" + end, nil, nil, red, []string{"> xAB"}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			ev, sink := feedEnv(t, tc.keys, feedOpts{ZeroIsKey: true, Highlighter: tc.hl})
+			// The highlighter needs color on, and the region is drawn with
+			// color off as well.
+			ev.term.color = tc.hl != nil
+			ev.termVars = map[string]any{"active-region-start-color": so, "active-region-end-color": se}
+			ev.vars = tc.vars
+			for _, h := range tc.history {
+				ev.history.add(h)
+			}
+			e := &editor.Editor{Opts: ev.opts, TermW: 80, CurRows: 1}
+			ev.runEditLoop(e)
+			ev.term.flush()
+			out := sink.String()
+			if got := regionScreen(out, 80, so, se); !slices.Equal(got, tc.want) {
+				t.Errorf("the screen is %q, want %q\nout: %q", got, tc.want, out)
+			}
+			// The region is drawn without the colors of the highlighter,
+			// which color the rest of the line.
+			if tc.hl != nil && (!strings.Contains(out, so+"ab"+se) || !regexp.MustCompile(`\x1b\[[0-9;]+mx`).MatchString(out)) {
+				t.Errorf("the region was not drawn plain between its colors, after a red x\nout: %q", out)
+			}
+		})
+	}
+}
+
+// TestTheActiveRegionColors checks that the colors of an inputrc file draw
+// the region, with their escapes read, as bash 5.3 drew a paste with
+// active-region-start-color "\e[01;33m" and active-region-end-color "\e[0m"
+// on 2026-11-30, and that a terminal with no colors, as a Windows console
+// is, draws the line as it draws it with the region off (D107).
+func TestTheActiveRegionColors(t *testing.T) {
+	t.Parallel()
+	// Abort ends the region and changes nothing else, so only the end of
+	// the region draws the line again.
+	keys := "\x1b[200~abc\x1b[201~\x07"
+	ev, sink := feedEnv(t, keys, feedOpts{})
+	ev.readInputrc(&config{inputrcLines: []string{
+		`set active-region-start-color "\e[01;33m"`,
+		`set active-region-end-color "\e[0m"`,
+	}})
+	if len(ev.notices) != 0 {
+		t.Errorf("the colors gave the notices %q", ev.notices)
+	}
+	ev.runEditLoop(&editor.Editor{Opts: ev.opts, TermW: 80, CurRows: 1})
+	ev.term.flush()
+	if out := sink.String(); !strings.Contains(out, "\x1b[01;33mabc\x1b[0m") {
+		t.Errorf("the paste was not drawn in the colors of the file\nout: %q", out)
+	}
+
+	draw := func(vars map[string]any) string {
+		ev, sink := feedEnv(t, keys, feedOpts{})
+		ev.vars = vars
+		ev.runEditLoop(&editor.Editor{Opts: ev.opts, TermW: 80, CurRows: 1})
+		ev.term.flush()
+		return sink.String()
+	}
+	if got, want := draw(nil), draw(map[string]any{"enable-active-region": false}); got != want {
+		t.Errorf("with no colors the line is drawn as %q, want %q, as with the region off", got, want)
+	}
+
+	// A line given up with Ctrl-C keeps its region on the screen, as bash
+	// 5.3 left it, and the next line starts with none.
+	ev, sink = feedEnv(t, "\x1b[200~abc\x1b[201~", feedOpts{})
+	ev.termVars = map[string]any{"active-region-start-color": "<", "active-region-end-color": ">"}
+	ev.runEditLoop(&editor.Editor{Opts: ev.opts, TermW: 80, CurRows: 1})
+	ev.initial, ev.hasInitial = "xyz", true
+	ev.keys = newDecoder(&feedKeys{})
+	ev.runEditLoop(&editor.Editor{Opts: ev.opts, TermW: 80, CurRows: 1})
+	ev.term.flush()
+	if out := sink.String(); !strings.Contains(out, "<abc>") || strings.Contains(out, "<xyz>") {
+		t.Errorf("the paste is not drawn as the region, or the next line starts with one\nout: %q", out)
+	}
 }

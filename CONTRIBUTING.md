@@ -48,19 +48,43 @@ print nothing:
 
 ```sh
 gofmt -l .
-go vet ./...
+go vet ./... ./_examples/sql ./_examples/bash ./_examples/isocline
 go test ./...
 go test -race . ./key
 tools/lint.sh
 ```
 
-On Windows, run `go test -skip TestGoldenSetIsPresent ./...` and
-`pwsh -File tools/lint.ps1` instead. Nobody has recorded a session on
-Windows yet, so that one test fails there.
+The config module in `config/` and the transit example in
+`_examples/transit` each have a `go.mod` of their own, so `./...` leaves
+them out. `tools/lint.sh` lints both. If you changed one of them, or the API
+of rline that they use, run their checks inside them as well:
 
-If you renamed anything or changed a file with a build tag, also run the
-loop in `.github/workflows/test.yml` that runs `go vet` for every system. A
-file tagged for another system is invisible to a build on your own.
+```sh
+(cd config && go vet ./... && go test ./...)
+(cd _examples/transit && go vet ./... && go test ./...)
+```
+
+CI also builds `_examples/bash` with TinyGo 0.44.0 (D115). If TinyGo is
+installed, run the same builds. The build for `wasip2` also needs
+`wasm-tools` in `PATH`:
+
+```sh
+for target in wasm wasip1 wasip2; do tinygo build -target=$target -o /dev/null ./_examples/bash || break; done
+```
+
+On Windows, run `pwsh -File tools/lint.ps1` in place of `tools/lint.sh`.
+
+If you renamed anything or changed a file with a build tag, also run
+`go vet` for every system in `tools/systems.txt`. A file tagged for another
+system is invisible to a build on your own:
+
+```sh
+(for pair in $(grep -v '^#' tools/systems.txt); do GOOS=${pair%/*} GOARCH=${pair#*/} go vet ./... ./_examples/sql ./_examples/bash ./_examples/isocline || exit 1; done)
+```
+
+The loop stops at the first system that fails, and exits with status 1. The
+parentheses run it in a subshell, so that `exit 1` does not close your shell.
+CI runs the same check in `.github/workflows/test.yml`.
 
 ## Corpora and recorded sessions
 

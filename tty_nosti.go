@@ -11,6 +11,6 @@ package rline
 // way to put a byte into the input of the terminal. Answering false is what
 // the C code does on a system with no such request, and the caller falls back
 // to waiting for the read to end on its own.
-func (d *tty) asyncStop() bool {
+func (ty *tty) asyncStop() bool {
 	return false
 }

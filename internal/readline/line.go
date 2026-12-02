@@ -13,6 +13,7 @@ import (
 	"unicode"
 	"unicode/utf8"
 
+	rtext "github.com/xo/rline/internal/text"
 	"github.com/xo/rline/key"
 )
 
@@ -23,6 +24,10 @@ type Line struct {
 	point int
 	mark  int
 
+	// enc says how the bytes of the line make characters: as UTF-8, or one
+	// byte each on a terminal that does not send UTF-8 (D111).
+	enc rtext.Encoding
+
 	keymap  *Keymap
 	history *History
 	kills   killRing
@@ -31,6 +36,7 @@ type Line struct {
 	// The state of the dispatch between two keys.
 	pending  []key.Code // the keys of a sequence that is not complete yet
 	seqLen   int        // how many keys the sequence of the running command has
+	seqKeys  []key.Code // the keys of that sequence
 	arg      argument   // the numeric argument being typed
 	readNext func(c key.Code)
 
@@ -39,9 +45,13 @@ type Line struct {
 	last, this         string
 	lastKill, thisKill bool
 
-	// The insertion of the last yank-last-arg, and how far back it reached,
-	// so that the next one can replace it.
-	lastArgStart, lastArgEnd, lastArgBack int
+	// The insertion of the last yank-last-arg, how far back it reached and
+	// which way the next one walks, so that the next one can replace it.
+	// lastArgWord is the word that the argument of the first one picked,
+	// when lastArgPicked says that it had one.
+	lastArgStart, lastArgEnd, lastArgBack, lastArgDir int
+	lastArgWord                                       int
+	lastArgPicked                                     bool
 
 	// The text a history search looks for, kept while the searches follow
 	// one another.
@@ -131,6 +141,12 @@ type Line struct {
 	handler Handler
 	cmd     command
 	call    call
+
+	// regionActive says the region between the mark and the cursor is
+	// active, and drawn so (D107). regionKept says the command that runs
+	// keeps it active, which every other command ends.
+	regionActive bool
+	regionKept   bool
 
 	done bool
 	eof  bool
@@ -224,6 +240,55 @@ func (l *Line) Point() int { return l.point }
 // Mark returns the mark, in bytes.
 func (l *Line) Mark() int { return l.mark }
 
+// Region returns the active region, from start to end in bytes, and false
+// when no region is active (D107). A paste makes the region active, and so
+// do a history search that finds a line and exchange-point-and-mark. The
+// next command that is complete ends it, except a numeric argument,
+// clear-screen, redraw-current-line and exchange-point-and-mark.
+func (l *Line) Region() (start, end int, ok bool) {
+	if !l.regionActive {
+		return 0, 0, false
+	}
+	start, end = min(l.point, l.mark), max(l.point, l.mark)
+	return min(start, len(l.buf)), min(end, len(l.buf)), true
+}
+
+// RegionColors returns what the program writes before the active region and
+// after it: active-region-start-color and active-region-end-color.
+func (l *Line) RegionColors() (start, end string) {
+	return l.vars.regionStart, l.vars.regionEnd
+}
+
+// activateRegion makes the region active, as a paste and a history search
+// do while enable-active-region is on. always makes it active when the
+// variable is off as well, as exchange-point-and-mark does in bash 5.3. The
+// command that runs keeps it active.
+func (l *Line) activateRegion(always bool) {
+	if always || l.vars.activeRegion {
+		l.regionActive, l.regionKept = true, true
+	}
+}
+
+// keepsRegion names the commands after which an active region stays active.
+// bash 5.3 showed under a pseudo-terminal on 2026-11-30 that a numeric
+// argument, clear-screen and redraw-current-line keep it.
+// exchange-point-and-mark makes it active itself. Every other command that
+// bash ran ended it.
+var keepsRegion = map[string]bool{
+	"digit-argument":      true,
+	"universal-argument":  true,
+	"clear-screen":        true,
+	"redraw-current-line": true,
+}
+
+// endCommand ends the active region after the command name, unless the
+// command keeps it, or waits for a key of its own, as quoted-insert does.
+func (l *Line) endCommand(name string) {
+	if !l.regionKept && !keepsRegion[name] && l.readNext == nil {
+		l.regionActive = false
+	}
+}
+
 // SetMark puts the mark at pos, in bytes, within the line.
 func (l *Line) SetMark(pos int) { l.mark = min(max(pos, 0), len(l.buf)) }
 
@@ -309,10 +374,20 @@ func (l *Line) set(text string) {
 	l.undo = undoList{}
 }
 
+// SetEncoding says how the bytes of the line make characters (D111). Every
+// command that moves by character, word or column follows it.
+func (l *Line) SetEncoding(enc rtext.Encoding) { l.enc = enc }
+
+// singleByte reports whether each byte of the line is one character.
+func (l *Line) singleByte() bool { return l.enc&rtext.SingleByte != 0 }
+
 // nextChar returns where the character at pos ends.
 func (l *Line) nextChar(pos int) int {
 	if pos >= len(l.buf) {
 		return len(l.buf)
+	}
+	if l.singleByte() {
+		return pos + 1
 	}
 	_, n := utf8.DecodeRune(l.buf[pos:])
 	return pos + n
@@ -323,13 +398,74 @@ func (l *Line) prevChar(pos int) int {
 	if pos <= 0 {
 		return 0
 	}
-	_, n := utf8.DecodeLastRune(l.buf[:pos])
-	return pos - n
+	if l.singleByte() {
+		return pos - 1
+	}
+	return prevUTF8(l.buf, pos)
+}
+
+// prevUTF8 returns where the character of UTF-8 before pos starts, as
+// readline 8.3 finds it (D118). The probe recorded the rule in
+// the cases invalid-back-* of testdata/readline-emacs.txt. An ASCII byte
+// before pos is a character of its own. Otherwise the character starts at
+// the nearest lead byte before the last byte, and takes every byte after
+// that lead byte with it. With no lead byte there, the last byte is a
+// character of its own.
+//
+// For a line of UTF-8 this is the step back that utf8.DecodeLastRune makes.
+// Where the line is not UTF-8, readline steps back further: in the bytes
+// a E9 B C3, the character before the end starts at E9, and a step back
+// goes from 4 to 1. A step forward takes an invalid byte alone, as
+// utf8.DecodeRune does, so the two directions do not agree there.
+func prevUTF8(buf []byte, pos int) int {
+	p := pos - 1
+	if buf[p] < utf8.RuneSelf {
+		return p
+	}
+	for i := p - 1; i >= 0; i-- {
+		if isLead(buf[i]) {
+			return i
+		}
+	}
+	return p
+}
+
+// isLead reports whether b has the two high bits of a byte that starts a
+// character of UTF-8 of more than one byte. Every byte from C0 to FF does,
+// as readline counts them: F8 starts nothing in UTF-8, and the probe
+// recorded that readline steps back to it all the same.
+func isLead(b byte) bool { return b&0xC0 == 0xC0 }
+
+// charCount returns how many characters the bytes from start to end hold.
+func (l *Line) charCount(start, end int) int {
+	if l.singleByte() {
+		return end - start
+	}
+	return utf8.RuneCount(l.buf[start:end])
+}
+
+// byteRune returns the character that the byte b is when each byte is one
+// character: itself in ASCII, and the code point of the raw plane that stands
+// for it above ASCII.
+func byteRune(b byte) rune {
+	if b < utf8.RuneSelf {
+		return rune(b)
+	}
+	return rtext.RawRune(b)
 }
 
 // isWord says whether r is part of a word, which for readline is a letter or
 // a digit. An underscore and a hyphen are not.
-func isWord(r rune) bool {
+//
+// When each byte is one character, readline asks the locale, which Go
+// cannot read. bash 5.3 counted the bytes E9 and FC as letters in Latin-1,
+// and no byte above 0x7f as one in C. So every byte above 0x7f is a letter,
+// except in C and POSIX (D111, D112). A few signs of Latin-1, such as × and
+// «, are letters here and not in readline.
+func (l *Line) isWord(r rune) bool {
+	if b, ok := rtext.RawByte(r); ok && l.singleByte() {
+		return b > 0x7F && l.enc&rtext.ASCII == 0
+	}
 	return unicode.IsLetter(r) || unicode.IsDigit(r)
 }
 
@@ -339,23 +475,32 @@ func isBlank(r rune) bool { return r == ' ' || r == '\t' }
 
 // runeAt returns the character at pos.
 func (l *Line) runeAt(pos int) rune {
+	if l.singleByte() {
+		return byteRune(l.buf[pos])
+	}
 	r, _ := utf8.DecodeRune(l.buf[pos:])
 	return r
 }
 
-// runeBefore returns the character before pos.
+// runeBefore returns the character before pos. It is the character that
+// starts where prevChar steps back to, read forward from there, as readline
+// reads it: in the bytes x C3 A9 b C3, the character before the end is é,
+// a letter (D118).
 func (l *Line) runeBefore(pos int) rune {
-	r, _ := utf8.DecodeLastRune(l.buf[:pos])
+	if l.singleByte() {
+		return byteRune(l.buf[pos-1])
+	}
+	r, _ := utf8.DecodeRune(l.buf[l.prevChar(pos):pos])
 	return r
 }
 
 // wordEnd returns where the next word ends after pos: past anything that is
 // not a word, then past the word.
 func (l *Line) wordEnd(pos int) int {
-	for pos < len(l.buf) && !isWord(l.runeAt(pos)) {
+	for pos < len(l.buf) && !l.isWord(l.runeAt(pos)) {
 		pos = l.nextChar(pos)
 	}
-	for pos < len(l.buf) && isWord(l.runeAt(pos)) {
+	for pos < len(l.buf) && l.isWord(l.runeAt(pos)) {
 		pos = l.nextChar(pos)
 	}
 	return pos
@@ -364,10 +509,10 @@ func (l *Line) wordEnd(pos int) int {
 // wordStart returns where the word before pos starts: back past anything
 // that is not a word, then back past the word.
 func (l *Line) wordStart(pos int) int {
-	for pos > 0 && !isWord(l.runeBefore(pos)) {
+	for pos > 0 && !l.isWord(l.runeBefore(pos)) {
 		pos = l.prevChar(pos)
 	}
-	for pos > 0 && isWord(l.runeBefore(pos)) {
+	for pos > 0 && l.isWord(l.runeBefore(pos)) {
 		pos = l.prevChar(pos)
 	}
 	return pos
@@ -410,11 +555,11 @@ func (l *Line) killText(start, end int) {
 
 // changeCase rewrites the text from start to end with fn, which maps one
 // word to its new form.
-func (l *Line) changeCase(start, end int, fn func([]byte) []byte) {
+func (l *Line) changeCase(start, end int, fn func(*Line, []byte) []byte) {
 	if start >= end {
 		return
 	}
-	text := fn(l.buf[start:end])
+	text := fn(l, l.buf[start:end])
 	if bytes.Equal(text, l.buf[start:end]) {
 		return
 	}

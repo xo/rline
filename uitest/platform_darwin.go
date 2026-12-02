@@ -70,6 +70,7 @@ func platformTerminals() []Terminal {
 					"--config", "cursor_blink_rate=0",
 					"start", "--class", appID, "--"}, tmuxArgs(cmd)...)
 			},
+			Stop: tmuxStop,
 		},
 		{
 			Name: "ghostty", Bin: "ghostty", Engine: "ghostty",
@@ -240,8 +241,8 @@ func resizeWindow(cols, rows int) error {
 	if err != nil {
 		return err
 	}
-	w := b[2] * cols / Cols
-	h := b[3] * rows / Rows
+	w := b[2] * cols / winCols
+	h := b[3] * rows / winRows
 	return osa(fmt.Sprintf(`tell application "System Events" to tell process "%s" to set size of front window to {%d, %d}`,
 		frontApp, w, h))
 }

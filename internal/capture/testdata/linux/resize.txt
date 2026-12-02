@@ -1,0 +1,259 @@
+# rline capture transcript v1
+session: resize
+about: narrow the terminal under a line, widen it again, then send the line
+term: xterm-256color
+size: 80x24
+
+## step 0
+send:
+
+recv:
+\e[m\e[1mIsocline\e[22m sample program:\r
+\n
+- Type 'exit' to quit. (or use \e[38;5;244m\e[4mctrl-d\e[39m\e[24m).\r
+\n
+- Press \e[38;5;244m\e[4mF1\e[39m\e[24m for help on editing commands.\r
+\n
+- Use \e[38;5;244m\e[4mshift-tab\e[39m\e[24m for multiline input. (or \e[38;5;244m\e[4mctrl-enter\e[39m\e[24m, or \e[38;5;244m\e[4mctrl-j\e[39m\e[24m)\r
+\n
+- Type 'p' (or 'id', 'f', or 'h') followed by tab for completion.\r
+\n
+- Type 'fun' or 'int' to see syntax highlighting\r
+\n
+- Use \e[38;5;244m\e[4mctrl-r\e[39m\e[24m to search the history.\r
+\n
+\r
+\n
+\e[31misoclinε> \e[39m
+
+
+## step 1
+send:
+abcdefghij klmnopqrst uvwxyz0123 456789ABCD EFGHIJ
+
+recv:
+\r
+\e[31misoclinε> \e[39ma\e[K\r
+\e[11C\r
+\e[31misoclinε> \e[39mab\e[K\r
+\e[12C\r
+\e[31misoclinε> \e[39mabc\e[K\r
+\e[13C\r
+\e[31misoclinε> \e[39mabcd\e[K\r
+\e[14C\r
+\e[31misoclinε> \e[39mabcde\e[K\r
+\e[15C\r
+\e[31misoclinε> \e[39mabcdef\e[K\r
+\e[16C\r
+\e[31misoclinε> \e[39mabcdefg\e[K\r
+\e[17C\r
+\e[31misoclinε> \e[39mabcdefgh\e[K\r
+\e[18C\r
+\e[31misoclinε> \e[39mabcdefghi\e[K\r
+\e[19C\r
+\e[31misoclinε> \e[39mabcdefghij\e[K\r
+\e[20C\r
+\e[31misoclinε> \e[39mabcdefghij \e[K\r
+\e[21C\r
+\e[31misoclinε> \e[39mabcdefghij k\e[K\r
+\e[22C\r
+\e[31misoclinε> \e[39mabcdefghij kl\e[K\r
+\e[23C\r
+\e[31misoclinε> \e[39mabcdefghij klm\e[K\r
+\e[24C\r
+\e[31misoclinε> \e[39mabcdefghij klmn\e[K\r
+\e[25C\r
+\e[31misoclinε> \e[39mabcdefghij klmno\e[K\r
+\e[26C\r
+\e[31misoclinε> \e[39mabcdefghij klmnop\e[K\r
+\e[27C\r
+\e[31misoclinε> \e[39mabcdefghij klmnopq\e[K\r
+\e[28C\r
+\e[31misoclinε> \e[39mabcdefghij klmnopqr\e[K\r
+\e[29C\r
+\e[31misoclinε> \e[39mabcdefghij klmnopqrs\e[K\r
+\e[30C\r
+\e[31misoclinε> \e[39mabcdefghij klmnopqrst\e[K\r
+\e[31C\r
+\e[31misoclinε> \e[39mabcdefghij klmnopqrst \e[K\r
+\e[32C\r
+\e[31misoclinε> \e[39mabcdefghij klmnopqrst u\e[K\r
+\e[33C\r
+\e[31misoclinε> \e[39mabcdefghij klmnopqrst uv\e[K\r
+\e[34C\r
+\e[31misoclinε> \e[39mabcdefghij klmnopqrst uvw\e[K\r
+\e[35C\r
+\e[31misoclinε> \e[39mabcdefghij klmnopqrst uvwx\e[K\r
+\e[36C\r
+\e[31misoclinε> \e[39mabcdefghij klmnopqrst uvwxy\e[K\r
+\e[37C\r
+\e[31misoclinε> \e[39mabcdefghij klmnopqrst uvwxyz\e[K\r
+\e[38C\r
+\e[31misoclinε> \e[39mabcdefghij klmnopqrst uvwxyz\e[38;5;151m0\e[39m\e[K\r
+\e[39C\r
+\e[31misoclinε> \e[39mabcdefghij klmnopqrst uvwxyz\e[38;5;151m01\e[39m\e[K\r
+\e[40C\r
+\e[31misoclinε> \e[39mabcdefghij klmnopqrst uvwxyz\e[38;5;151m012\e[39m\e[K\r
+\e[41C\r
+\e[31misoclinε> \e[39mabcdefghij klmnopqrst uvwxyz\e[38;5;151m0123\e[39m\e[K\r
+\e[42C\r
+\e[31misoclinε> \e[39mabcdefghij klmnopqrst uvwxyz\e[38;5;151m0123\e[39m \e[K\r
+\e[43C\r
+\e[31misoclinε> \e[39mabcdefghij klmnopqrst uvwxyz\e[38;5;151m0123\e[39m \e[38;5;151m4\e[39m\e[K\r
+\e[44C\r
+\e[31misoclinε> \e[39mabcdefghij klmnopqrst uvwxyz\e[38;5;151m0123\e[39m \e[38;5;151m45\e[39m\e[K\r
+\e[45C\r
+\e[31misoclinε> \e[39mabcdefghij klmnopqrst uvwxyz\e[38;5;151m0123\e[39m \e[38;5;151m456\e[39m\e[K\r
+\e[46C\r
+\e[31misoclinε> \e[39mabcdefghij klmnopqrst uvwxyz\e[38;5;151m0123\e[39m \e[38;5;151m4567\e[39m\e[K\r
+\e[47C\r
+\e[31misoclinε> \e[39mabcdefghij klmnopqrst uvwxyz\e[38;5;151m0123\e[39m \e[38;5;151m45678\e[39m\e[K\r
+\e[48C\r
+\e[31misoclinε> \e[39mabcdefghij klmnopqrst uvwxyz\e[38;5;151m0123\e[39m \e[38;5;151m456789\e[39m\e[K\r
+\e[49C\r
+\e[31misoclinε> \e[39mabcdefghij klmnopqrst uvwxyz\e[38;5;151m0123\e[39m \e[38;5;151m456789\e[39mA\e[K\r
+\e[50C\r
+\e[31misoclinε> \e[39mabcdefghij klmnopqrst uvwxyz\e[38;5;151m0123\e[39m \e[38;5;151m456789\e[39mAB\e[K\r
+\e[51C\r
+\e[31misoclinε> \e[39mabcdefghij klmnopqrst uvwxyz\e[38;5;151m0123\e[39m \e[38;5;151m456789\e[39mABC\e[K\r
+\e[52C\r
+\e[31misoclinε> \e[39mabcdefghij klmnopqrst uvwxyz\e[38;5;151m0123\e[39m \e[38;5;151m456789\e[39mABCD\e[K\r
+\e[53C\r
+\e[31misoclinε> \e[39mabcdefghij klmnopqrst uvwxyz\e[38;5;151m0123\e[39m \e[38;5;151m456789\e[39mABCD \e[K\r
+\e[54C\r
+\e[31misoclinε> \e[39mabcdefghij klmnopqrst uvwxyz\e[38;5;151m0123\e[39m \e[38;5;151m456789\e[39mABCD E\e[K\r
+\e[55C\r
+\e[31misoclinε> \e[39mabcdefghij klmnopqrst uvwxyz\e[38;5;151m0123\e[39m \e[38;5;151m456789\e[39mABCD EF\e[K\r
+\e[56C\r
+\e[31misoclinε> \e[39mabcdefghij klmnopqrst uvwxyz\e[38;5;151m0123\e[39m \e[38;5;151m456789\e[39mABCD EFG\e[K\r
+\e[57C\r
+\e[31misoclinε> \e[39mabcdefghij klmnopqrst uvwxyz\e[38;5;151m0123\e[39m \e[38;5;151m456789\e[39mABCD EFGH\e[K\r
+\e[58C\r
+\e[31misoclinε> \e[39mabcdefghij klmnopqrst uvwxyz\e[38;5;151m0123\e[39m \e[38;5;151m456789\e[39mABCD EFGHI\e[K\r
+\e[59C\r
+\e[31misoclinε> \e[39mabcdefghij klmnopqrst uvwxyz\e[38;5;151m0123\e[39m \e[38;5;151m456789\e[39mABCD EFGHIJ\e[K\r
+\e[60C
+
+
+## step 2
+size: 40x24
+send:
+
+recv:
+
+
+## step 3
+send:
+\x05
+
+recv:
+\r
+\e[1A\e[31misoclinε> \e[39mabcdefghij klmnopqrst uvwxyz←\e[K\r
+\n
+\e[31m        > \e[39m\e[38;5;151m0123\e[39m \e[38;5;151m456789\e[39mABCD EFGHIJ\e[K\r
+\e[32C\r
+\e[1A\e[31misoclinε> \e[39mabcdefghij klmnopqrst uvwxyz←\e[K\r
+\n
+\e[31m        > \e[39m\e[38;5;151m0123\e[39m \e[38;5;151m456789\e[39mABCD EFGHIJ\e[K\r
+\e[32C
+
+
+## step 4
+size: 30x24
+send:
+
+recv:
+
+
+## step 5
+send:
+\x05
+
+recv:
+\r
+\e[3A\e[31misoclinε> \e[39mabcdefghij klmnopq←\e[K\r
+\n
+\e[31m        > \e[39mrst uvwxyz\e[38;5;151m0123\e[39m \e[38;5;151m456\e[39m←\e[K\r
+\n
+\e[31m        > \e[39m\e[38;5;151m789\e[39mABCD EFGHIJ\e[K\r
+\n
+\r
+\e[K\r
+\e[1A\e[24C\r
+\e[2A\e[31misoclinε> \e[39mabcdefghij klmnopq←\e[K\r
+\n
+\e[31m        > \e[39mrst uvwxyz\e[38;5;151m0123\e[39m \e[38;5;151m456\e[39m←\e[K\r
+\n
+\e[31m        > \e[39m\e[38;5;151m789\e[39mABCD EFGHIJ\e[K\r
+\e[24C
+
+
+## step 6
+size: 80x24
+send:
+
+recv:
+
+
+## step 7
+send:
+\x05
+
+recv:
+\r
+\e[2A\e[31misoclinε> \e[39mabcdefghij klmnopqrst uvwxyz\e[38;5;151m0123\e[39m \e[38;5;151m456789\e[39mABCD EFGHIJ\e[K\r
+\n
+\r
+\e[K\r
+\n
+\r
+\e[K\r
+\e[2A\e[60C\r
+\e[31misoclinε> \e[39mabcdefghij klmnopqrst uvwxyz\e[38;5;151m0123\e[39m \e[38;5;151m456789\e[39mABCD EFGHIJ\e[K\r
+\e[60C
+
+
+## step 8
+send:
+\r
+
+recv:
+\r
+\e[31misoclinε> \e[39mabcdefghij klmnopqrst uvwxyz\e[38;5;151m0123\e[39m \e[38;5;151m456789\e[39mABCD EFGHIJ\e[K\r
+\e[60C\r
+\n
+\e[38;5;244m-----\e[39m\r
+\n
+abcdefghij klmnopqrst uvwxyz0123 456789ABCD EFGHIJ\r
+\n
+\e[38;5;244m-----\e[39m\r
+\n
+\e[31misoclinε> \e[39m
+
+
+## step 9
+send:
+exit\r
+
+recv:
+\r
+\e[31misoclinε> \e[39me\e[K\r
+\e[11C\r
+\e[31misoclinε> \e[39mex\e[K\r
+\e[12C\r
+\e[31misoclinε> \e[39mexi\e[K\r
+\e[13C\r
+\e[31misoclinε> \e[39mexit\e[K\r
+\e[14C\r
+\e[31misoclinε> \e[39mexit\e[K\r
+\e[14C\r
+\n
+\e[38;5;244m-----\e[39m\r
+\n
+exit\r
+\n
+\e[38;5;244m-----\e[39m\r
+\n
+done\r
+\n
+

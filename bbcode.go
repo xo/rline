@@ -17,6 +17,7 @@ package rline
 import (
 	"slices"
 	"strings"
+	"unicode/utf8"
 
 	"github.com/xo/rline/ansi"
 	"github.com/xo/rline/internal/text"
@@ -111,6 +112,11 @@ type bbStyle struct {
 type bbCode struct {
 	// term is where print writes.
 	term *term
+
+	// charset is how the bytes of the text make characters on the terminal,
+	// which columnWidth measures by: one byte each on a terminal that does
+	// not send UTF-8 (D111). The edit loop sets it.
+	charset text.Encoding
 
 	// tags is the stack of open tags, and styles are the ones defined by name.
 	tags   []bbTag
@@ -577,7 +583,10 @@ func restrictWidth(start int, width widthSpec, out *text.Buffer, outAttrs *ansi.
 	}
 	s := out.Bytes()[start:]
 	length := len(s)
-	w := text.StrWidth(s)
+	// The text is measured as the buffer reads it, which is one byte for
+	// each character on a terminal that does not send UTF-8 (D111).
+	enc := out.Encoding()
+	w := enc.StrWidth(s)
 	switch {
 	case w == width.w:
 		return
@@ -588,7 +597,7 @@ func restrictWidth(start int, width widthSpec, out *text.Buffer, outAttrs *ansi.
 			inner = width.w - 3
 		}
 		if width.align == alignRight {
-			ndel := text.SkipUntilFit(s, inner)
+			ndel := enc.SkipUntilFit(s, inner)
 			out.DeleteAt(start, ndel)
 			outAttrs.DeleteAt(start, ndel)
 			if inner < width.w {
@@ -597,7 +606,7 @@ func restrictWidth(start int, width widthSpec, out *text.Buffer, outAttrs *ansi.
 			}
 			return
 		}
-		count := text.TakeWhileFit(s, inner)
+		count := enc.TakeWhileFit(s, inner)
 		out.DeleteAt(start+count, length-count)
 		outAttrs.DeleteAt(start+count, length-count)
 		if inner < width.w {
@@ -673,6 +682,13 @@ func (bb *bbCode) processTag(s string, i, nestingBase int, out *text.Buffer, out
 // appendTo turns markup into text in out and one attribute per byte in
 // outAttrs, which may be nil when only the text is wanted.
 func (bb *bbCode) appendTo(s string, out *text.Buffer, outAttrs *ansi.AttrBuf) {
+	// The markup ends at a zero byte, as the string of the C ends there. The
+	// text buffer stops at one too, and the attributes of the bytes after it
+	// went in without their text, so that every later attribute was one byte
+	// out. FuzzMarkup found it.
+	if end := strings.IndexByte(s, 0); end >= 0 {
+		s = s[:end]
+	}
 	var a ansi.Attr
 	base := len(bb.tags)
 	i := 0
@@ -737,7 +753,7 @@ func (bb *bbCode) columnWidth(s string) int {
 		return 0
 	}
 	bb.appendTo(s, &bb.vout, nil)
-	w := text.StrWidth(bb.vout.Bytes())
+	w := bb.charset.StrWidth(bb.vout.Bytes())
 	bb.vout.Clear()
 	return w
 }
@@ -794,11 +810,37 @@ type LineStyle struct {
 	// the walk being repeated from the start every time.
 	cachedUPos int
 	cachedCPos int
+
+	// edit is how the line changed since the highlighter was last called,
+	// and hasEdit says whether it was called before (D128).
+	edit    Edit
+	hasEdit bool
+}
+
+// Edit is how the line changed: the bytes from Start to OldEnd of Before
+// became the bytes from Start to NewEnd of the line (D128).
+//
+// It has what the edit of an incremental parser, such as tree-sitter, asks
+// for. The rows and the columns of the three places are not in it, and
+// Before is, so that a highlighter can count them in the text that it needs.
+type Edit struct {
+	Start, OldEnd, NewEnd int
+	Before                string
+}
+
+// highlighted is the text that a highlighter was last handed, so that the
+// next call can say how the line changed (D128). ok says that a highlighter
+// was handed a text since it was set.
+type highlighted struct {
+	text string
+	ok   bool
 }
 
 // runHighlight fills attrs with one attribute per byte of s and then lets the
-// highlighter mark it up. A nil highlighter leaves the line unmarked.
-func runHighlight(bb *bbCode, s string, attrs *ansi.AttrBuf, fn Highlighter) {
+// highlighter mark it up. A nil highlighter leaves the line unmarked. last is
+// what the highlighter was handed before, and runHighlight keeps s there. It
+// can be nil.
+func runHighlight(bb *bbCode, s string, attrs *ansi.AttrBuf, fn Highlighter, last *highlighted) {
 	if len(s) == 0 {
 		return
 	}
@@ -806,7 +848,54 @@ func runHighlight(bb *bbCode, s string, attrs *ansi.AttrBuf, fn Highlighter) {
 	if fn == nil {
 		return
 	}
-	fn.Highlight(&LineStyle{input: s, attrs: attrs, bb: bb})
+	ls := &LineStyle{input: s, attrs: attrs, bb: bb}
+	if last != nil {
+		if last.ok {
+			ls.edit, ls.hasEdit = editBetween(last.text, s), true
+		}
+		last.text, last.ok = s, true
+	}
+	fn.Highlight(ls)
+}
+
+// editBetween returns the edit that makes before into after: the bytes that
+// differ, between the start and the end that the two texts share. No end is
+// inside a character of UTF-8. A typed a in aa gives a range at the end,
+// which is not where the key went and is as good for a parser (D128).
+func editBetween(before, after string) Edit {
+	start := 0
+	for start < len(before) && start < len(after) && before[start] == after[start] {
+		start++
+	}
+	for start > 0 && ((start < len(before) && !utf8.RuneStart(before[start])) ||
+		(start < len(after) && !utf8.RuneStart(after[start]))) {
+		start--
+	}
+	end := 0
+	for end < len(before)-start && end < len(after)-start &&
+		before[len(before)-1-end] == after[len(after)-1-end] {
+		end++
+	}
+	// The bytes of the shared end are the same in both texts, so one of
+	// them says where a character starts.
+	for end > 0 && !utf8.RuneStart(before[len(before)-end]) {
+		end--
+	}
+	return Edit{Start: start, OldEnd: len(before) - end, NewEnd: len(after) - end, Before: before}
+}
+
+// Edit returns how the line changed since the highlighter was last called
+// in this Session: in the same line, or in the line before for the first
+// call of a line. One call can follow many changes, such as a paste or keys
+// typed ahead, and the Edit covers them all. A move of the cursor alone
+// gives an Edit whose three places are the same. Edit reports false on the
+// first call after WithHighlighter or SetHighlighter, when nothing was
+// handed before (D128).
+func (l *LineStyle) Edit() (Edit, bool) {
+	if l == nil {
+		return Edit{}, false
+	}
+	return l.edit, l.hasEdit
 }
 
 // Text returns the line being marked up.
@@ -932,15 +1021,23 @@ func (l *LineStyle) StyleMarkup(s, markup string) {
 }
 
 // highlightMatchBraces marks the brace under the cursor and the one that goes
-// with it, and marks a brace that has no partner as an error.
+// with it, and marks a closing brace that has no partner as an error.
 //
 // An opening brace left unclosed at the end of the line is not marked, because
-// the line is probably still being typed.
+// the line is probably still being typed. A brace inside quotes is not
+// marked and does not count, as in readline (D116). A closing brace goes with
+// the nearest open brace of its own kind, as in readline (D117), so an
+// opening brace is never marked as an error. The C matched every kind on one
+// stack, and there it marked the "[" of "([)" and stepped over it.
 func highlightMatchBraces(s string, attrs *ansi.AttrBuf, cursorPos int, braces string, matchAttr, errorAttr ansi.Attr) {
 	var open [text.MaxBraceNesting + 1]text.OpenBrace
 	nesting := 0
+	quoted := text.Quoted(s, braces)
 	for i := range len(s) {
 		c := s[i]
+		if quoted != nil && quoted[i] {
+			continue
+		}
 		if closer, ok := text.BraceOpener(braces, c); ok {
 			if nesting >= text.MaxBraceNesting {
 				return // too deep to be worth following
@@ -952,24 +1049,16 @@ func highlightMatchBraces(s string, attrs *ansi.AttrBuf, cursorPos int, braces s
 		if !text.IsBraceCloser(braces, c) {
 			continue
 		}
-		if nesting <= 0 {
+		j := text.LastOpen(open[:nesting], c)
+		if j < 0 {
 			attrs.UpdateAt(i, 1, errorAttr)
 			continue
 		}
-		// One wrong opening brace can be stepped over, when the one before it
-		// is the partner. That turns "([)" into a single error rather than
-		// making everything after it wrong.
-		if open[nesting-1].Closer != c && nesting > 1 && open[nesting-2].Closer == c {
-			attrs.UpdateAt(open[nesting-1].Pos, 1, errorAttr)
-			nesting--
-		}
-		if open[nesting-1].Closer != c {
-			attrs.UpdateAt(i, 1, errorAttr)
-			continue
-		}
+		o := open[j]
+		copy(open[j:], open[j+1:nesting])
 		nesting--
-		if i == cursorPos-1 || (open[nesting].AtCursor && open[nesting].Pos != i-1) {
-			attrs.UpdateAt(open[nesting].Pos, 1, matchAttr)
+		if i == cursorPos-1 || (o.AtCursor && o.Pos != i-1) {
+			attrs.UpdateAt(o.Pos, 1, matchAttr)
 			attrs.UpdateAt(i, 1, matchAttr)
 		}
 	}

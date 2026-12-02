@@ -32,25 +32,25 @@ import (
 // Ctrl-C raises an interrupt rather than coming back as a key.
 
 // startNoEcho turns off echo while leaving canonical mode on.
-func (d *tty) startNoEcho() error {
-	d.mu.Lock()
-	defer d.mu.Unlock()
-	mode := d.origMode
+func (ty *tty) startNoEcho() error {
+	ty.mu.Lock()
+	defer ty.mu.Unlock()
+	mode := ty.origMode
 	mode.Lflag &^= unix.ECHO
 	mode.Lflag |= unix.ICANON | unix.ISIG
 	mode.Iflag |= unix.ICRNL
-	if err := unix.IoctlSetTermios(d.fd, termiosSetDrain, &mode); err != nil {
+	if err := unix.IoctlSetTermios(ty.fd, termiosSetDrain, &mode); err != nil {
 		return fmt.Errorf("turning off echo: %w", err)
 	}
 	return nil
 }
 
 // endNoEcho puts the terminal back the way it was found.
-func (d *tty) endNoEcho() {
-	d.mu.Lock()
-	defer d.mu.Unlock()
-	mode := d.origMode
-	_ = unix.IoctlSetTermios(d.fd, termiosSetDrain, &mode)
+func (ty *tty) endNoEcho() {
+	ty.mu.Lock()
+	defer ty.mu.Unlock()
+	mode := ty.origMode
+	_ = unix.IoctlSetTermios(ty.fd, termiosSetDrain, &mode)
 }
 
 // --------------------------------------------------------------------------

@@ -1,0 +1,353 @@
+# rline capture screens v1
+session: history
+about: walk back through the history with the Up key
+size: 80x24
+default: 07
+
+## step 0
+send:
+
+screen:
+|Isocline sample program:
+|- Type 'exit' to quit. (or use ctrl-d).
+|- Press F1 for help on editing commands.
+|- Use shift-tab for multiline input. (or ctrl-enter, or ctrl-j)
+|- Type 'p' (or 'id', 'f', or 'h') followed by tab for completion.
+|- Type 'fun' or 'int' to see syntax highlighting
+|- Use ctrl-r to search the history.
+|
+|isoclinε>
+|
+|
+|
+|
+|
+|
+|
+|
+|
+|
+|
+|
+|
+|
+|
+cursor: 8,10
+colors:
+0: 0f*8 07*72
+1: 07*31 08*6 07*43
+2: 07*8 08*2 07*70
+3: 07*6 08*9 07*26 08*10 07*5 08*6 07*18
+6: 07*6 08*6 07*68
+8: 04*10 07*70
+
+## step 1
+send:
+alpha\r
+
+screen:
+|Isocline sample program:
+|- Type 'exit' to quit. (or use ctrl-d).
+|- Press F1 for help on editing commands.
+|- Use shift-tab for multiline input. (or ctrl-enter, or ctrl-j)
+|- Type 'p' (or 'id', 'f', or 'h') followed by tab for completion.
+|- Type 'fun' or 'int' to see syntax highlighting
+|- Use ctrl-r to search the history.
+|
+|isoclinε> alpha
+|-----
+|alpha
+|-----
+|isoclinε>
+|
+|
+|
+|
+|
+|
+|
+|
+|
+|
+|
+cursor: 12,10
+colors:
+0: 0f*8 07*72
+1: 07*31 08*6 07*43
+2: 07*8 08*2 07*70
+3: 07*6 08*9 07*26 08*10 07*5 08*6 07*18
+6: 07*6 08*6 07*68
+8: 04*10 07*70
+9: 08*5 07*75
+11: 08*5 07*75
+12: 04*10 07*70
+
+## step 2
+send:
+beta\r
+
+screen:
+|Isocline sample program:
+|- Type 'exit' to quit. (or use ctrl-d).
+|- Press F1 for help on editing commands.
+|- Use shift-tab for multiline input. (or ctrl-enter, or ctrl-j)
+|- Type 'p' (or 'id', 'f', or 'h') followed by tab for completion.
+|- Type 'fun' or 'int' to see syntax highlighting
+|- Use ctrl-r to search the history.
+|
+|isoclinε> alpha
+|-----
+|alpha
+|-----
+|isoclinε> beta
+|-----
+|beta
+|-----
+|isoclinε>
+|
+|
+|
+|
+|
+|
+|
+cursor: 16,10
+colors:
+0: 0f*8 07*72
+1: 07*31 08*6 07*43
+2: 07*8 08*2 07*70
+3: 07*6 08*9 07*26 08*10 07*5 08*6 07*18
+6: 07*6 08*6 07*68
+8: 04*10 07*70
+9: 08*5 07*75
+11: 08*5 07*75
+12: 04*10 07*70
+13: 08*5 07*75
+15: 08*5 07*75
+16: 04*10 07*70
+
+## step 3
+send:
+\e[A
+
+screen:
+|Isocline sample program:
+|- Type 'exit' to quit. (or use ctrl-d).
+|- Press F1 for help on editing commands.
+|- Use shift-tab for multiline input. (or ctrl-enter, or ctrl-j)
+|- Type 'p' (or 'id', 'f', or 'h') followed by tab for completion.
+|- Type 'fun' or 'int' to see syntax highlighting
+|- Use ctrl-r to search the history.
+|
+|isoclinε> alpha
+|-----
+|alpha
+|-----
+|isoclinε> beta
+|-----
+|beta
+|-----
+|isoclinε> beta
+|
+|
+|
+|
+|
+|
+|
+cursor: 16,14
+colors:
+0: 0f*8 07*72
+1: 07*31 08*6 07*43
+2: 07*8 08*2 07*70
+3: 07*6 08*9 07*26 08*10 07*5 08*6 07*18
+6: 07*6 08*6 07*68
+8: 04*10 07*70
+9: 08*5 07*75
+11: 08*5 07*75
+12: 04*10 07*70
+13: 08*5 07*75
+15: 08*5 07*75
+16: 04*10 07*70
+
+## step 4
+send:
+\e[A
+
+screen:
+|Isocline sample program:
+|- Type 'exit' to quit. (or use ctrl-d).
+|- Press F1 for help on editing commands.
+|- Use shift-tab for multiline input. (or ctrl-enter, or ctrl-j)
+|- Type 'p' (or 'id', 'f', or 'h') followed by tab for completion.
+|- Type 'fun' or 'int' to see syntax highlighting
+|- Use ctrl-r to search the history.
+|
+|isoclinε> alpha
+|-----
+|alpha
+|-----
+|isoclinε> beta
+|-----
+|beta
+|-----
+|isoclinε> alpha
+|
+|
+|
+|
+|
+|
+|
+cursor: 16,15
+colors:
+0: 0f*8 07*72
+1: 07*31 08*6 07*43
+2: 07*8 08*2 07*70
+3: 07*6 08*9 07*26 08*10 07*5 08*6 07*18
+6: 07*6 08*6 07*68
+8: 04*10 07*70
+9: 08*5 07*75
+11: 08*5 07*75
+12: 04*10 07*70
+13: 08*5 07*75
+15: 08*5 07*75
+16: 04*10 07*70
+
+## step 5
+send:
+\e[B
+
+screen:
+|Isocline sample program:
+|- Type 'exit' to quit. (or use ctrl-d).
+|- Press F1 for help on editing commands.
+|- Use shift-tab for multiline input. (or ctrl-enter, or ctrl-j)
+|- Type 'p' (or 'id', 'f', or 'h') followed by tab for completion.
+|- Type 'fun' or 'int' to see syntax highlighting
+|- Use ctrl-r to search the history.
+|
+|isoclinε> alpha
+|-----
+|alpha
+|-----
+|isoclinε> beta
+|-----
+|beta
+|-----
+|isoclinε> beta
+|
+|
+|
+|
+|
+|
+|
+cursor: 16,14
+colors:
+0: 0f*8 07*72
+1: 07*31 08*6 07*43
+2: 07*8 08*2 07*70
+3: 07*6 08*9 07*26 08*10 07*5 08*6 07*18
+6: 07*6 08*6 07*68
+8: 04*10 07*70
+9: 08*5 07*75
+11: 08*5 07*75
+12: 04*10 07*70
+13: 08*5 07*75
+15: 08*5 07*75
+16: 04*10 07*70
+
+## step 6
+send:
+\r
+
+screen:
+|Isocline sample program:
+|- Type 'exit' to quit. (or use ctrl-d).
+|- Press F1 for help on editing commands.
+|- Use shift-tab for multiline input. (or ctrl-enter, or ctrl-j)
+|- Type 'p' (or 'id', 'f', or 'h') followed by tab for completion.
+|- Type 'fun' or 'int' to see syntax highlighting
+|- Use ctrl-r to search the history.
+|
+|isoclinε> alpha
+|-----
+|alpha
+|-----
+|isoclinε> beta
+|-----
+|beta
+|-----
+|isoclinε> beta
+|-----
+|beta
+|-----
+|isoclinε>
+|
+|
+|
+cursor: 20,10
+colors:
+0: 0f*8 07*72
+1: 07*31 08*6 07*43
+2: 07*8 08*2 07*70
+3: 07*6 08*9 07*26 08*10 07*5 08*6 07*18
+6: 07*6 08*6 07*68
+8: 04*10 07*70
+9: 08*5 07*75
+11: 08*5 07*75
+12: 04*10 07*70
+13: 08*5 07*75
+15: 08*5 07*75
+16: 04*10 07*70
+17: 08*5 07*75
+19: 08*5 07*75
+20: 04*10 07*70
+
+## step 7
+send:
+exit\r
+
+screen:
+|- Press F1 for help on editing commands.
+|- Use shift-tab for multiline input. (or ctrl-enter, or ctrl-j)
+|- Type 'p' (or 'id', 'f', or 'h') followed by tab for completion.
+|- Type 'fun' or 'int' to see syntax highlighting
+|- Use ctrl-r to search the history.
+|
+|isoclinε> alpha
+|-----
+|alpha
+|-----
+|isoclinε> beta
+|-----
+|beta
+|-----
+|isoclinε> beta
+|-----
+|beta
+|-----
+|isoclinε> exit
+|-----
+|exit
+|-----
+|done
+|
+cursor: 23,0
+colors:
+0: 07*8 08*2 07*70
+1: 07*6 08*9 07*26 08*10 07*5 08*6 07*18
+4: 07*6 08*6 07*68
+6: 04*10 07*70
+7: 08*5 07*75
+9: 08*5 07*75
+10: 04*10 07*70
+11: 08*5 07*75
+13: 08*5 07*75
+14: 04*10 07*70
+15: 08*5 07*75
+17: 08*5 07*75
+18: 04*10 07*70
+19: 08*5 07*75
+21: 08*5 07*75

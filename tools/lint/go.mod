@@ -6,12 +6,18 @@
 // the main module would have made the library need 1.26 as well, for a
 // program no caller of the library ever builds.
 //
+// The go line says 1.27.4 and not 1.26.0, so that Go builds the linter with
+// a toolchain of 1.27.4 or later. The config module needs 1.27.4, because
+// the pattern module of hail does, and golangci-lint does not analyze a
+// module that needs a newer Go than the one that built it (rline D101,
+// rline D106).
+//
 // Run it from the top of the repository:
 //
 //	go -C tools/lint tool golangci-lint run ../../...
 module github.com/xo/rline/tools/lint
 
-go 1.26.0
+go 1.27.4
 
 tool github.com/golangci/golangci-lint/v2/cmd/golangci-lint
 

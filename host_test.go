@@ -5,6 +5,8 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"os"
+	"path/filepath"
 	"slices"
 	"strings"
 	"sync"
@@ -286,6 +288,226 @@ func TestRunAtPromptWhileTheLineWaits(t *testing.T) {
 	}
 }
 
+// TestAddHistoryAtThePrompt checks that AddHistory, called from the
+// function of RunAtPrompt while a line is read, adds the entry before the
+// line, as bash adds what history -s gives from a trap at its prompt. bash
+// 5.3.20 ran under a pseudo-terminal on 2026-11-30 with trap
+// 'history -s fromtrap' WINCH, and SIGWINCH was sent while readline waited
+// for a key. After "echo one", then "ab", the signal and "c", history listed
+// "echo one", "fromtrap" and "abc". At the next prompt, after the signal
+// again, Up found "fromtrap". With HISTCONTROL=ignoredups, history -s
+// "echo one" from the trap after the line "echo one" added nothing. Before
+// the fix, the entry of the function was lost, and an empty entry stayed.
+func TestAddHistoryAtThePrompt(t *testing.T) {
+	f := newFakeTerminal()
+	p := newHostSession(t, f, WithHistoryDuplicates(true))
+	p.AddHistory("echo one")
+	if line := readWithWork(t, p, f, func() { p.AddHistory("fromtrap") }, "ab", "", "c\r"); line != "abc" {
+		t.Errorf("the line is %q, want %q", line, "abc")
+	}
+	if got, want := oldestFirst(p), []string{"echo one", "fromtrap", "abc"}; !slices.Equal(got, want) {
+		t.Errorf("the history holds %q, oldest first, want %q", got, want)
+	}
+	if line := readWithWork(t, p, f, func() { p.AddHistory("again") }, "", "", "\x1b[A\r"); line != "again" {
+		t.Errorf("Up after the entry went in gave %q, want %q", line, "again")
+	}
+
+	g := newFakeTerminal()
+	q := newHostSession(t, g, WithHistoryDuplicates(true), WithHistoryControl(HistoryIgnoreDups))
+	q.AddHistory("echo one")
+	if line := readWithWork(t, q, g, func() { q.AddHistory("echo one") }, "x", "", "\r"); line != "x" {
+		t.Errorf("the line is %q, want %q", line, "x")
+	}
+	if got, want := oldestFirst(q), []string{"echo one", "x"}; !slices.Equal(got, want) {
+		t.Errorf("with ignoredups the history holds %q, oldest first, want %q", got, want)
+	}
+}
+
+// TestChangeHistoryAtThePrompt checks that RemoveLastHistory and
+// ClearHistory, called from the function of RunAtPrompt while a line is
+// read, change what Up finds, as history -d -1 and history -c do from a trap
+// at bash's prompt. In the run of TestAddHistoryAtThePrompt, after "echo
+// one" and "echo two", Up after history -d -1 found "echo one". After
+// history -c, Up rang the bell, and the line "x" was the only entry.
+// WithHistoryControl keeps a line of one character, as bash does (D103).
+func TestChangeHistoryAtThePrompt(t *testing.T) {
+	f := newFakeTerminal()
+	p := newHostSession(t, f, WithHistoryDuplicates(true), WithHistoryControl(0))
+	p.AddHistory("echo one")
+	p.AddHistory("echo two")
+	if line := readWithWork(t, p, f, p.RemoveLastHistory, "", "", "\x1b[A\r"); line != "echo one" {
+		t.Errorf("Up after the newest entry went gave %q, want %q", line, "echo one")
+	}
+	if line := readWithWork(t, p, f, p.ClearHistory, "", "", "\x1b[Ax\r"); line != "x" {
+		t.Errorf("Up after the history was cleared gave %q, want %q", line, "x")
+	}
+	if got, want := oldestFirst(p), []string{"x"}; !slices.Equal(got, want) {
+		t.Errorf("the history holds %q, oldest first, want %q", got, want)
+	}
+
+	// LoadHistory reads the file in place of what is held, and Up finds
+	// its newest entry.
+	name := filepath.Join(t.TempDir(), "history")
+	w := newHistoryPrompt(t, WithHistoryFile(name))
+	w.AddHistory("from the file")
+	if err := w.SaveHistory(); err != nil {
+		t.Fatal(err)
+	}
+	p.SetHistoryFile(name)
+	load := func() {
+		if err := p.LoadHistory(); err != nil {
+			t.Error(err)
+		}
+	}
+	if line := readWithWork(t, p, f, load, "", "", "\x1b[A\r"); line != "from the file" {
+		t.Errorf("Up after the file was read gave %q, want %q", line, "from the file")
+	}
+}
+
+// TestWakeInAKeySequence checks that a wake from RunAtPrompt, while the
+// decoder waits until the rest of a key sequence comes, runs what it asked
+// for, and that the wait goes on, and that a wake ends a wait with a time
+// as though it ran out. bash 5.3.20 ran under a pseudo-terminal on
+// 2026-11-30 with trap 'echo TRAP' WINCH. SIGWINCH came 200 ms after ESC [,
+// and a second before D, and the same after Esc and before f in emacs mode.
+// bash wrote TRAP during the wait, and then read Left, and M-f. In vi insert
+// mode with "\ex" bound, SIGWINCH 100 ms after Esc, and x 150 ms after that,
+// ran Esc and then x, where x alone 250 ms after Esc ran "\ex". In emacs
+// mode with "\C-t" and "\C-tq" bound, SIGWINCH 200 ms after \C-t, and q 100
+// ms after that, ran "\C-t" and typed q, where q alone 300 ms after \C-t ran
+// "\C-tq".
+func TestWakeInAKeySequence(t *testing.T) {
+	for _, tc := range []struct {
+		name               string
+		opts               []Option
+		before, mid, after string
+		want               string
+	}{
+		{"the rest of ESC [ D", nil, "ab", "\x1b[", "DX\r", "aXb"},
+		{"Esc and f in emacs mode", nil, "ab cd", "\x01\x1b", "fX\r", "abX cd"},
+		{"Esc in vi insert mode", []Option{WithViMode(true), WithInputrcLines([]string{"set keymap vi-insert", `"\ex": "EX"`})},
+			"ab", "\x1b", "x\r", "a"},
+		{"a bound key that could go on", []Option{WithInputrcLines([]string{`"\C-t": "T1"`, `"\C-tq": "T2"`})},
+			"", "\x14", "q\r", "T1q"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			f := newFakeTerminal()
+			p := newHostSession(t, f, tc.opts...)
+			if line := readWithWork(t, p, f, func() {}, tc.before, tc.mid, tc.after); line != tc.want {
+				t.Errorf("the line is %q, want %q", line, tc.want)
+			}
+		})
+	}
+}
+
+// TestRunAtPromptEndsTheLineInAKeySequence checks that an error from what
+// RunAtPrompt runs, while the decoder waits until the rest of a key
+// sequence comes, gives the line up, as it does between keys (D94).
+func TestRunAtPromptEndsTheLineInAKeySequence(t *testing.T) {
+	f := newFakeTerminal()
+	p := newHostSession(t, f)
+	done := make(chan error, 1)
+	go func() {
+		_, err := p.ReadLine("$ ")
+		done <- err
+	}()
+	f.typed(t, "ab")
+	f.typed(t, "\x1b[")
+	time.Sleep(50 * time.Millisecond)
+	p.RunAtPrompt(writeAtPrompt("bye\n", errTrapExit))
+	select {
+	case err := <-done:
+		if !errors.Is(err, errTrapExit) {
+			t.Errorf("ReadLine gave %v, want the error of the function", err)
+		}
+	case <-time.After(5 * time.Second):
+		t.Fatal("the error did not end the line while the rest of the sequence was awaited")
+	}
+}
+
+// TestResizeInAKeySequence checks that a change of size, while the decoder
+// waits until the rest of a key sequence comes, is drawn, and that the wait
+// goes on, as SIGWINCH in TestWakeInAKeySequence.
+func TestResizeInAKeySequence(t *testing.T) {
+	f := newFakeTerminal()
+	p := newHostSession(t, f)
+	done := make(chan string, 1)
+	go func() {
+		line, _ := p.ReadLine("$ ")
+		done <- line
+	}()
+	f.typed(t, "ab")
+	f.typed(t, "\x1b[")
+	drawn := len(f.output())
+	f.mu.Lock()
+	f.cols, f.rows = 40, 10
+	f.mu.Unlock()
+	f.resized <- struct{}{}
+	// The resize is drawn while the wait goes on.
+	deadline := time.Now().Add(5 * time.Second)
+	for len(f.output()) == drawn {
+		if time.Now().After(deadline) {
+			t.Fatal("nothing was drawn after the size changed")
+		}
+		time.Sleep(10 * time.Millisecond)
+	}
+	f.typed(t, "DX\r")
+	select {
+	case line := <-done:
+		if line != "aXb" {
+			t.Errorf("the line is %q, want %q", line, "aXb")
+		}
+	case <-time.After(5 * time.Second):
+		t.Fatalf("the line never came back, and the terminal got %q", f.output())
+	}
+}
+
+// readWithWork reads a line from p while before is typed on f, and then mid,
+// runs work through RunAtPrompt while the line waits, types after, and
+// returns the line. The line shows before, which holds no control key.
+func readWithWork(t *testing.T, p *Prompt, f *fakeTerminal, work func(), before, mid, after string) string {
+	t.Helper()
+	done := make(chan string, 1)
+	go func() {
+		line, _ := p.ReadLine("$ ")
+		done <- line
+	}()
+	f.typed(t, before)
+	// The work runs while the line waits, once the line shows what was
+	// typed, and not before the line starts.
+	shown := strings.TrimRight("$ > "+before, " ")
+	deadline := time.Now().Add(5 * time.Second)
+	for screen := screenOf(f.output(), 80); len(screen) == 0 || screen[len(screen)-1] != shown; screen = screenOf(f.output(), 80) {
+		if time.Now().After(deadline) {
+			t.Fatalf("the line does not show %q:\n%q", before, screen)
+		}
+		time.Sleep(10 * time.Millisecond)
+	}
+	if mid != "" {
+		f.typed(t, mid)
+		time.Sleep(50 * time.Millisecond)
+	}
+	ran := make(chan struct{})
+	p.RunAtPrompt(func(io.Writer) error {
+		work()
+		close(ran)
+		return nil
+	})
+	select {
+	case <-ran:
+	case <-time.After(5 * time.Second):
+		t.Fatal("the function of RunAtPrompt did not run while the line waited")
+	}
+	f.typed(t, after)
+	select {
+	case line := <-done:
+		return line
+	case <-time.After(5 * time.Second):
+		t.Fatalf("the line never came back, and the terminal got %q", f.output())
+	}
+	return ""
+}
+
 // TestRunAtPromptBeforeTheLine checks that what RunAtPrompt asked for while
 // no line was read runs before the next prompt is drawn (D87).
 func TestRunAtPromptBeforeTheLine(t *testing.T) {
@@ -435,5 +657,177 @@ func TestWithRowPromptReachesTheRows(t *testing.T) {
 	want = []string{"$ => select 'a", "~2'> b", "~3'> c';"}
 	if len(screen) < 3 || !slices.Equal(screen[:3], want) {
 		t.Errorf("after the prompt changed the rows are %q, want %q", screen, want)
+	}
+}
+
+// readLinePaced reads one line from s while the keys are typed on f, each
+// part as one read after its wait.
+func readLinePaced(t *testing.T, s *Prompt, f *fakeTerminal, parts ...pacedKey) (string, error) {
+	t.Helper()
+	type result struct {
+		line string
+		err  error
+	}
+	done := make(chan result, 1)
+	go func() {
+		line, err := s.ReadLine("$ ")
+		done <- result{line, err}
+	}()
+	for _, p := range parts {
+		time.Sleep(p.after)
+		if _, err := io.WriteString(f.keys, p.keys); err != nil {
+			t.Fatal(err)
+		}
+	}
+	select {
+	case r := <-done:
+		return r.line, r.err
+	case <-time.After(5 * time.Second):
+		t.Fatalf("the line never came back, and the terminal got %q", f.output())
+	}
+	return "", nil
+}
+
+// TestWithTerminalWaitsForTheRestOfASequence checks that a Session on a
+// Terminal reads the Delete key with its bytes 30 ms apart as Delete, as
+// readline does, which usql found it did not (D98, backlog 81).
+func TestWithTerminalWaitsForTheRestOfASequence(t *testing.T) {
+	f := newFakeTerminal()
+	p := newHostSession(t, f)
+	const ms = time.Millisecond
+	line, err := readLinePaced(t, p, f,
+		pacedKey{0, "select abc def\x02\x02\x02\x1b"},
+		pacedKey{30 * ms, "["}, pacedKey{30 * ms, "3"}, pacedKey{30 * ms, "~"}, pacedKey{30 * ms, "\r"})
+	if err != nil || line != "select abc ef" {
+		t.Errorf("the line is %q, %v, want %q", line, err, "select abc ef")
+	}
+}
+
+// TestKeyseqTimeoutCanBeSet checks that keyseq-timeout from an inputrc file,
+// from SetVariable and from ParseAndBind changes how long a sequence that is
+// bound and could go on waits, on a Session with a Terminal, and that
+// Variables and dump-variables show the wait in use (D98, backlog 68). The
+// values are read as bash 5.3's bind -v printed them: 0 for abc, and 250 for
+// 250x.
+func TestKeyseqTimeoutCanBeSet(t *testing.T) {
+	const ms = time.Millisecond
+	binds := `"\C-t": "XX"` + "\n" + `"\C-tq": "QQ"` + "\n" + `"\C-xv": dump-variables` + "\n"
+	for _, test := range []struct {
+		name string
+		rc   string // what the inputrc file sets
+		set  func(p *Prompt) error
+		gap  time.Duration
+		want string
+		vars string // what Variables and dump-variables show
+	}{
+		{"the default waits 500 ms", "", nil, 300 * ms, "aQQ", "500"},
+		{"an inputrc file", "set keyseq-timeout 100\n", nil, 300 * ms, "aXXq", "100"},
+		{"an inputrc file with 250x", "set keyseq-timeout 250x\n", nil, 300 * ms, "aXXq", "250"},
+		{"SetVariable", "", func(p *Prompt) error { return p.SetVariable("keyseq-timeout", "100") }, 300 * ms, "aXXq", "100"},
+		{"SetVariable with abc waits for a key", "", func(p *Prompt) error {
+			return p.SetVariable("keyseq-timeout", "abc")
+		}, 700 * ms, "aQQ", "0"},
+		{"ParseAndBind", "", func(p *Prompt) error { return p.ParseAndBind("set keyseq-timeout 100") }, 300 * ms, "aXXq", "100"},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			rc := filepath.Join(t.TempDir(), "inputrc")
+			if err := os.WriteFile(rc, []byte(binds+test.rc), 0o600); err != nil {
+				t.Fatal(err)
+			}
+			f := newFakeTerminal()
+			p := newHostSession(t, f, WithInputrcFile(rc))
+			if test.set != nil {
+				if err := test.set(p); err != nil {
+					t.Fatal(err)
+				}
+			}
+			if got := p.Variables()["keyseq-timeout"]; got != test.vars {
+				t.Errorf("Variables gives keyseq-timeout %q, want %q", got, test.vars)
+			}
+			line, err := readLinePaced(t, p, f,
+				pacedKey{0, "\x18v"}, pacedKey{50 * ms, "a\x14"}, pacedKey{test.gap, "q"}, pacedKey{50 * ms, "\r"})
+			if err != nil || line != test.want {
+				t.Errorf("the line is %q, %v, want %q", line, err, test.want)
+			}
+			if want := "keyseq-timeout is set to `" + test.vars + "'"; !strings.Contains(f.output(), want) {
+				t.Errorf("dump-variables did not print %q:\n%q", want, f.output())
+			}
+		})
+	}
+}
+
+// rowPromptOpts gives the rows after the first a prompt of 23 columns, and
+// breaks the line after "a".
+func rowPromptOpts() []Option {
+	return []Option{
+		WithRowPrompt(func(string) string { return strings.Repeat("Q", 21) + "> " }),
+		WithContinue(func(text string) bool { return text == "a" }),
+	}
+}
+
+// TestAResizeMeasuresTheRowsAsTheyWereDrawn checks that a resize finds the
+// first row of the line where the last draw left it, so that the draw after
+// it starts there and no row of the old draw stays on the screen. Each row
+// that rline drew spills over the rows of the new width on its own, as a
+// terminal that reflows its rows shows it, and the rows that a prompt wider
+// than the terminal wrapped onto spill with the first row of the text. The
+// line is drawn at 20 columns and the terminal goes to 10 (items 84, 89 and 122
+// of docs/BACKLOG.md).
+func TestAResizeMeasuresTheRowsAsTheyWereDrawn(t *testing.T) {
+	t.Parallel()
+	for _, tc := range []struct {
+		name, prompt, keys string
+		opts               []Option
+		up                 int
+	}{
+		// In readline's layout "$> " and 17 characters fill the first row,
+		// 20 fill the second, and the cursor waits on a third (D91). Each
+		// full row takes two rows of 10 columns, so the cursor is 4 rows
+		// below the first.
+		{"readline's layout", "$", strings.Repeat("a", 37), []Option{WithWrapMark(false)}, 4},
+		// The prompt is 26 columns, and fills one row on its own. With
+		// "abc" after it, the prompt and the text are 29 columns of one
+		// row as the terminal wrapped them, which take 3 rows of 10.
+		{"a wide prompt in readline's layout", strings.Repeat("p", 24), "abc", []Option{WithWrapMark(false)}, 2},
+		{"a wide prompt with the wrap mark", strings.Repeat("p", 24), "abc", nil, 2},
+		// The prompt of the second row is 23 columns, and fills one row on
+		// its own. With "b" after it, it is 24 columns of one row as the
+		// terminal wrapped them, which take 3 rows of 10 below the row of
+		// "$> a" (backlog item 122).
+		{"a wide row prompt in readline's layout", "$", "a\rb", append(rowPromptOpts(), WithWrapMark(false)), 3},
+		{"a wide row prompt with the wrap mark", "$", "a\rb", rowPromptOpts(), 3},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			f := newFakeTerminal()
+			f.cols = 20
+			p := newHostSession(t, f, tc.opts...)
+			done := make(chan struct{})
+			go func() {
+				defer close(done)
+				_, _ = p.ReadLine(tc.prompt)
+			}()
+			f.typed(t, tc.keys)
+			drawn := len(f.output())
+			f.mu.Lock()
+			f.cols = 10
+			f.mu.Unlock()
+			f.resized <- struct{}{}
+			deadline := time.Now().Add(5 * time.Second)
+			for len(f.output()) == drawn {
+				if time.Now().After(deadline) {
+					t.Fatal("nothing was drawn after the size changed")
+				}
+				time.Sleep(10 * time.Millisecond)
+			}
+			time.Sleep(20 * time.Millisecond)
+			after := f.output()[drawn:]
+			want := fmt.Sprintf("\r\x1b[%dA", tc.up)
+			if !strings.HasPrefix(after, want) {
+				t.Errorf("the draw after the resize starts with %q, want it to go up %d rows with %q", after, tc.up, want)
+			}
+			f.typed(t, "\r")
+			<-done
+		})
 	}
 }

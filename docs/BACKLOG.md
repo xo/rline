@@ -1,62 +1,37 @@
 # Backlog
 
-This is the work that is known and not done. Each item says where it came
-from. An item that waits on a choice names the open question in
-[PLAN.md](PLAN.md) that holds the choice. rline has no open issue and no
-open pull request of its own on 2026-09-27, so most items come from usql and
-from the documents in this folder.
+This is the work that is known and not done, and it is the queue for rline
+(D97 in [PLAN.md](PLAN.md)). The usql session and other peer sessions send
+their requests here, and each item says where it came from. An item that
+waits on a choice names the open question in [PLAN.md](PLAN.md) that holds
+the choice.
 
 When you finish an item, delete it here, and say in the commit which item it
 was.
 
 ## What usql needs first
 
-usql labels its line editor issues `readline`, and fourteen are open on
-2026-09-27. D35 in [PLAN.md](PLAN.md) makes that list the queue for this
-repository. [USQL.md](USQL.md) sorts the issues, and these items need
-something from rline before usql can fix them.
+D35 made the usql issues with the `readline` label the queue for this
+repository. Issues are switched off on `xo/usql`, and D97 makes this file
+the queue in their place. A request from the usql session goes in this
+section and names the session. [USQL.md](USQL.md) sorts the old issues as
+they were. None of them waits on rline on 2026-11-30.
 
-2. Explain why the first pager after startup behaves and later ones do not.
-   D48 added `Session.Release`, which gives the terminal to a child process
-   and takes it back, and usql/pager uses it. Check usql issue 508 again
-   with that pager. From: usql issue 508, and "Two programs reading one
-   terminal" in [USQL.md](USQL.md).
 ## Faults of rline's own
 
-83. On a terminal that does not send UTF-8, two bytes that happen to form a
-    UTF-8 character become one character in the line, and the line then
-    loses them on the way back (`TestBytesThatLookLikeUTF8AreMergedIntoOne`).
-    The fault is in isocline's QUTF-8 format, which turns a byte it cannot
-    read into a code point and then back into the same byte in the buffer.
-    A fix changes how the buffer holds such bytes. From: "common.c" in
-    [PORT.md](PORT.md), left out of the fixes under D68.
-84. A prompt that is wider than the terminal breaks the redraw. rline does
-    not count the rows that the prompt itself wraps onto, so each draw
-    starts one row lower and leaves the old rows on the screen. The prompt of
-    reverse-i-search is 22 columns before the search text, so a terminal 20
-    columns wide shows it on every key. readline counts those rows. From:
-    the tests of D71.
-85. A line of the inputrc file that `New` reads and that cannot be parsed
-    gives no notice. inputrc's parser reads on past it and keeps the fault,
-    and `ParseFile` returns nil, so `Notices` does not say why a binding
-    does nothing. `ReadInputrc` returns those faults. From: D76.
-86. Build a program that uses `WithTerminal` with TinyGo for js and wasm,
-    and for wasip2, in CI. D79 and D95 were checked by hand with TinyGo
-    0.44, and CI has no TinyGo, so a change that TinyGo cannot build would
-    go unseen until hail builds it. `TestNoSystemCallsUnderWASIP2` covers
-    only the build lines. From: D79 and D95.
-88. Test the wake of D87 on Windows. It waits on an event beside the
-    console, and only `go vet` for windows checked it here. From: D87.
-89. Measure the rows in readline's layout when the terminal is resized. With
-    `WithWrapMark(false)` the rows fill the terminal (D91), and a resize
-    still measures where they went as isocline lays them out, so that a row
-    of the old draw can stay on the screen. From: D91.
+134. inputrc v0.11.3 reads two kinds of value in another way than
+    readline 8.3. bash 5.3.20 showed these with `bind -v` on 2026-12-02.
+    First, bash takes one word for `isearch-terminators`, and single quotes
+    join words into it: `ab cd` gave `ab`, `'ab cd' ef` gave `ab cd`, and
+    `"ab cd"` gave `ab`. inputrc takes the rest of the line, so it gives
+    `ab cd` for each of the three. Second, bash keeps the single quotes of
+    a text variable: `set comment-begin 'x'` gave `'x'`, and
+    `set bell-style 'none'` was an error that left the style as it was.
+    inputrc removes the quotes, and gives `x` and `none`. Ken wants it
+    fixed in inputrc, and rline does not work around it. From: D129.
 
 ## New features
 
-9. History that filters by prefix on the up arrow, and a walk through the
-   history by query. Nobody has examined either yet. From: usql issues 72
-   and 320.
 11. Rewrite the history. D10 records that it is going to be rewritten. Three
     things wait for the rewrite. The file mode is settled: D21 stands, as
     readline does. One is an explicit access control list on Windows. One is
@@ -66,108 +41,30 @@ something from rline before usql can fix them.
 
 ## Tests that are missing
 
-12. The consumer contract layer, L5, does not exist. It is the layer that
-    holds usql issues 215, 414, 478 and 508 and the focus fault in place.
-    None of them has a test today. From: "What exists today, honestly" in
-    [TESTING.md](TESTING.md), and "What is not guarded" in
-    [USQL.md](USQL.md).
-13. The session layer, L2, has no name and no folder, so a new feature skips
-    it. From: [TESTING.md](TESTING.md).
-14. Resize, history search, undo as a property, the help screen, brace
-    matching across quotes, and the model layer of markup, palette reduction
-    and width. From: "The gaps, by feature" in [TESTING.md](TESTING.md).
-15. usql issue 414 is answered by the design of the history file and held by
-    no test. Keep it as a regression test. From: "Already answered here" in
-    [USQL.md](USQL.md).
-16. The static build in usql issue 546. The end-of-input path is measured
-    and does not spin. A static build that changes what `isTerminal` answers
-    is not tested. From: "Probably not this package" in [USQL.md](USQL.md).
-17. The markup parser has no fuzz test. Ken's first plan asked for one. From:
-    "Test method" in [PORT.md](PORT.md).
-18. Nothing records `generateCompletions` against the C. A driven test holds
-    it, and a recording says what the C did. From: "Tests that pass
-    without checking anything" in [LESSONS.md](LESSONS.md).
-19. No session is recorded on Windows. Recording needs a pseudo console from
-    `CreatePseudoConsole`, and nobody has written it. Until then CI skips
-    `TestGoldenSetIsPresent` there. From: "Continuous integration" in
-    [PLATFORMS.md](PLATFORMS.md).
 20. The example banner sets no background color, so a byte check of it
     cannot show a color that bleeds to the end of a row. It needs one line
     with a background left open, and a person to look. From: "What the
     banner does not watch" in [LESSONS.md](LESSONS.md).
+    The SQL example now has the command `\color`, which prints a row with
+    a background left open. The `uitest` session `background` types it
+    three times on a terminal of 8 rows, so that the screen scrolls. It ran
+    on 2026-12-02 in kitty, ghostty, wezterm, gnome-terminal, tmux and
+    foot, and the blue stopped at the end of the text in each. The pictures
+    and a README.txt are in /tmp/claude-1000/-home-ken-src-go-src-github-com-xo-rline/24c6c66d-619c-4aa6-b561-4fefea54517f/scratchpad/uitest/20/.
+    The item waits for Ken to look at them.
 21. `uitest` cannot time the completion menu, so that session compares
     nothing. On macOS and Windows it types on the shared desktop with a focus
     check, and has no private compositor. From: "Tests against a real
     terminal" in [LESSONS.md](LESSONS.md).
-
-## Found while this setup was written
-
-22. The repository has no `LICENSE` file. `ansi`, `internal/text` and
-    `internal/editor` derive from the C and carry no MIT notice. The
-    package comments of `rline` and `key` carry it for their own packages.
-    From: D5, which says that each file derived from the C carries the
-    notice.
-24. The receivers of `tty` are named `d`, and those of `keyDecoder` are named
-    `t`. Both are left from before `d08ea9a` renamed the types, when `tty`
-    was `ttyDevice` and `keyDecoder` was `tty`. A receiver is named for its
-    type.
-25. [USQL.md](USQL.md) says that thirteen usql issues are open, and fourteen
-    are open on 2026-09-27. usql issue 478 is closed. Count again against
-    usql before the section is relied on, as the section itself asks.
-26. The list in "Where things live" in [LAYOUT.md](LAYOUT.md) names
-    `tty.go` for reading keys. `d08ea9a` renamed that file `decoder.go`, and
-    `tty.go` does not exist. The list in AGENTS.md is correct.
-
-## Found while the transit example was written
-
-27. rline does not tell a highlighter what changed. It hands over the whole
-    text, so a highlighter that parses again from the old tree, as transit
-    asks, has to compare the text with the text before. `editBetween` in
-    `_examples/transit/main.go` does that. From: the transit example, which
-    Ken asked for as the test of the transit API.
-28. rline sorts the completions before it draws the menu, so a completer
-    cannot put the keywords before the other tokens. isocline pull request
-    39 adds a function to set the sort or turn it off, which is the same
-    idea. From: the transit example.
-29. No test in `_examples/transit` holds the rule that a node with the same
-    range as the node before it keeps the first style. No sample in seven
-    languages had two such nodes with different styles, so breaking the rule
-    changed nothing. From: the transit example.
-
-51. `_examples/transit` still writes `[ic-info]`, because its `go.mod`
-    requires a published rline that has only the old style names. Change it
-    to `[rline-info]` when the `go.mod` moves to a release with D49 in it.
-    From: D49.
-
-## Found when the examples moved
-
-30. Nothing vets or lints `_examples/sql` since D37 moved it, because
-    `./...` leaves out a folder whose name starts with an underscore. The
-    tests still build it. Naming the folder in the vet steps of CI and in
-    `tools/lint.sh` would put it back under both. From: D37.
-## Found while answering usql
-
-32. No test holds that a highlighter is given every row of the text.
-    `prompt.go` hands it `e.Input.String()`, which holds them all, and
-    "What rline offers usql" in [USQL.md](USQL.md) says that usql's
-    highlighting rests on it. From: a question from the usql session on
-    2026-10-01.
-## Found in phase 1 of the readline work
-
-39. `yank-nth-arg` and `yank-last-arg` split an earlier line at spaces.
-    readline splits it as the shell would, so a quoted word with a space in
-    it is one word there. No case records a quoted word yet. From: phase 1.
-40. `transpose-chars` with a numeric argument drags the character more than
-    one place in readline. Only the count of one is written and recorded.
-    From: phase 1.
-
-## Found while the keys moved to readline
-
-52. Nothing tests that a command that can do nothing rings the bell.
-    `runEditLoop` calls `term.bell` when `readline.Line.Bells` goes up, and
-    `term.bell` writes to `os.Stderr` itself, so a test cannot see it.
-    Breaking the call fails no test. From: backlog 41.
-
+    The session `completion-pick` types se, Tab and 2, and the line that
+    runs says whether the 2 picked the second word. On 2026-12-02 it ran 8
+    times in each of kitty, ghostty, wezterm, gnome-terminal, tmux and
+    foot, and the 2 picked the word in all 48 runs. The old flake was most
+    likely the dropped keys of wtype, which the key path had then. Ken must
+    say whether the session `completion` picks by number again and stops
+    being `Watch`. The pictures, the logs and a README.txt are in
+    /tmp/claude-1000/-home-ken-src-go-src-github-com-xo-rline/24c6c66d-619c-4aa6-b561-4fefea54517f/scratchpad/uitest/21/.
+    macOS and Windows still have no private compositor.
 ## Found while completion moved to readline
 
 65. Make the README GIF again with `contrib/make-demo-gif.sh`, and put it on
@@ -177,39 +74,9 @@ something from rline before usql can fix them.
     keeps a solid cursor without focus. The result line still wraps onto two
     rows, and a shorter statement would fix it. Ken will make the GIF later.
     From: the release of v0.2.0, and Ken's recording on 2026-10-30.
-## Found while search moved to readline
 
-60. In an incremental search, C-w adds the next word of the line to the
-    text searched for, and C-y adds the rest of the line. Neither is
-    recorded or written, so both end the search and run as commands. From:
-    backlog 47.
-61. In an incremental search, readline reads Esc as a prefix when more
-    input follows within a moment, so that M-f ends the search and moves
-    forward a word. The decoder now hands Esc and f over as two keys, so
-    the Esc ends the search and the f is typed. An arrow key arrives as one
-    key and works. From: backlog 47.
-
-## Found while every command of readline was added
-
-These come from 2026-10-30, when rline gained the 45 commands of readline
-8.3 that it did not have.
-
-68. `keyseq-timeout` is readline's default of 500 in `dump-variables` unless
-    an inputrc file sets it, although the decoder waits its own time. The
-    two colors of the active region now come from terminfo (D55). From: the
-    recordings of `dump-variables`, which the test matches by setting the
-    values that the probe's terminal gives.
-69. `tty-status` rings the bell. readline sends the terminal's status
-    character, which BSD and macOS have and Linux does not, so the probe on
-    Linux records nothing. Sending it needs a system call on those systems.
-    From: the recording of `tty-status`.
 ## Decided on 2026-10-30
 
-71. Which of isocline's sequences to read from terminfo (D55, D65). rline
-    reads the entry of `$TERM` and takes the two colors of the active region
-    from it, and the visible bell writes its `flash`. No sequence that
-    isocline writes has moved, because each one changes the recorded corpus.
-    D65 proposes which to move. From: D55.
 73. A strategy for character widths. go-runewidth and isocline's table
     disagree on 3870 code points. Three kinds are open: the Hangul medial
     vowels and final consonants, the tag characters in a flag, and the
@@ -226,6 +93,25 @@ These come from 2026-10-30, when rline gained the 45 commands of readline
     and runs a program in it. The terminal is xterm.js, so a harness could
     drive xterm.js itself in a browser or in `@xterm/headless` under Node.
     From: D60.
+    On 2026-12-02 this host had Node v22.23.5 and npm 12.2.3, and no copy
+    of `@xterm/headless`, `@xterm/xterm` or VS Code. So nothing ran. A
+    harness needs these four things:
+    1. The npm package `@xterm/headless`, pinned in a `package.json` and a
+       lock file in a folder of `uitest`, and installed with `npm ci`. It is
+       a dependency of the tests, and it needs a decision (D7).
+    2. A Node script that makes a `Terminal` of the size of the session,
+       writes each byte that the program draws to it with `write`, and
+       prints the rows of `buffer.active` and the place of the cursor after
+       each step. `@xterm/addon-serialize` can print the attributes too.
+    3. A pseudo-terminal for the program. `internal/capture` already runs a
+       program under one, so Go can run the program and send what it draws
+       to the script. `node-pty` would do it in Node, but it is a native
+       module that needs a C++ compiler.
+    4. Keys as xterm.js encodes them. `@xterm/headless` has no keyboard,
+       because the encoding of a key is in the DOM code of `@xterm/xterm`.
+       So the headless harness checks only what xterm.js draws. To check the
+       bytes of a key, `@xterm/xterm` must run in a browser, such as Chromium
+       driven by Playwright, which is a much larger dependency.
 75. No tmux or Windows session is blessed yet, and the blessed logs of the
     other terminals are stale, because the banner of `_examples/sql` changed
     after they were blessed. The format of the log did not change with D54.
@@ -233,52 +119,44 @@ These come from 2026-10-30, when rline gained the 45 commands of readline
     on 2026-10-30. A person looks at the logs and the screenshots, and then
     runs it again with `-update`. The four Windows entries were written
     without a Windows host, and have not run. From: D60.
+    Every session ran on 2026-12-02 in kitty, ghostty, wezterm,
+    gnome-terminal, tmux and foot, and nothing was blessed. Each of the 75
+    blessed logs differs from the new one. The first lines that differ are
+    the banner, and then each draw of the line without the prompt, which
+    rline has written once since D90. A diff of the files also shows the
+    repaints at the end that the harness drops before it compares, so the
+    output of a run names the lines that count. The new logs, a diff for
+    each and the pictures are in /tmp/claude-1000/-home-ken-src-go-src-github-com-xo-rline/24c6c66d-619c-4aa6-b561-4fefea54517f/scratchpad/uitest/75/,
+    with a README.txt. The first tmux runs found that the harness left
+    the tmux server running after each run, and the harness now ends it.
 
-## Found while terminfo was adopted
+## Found while the screen model learned to scroll
 
-76. A string variable that an inputrc file sets reaches the line as the file
-    wrote it, so `set active-region-end-color \e[0m` holds a backslash and an
-    e, and `dump-variables` prints it as `\\e[0m`. The mode strings of D53 and
-    `isearch-terminators` read their escapes. Which other string variables
-    readline reads the escapes of is to be recorded from readline 8.3 first.
-    From: D55.
-78. An empty `.rline_example_history.<number>` file, mode 0600, was left in
-    the root after a `uitest` run, twice on 2026-10-30. The history is saved
-    through a temporary file that is renamed over the old one, and a program
-    that the terminal kills between the two leaves the temporary file. A
-    signal handler that removes it, or a name that the next save cleans up,
-    would stop it. From: the `uitest` runs of D54 and D60.
+123. bash 5.3 leaves rows of a line taller than the terminal wrong on the
+    screen when the cursor moves off the rows that the screen shows: after
+    C-a or M-b, rows that hold text stayed empty, and a row of the prompt
+    showed one row too high. rline draws those rows as the line is.
+    `TestAPromptTallerThanTheTerminal` marks each such screen. Check them
+    in real terminal emulators with `uitest`. From: item 105.
+    The sessions `tall-text-*` and `tall-prompt-*` of `uitest` ran on
+    2026-12-02 in kitty, ghostty, wezterm, gnome-terminal, tmux and foot,
+    with the keys of two cases of that test, typed one at a time. bash
+    drew every row in each terminal, and rline's screens were the same as
+    bash's at every step. ghostty opened 16 columns wide and gnome-terminal
+    about 30, not 20. The pictures and a README.txt are in
+    /tmp/claude-1000/-home-ken-src-go-src-github-com-xo-rline/24c6c66d-619c-4aa6-b561-4fefea54517f/scratchpad/uitest/123/.
+    The item waits for Ken to look at them.
 
-## Found while bracketed paste was built
+## Found while TinyGo came into CI
 
-80. readline shows the active region in standout, from
-    `active-region-start-color` to `active-region-end-color`, while
-    `enable-active-region` is on. A paste is the active region until the next
-    key, and bash 5.3 draws it so. rline sets the mark as readline does but
-    draws no region. From: D66.
+114. Make sure that the first run of the job `tinygo` in CI passes, and
+    then delete this item. Nobody ran the build for wasip2 to its end. The
+    host had no wasm-tools, and the build stopped at the link. Nobody ran
+    the steps that download TinyGo and wasm-tools either. If the link
+    fails, look at the version of wasm-tools first. From: D115.
 
-## Found while the faults of v0.5.0 were fixed
+## Found while the consumer contract layer was built
 
-81. Wait longer for the rest of an escape sequence. The decoder waits 10 ms
-    for each byte after the first two of a sequence (`defaultEscTimeout` in
-    `decoder.go`). usql found on 2026-11-04 that the Delete key, `ESC [ 3 ~`,
-    with its bytes 30 ms apart was read as other keys, so that
-    `select abc def` became `select abc DEf`. readline waits for
-    `keyseq-timeout`, 500 ms by default, while the keys so far start a
-    sequence that is bound. From: the usql session.
-82. Count the columns of output that a program writes to `os.Stdout`
-    directly, or say more loudly that it must write through the `Prompt`.
-    D67 counts only what goes through the `Session`, so the first redraw
-    of a prompt after other output still writes over that output. From:
-    D67.
-
-## Found while vi mode was written
-
-64. readline acts on a lone Esc in vi insert mode after keyseq-timeout.
-    With readline's defaults, every sequence that starts with Esc decodes
-    to one key, so Esc is no prefix there and acts at once. An inputrc that
-    binds a sequence such as `\ex` in vi-insert makes Esc a prefix, and
-    rline then waits for the next key with no timeout. From: backlog 50.
 
 ## Found in isocline's open pull requests
 
@@ -287,16 +165,119 @@ isocline. Its `main` has no commit after the one that rline was ported from.
 
 56. The history could give a hint, as fish does: the rest of the newest
     entry that starts with what is typed, drawn as rline draws a completion
-    hint. It goes with items 9 and 11, and a hint of the program's own would
+    hint. It goes with item 11, and a hint of the program's own would
     need an API. From: isocline pull requests 22 and 42.
 
+## Found while rline learned to edit on a dumb terminal
+
+These came from hail's request of 2026-11-30, and from the runs of bash
+5.3.20 under a pseudo-terminal that D119, D120 and D121 rest on.
+
+## Found while horizontal-scroll-mode was built
+
+137. Check D126 in real terminal emulators with `uitest`: the row as it
+    scrolls, isocline's menu below the row, and a resize. Only a
+    pseudo-terminal and the screen model of the tests checked it. From:
+    D126.
+    The sessions `hscroll-rline` and `hscroll-bash` of `uitest` ran on
+    2026-12-02 in kitty, ghostty, wezterm, gnome-terminal, tmux and foot.
+    The row scrolled as bash's did, and isocline's menu opened below the
+    row and went away with Esc. After the resize to 24 columns the row
+    starts at another column than bash's, as D132 says. gnome-terminal does
+    not get narrower than about 34 columns. The pictures and a README.txt
+    are in /tmp/claude-1000/-home-ken-src-go-src-github-com-xo-rline/24c6c66d-619c-4aa6-b561-4fefea54517f/scratchpad/uitest/137/.
+    The item waits for Ken to look at them.
+
+## Found while the question and Ctrl-C came to follow bash
+
+These came from the runs of bash 5.3.20 that D134 rests on.
+
+140. Check D134 in real terminal emulators with `uitest`: the question on a
+    row of its own, and Ctrl-C on a line taller than the terminal, which
+    leaves an empty row below the screen as bash does. Only a
+    pseudo-terminal and the screen model of the tests checked it. From:
+    D134.
+    The sessions `tall-interrupt-*` and `question-*` of `uitest` ran on
+    2026-12-02 in kitty, ghostty, wezterm, gnome-terminal, tmux and foot,
+    against GNU bash 5.3.20 in the same terminal. In each, the question
+    was on a row of its own with the cursor after it, y, n and Ctrl-C drew
+    as in bash, and Ctrl-C on a line of 8 rows left one empty row before
+    the next prompt, as in bash. The pictures and a README.txt are in
+    /tmp/claude-1000/-home-ken-src-go-src-github-com-xo-rline/24c6c66d-619c-4aa6-b561-4fefea54517f/scratchpad/uitest/140/.
+    The item waits for Ken to look at them.
+
+## Found while a resize came into the recorded sessions
+
+These came from backlog items 118, 139 and 142, on 2026-12-02.
+
+144. `RecordScreens` cannot change the size of a console, and returns
+    `ErrUnsupported` for a step that does. So Windows does not record the
+    session `resize`. It needs `SetConsoleScreenBufferSize` and
+    `SetConsoleWindowInfo` in the order that makes the window fit the
+    buffer, and a run on Windows. Then add `windows` to the systems of
+    `resize`. From: item 118.
+145. In readline's layout rline ends each full row with a line break,
+    where bash lets the terminal wrap the row. When a terminal that
+    reflows its rows gets wider, it joins the rows of bash's line and not
+    those of rline's, so the first row of rline's old draw stays on the
+    screen, as D91 says. Two cases of
+    `TestAResizeAtTheQuestionDrawsTheLineAsBash` show it, and that test
+    lists them. From: item 139.
+146. A change of the rows alone draws nothing in rline, where bash 5.3
+    draws the line again, with the same bytes as for a change of the
+    width. The screen is the same. While the question before a list
+    waits, rline draws as bash does (D136). From: item 139.
+147. No test reaches the check in `refresh` that draws nothing while the
+    cursor is after the question before a list (D134). A build with the
+    check taken out passed every test of the package. From: item 139.
+
+## Found while macOS recorded the darwin set again
+
+These came from backlog item 148, on 2026-12-02. hail-macos (macOS 15.8.1,
+Intel) recorded the whole set of `internal/capture/testdata/darwin/` again
+with the recorder that waits out the query of the demo.
+
+149. The session `completion-menu` depends on the machine that records it,
+    as the old session `completion` did (item 142). It completes from the
+    file system and from the word list of the demo. On hail-macos the
+    recording lists `Frameworks/`, a folder in `/usr/local` that Homebrew
+    makes on an Intel Mac. On Linux no folder matched. Give the session an
+    input that completes from the word list of the demo alone, as
+    `completion-words` does with `/dev/null/`. Then record it again on
+    Linux, macOS and Windows, in one change, so that the three recordings
+    stay in step with the session. CI builds no demo, so it does not
+    replay these recordings. Nothing fails until a Mac with other folders
+    records the set again. From: item 148.
+
+## Found while the cursor learned to follow the terminal
+
+These came from backlog item 112 and D137, on 2026-12-03.
+
+150. Two places still count one column for each byte above 0x7f in a
+    locale of single bytes, where a terminal that reads UTF-8 shows é in
+    one column. First, the row of horizontal-scroll-mode (D126) moves right
+    with ESC [ C for each column. In C with the four meta variables of
+    /etc/inputrc, the keys "caf", é, " ok", M-b, M-b and C-e leave the
+    cursor in column 10 of the screen model, where the text ends in
+    column 9. bash moves the same way there (D126), but nothing measured
+    what bash does with such a byte in that mode, so run bash 5.3 first.
+    Second, a prompt that holds such bytes is measured one column for each
+    byte, and every row is drawn from the column that this gives. From:
+    D137.
+
 ## Known and not asked for
+
+- An encoding of more than one byte other than UTF-8, such as Big5,
+  EUC-JP or GB18030. readline reads the characters of such a locale, and
+  bash 5.3 read A4 A4 as one character of two columns in zh_TW.big5. rline
+  reads each byte as one character there (D111), because Go has no tables
+  for these encodings without a new dependency. From: D111.
 
 These are C functions with no option behind them in rline. The state that
 each one sets is already in place. None is built, because nobody asked.
 
-- `ic_enable_history_duplicates`, `ic_enable_completion_preview`,
-  `ic_set_tty_esc_delay` and the two prompt marker getters. From: "What the
-  C exposes and the port does not" in [PORT.md](PORT.md).
+- `ic_enable_completion_preview`, `ic_set_tty_esc_delay` and the two
+  prompt marker getters. From: "What the C exposes and the port does not"
+  in [PORT.md](PORT.md).
 - `ic_enable_color` and `ic_enable_beep`. The options set both when a
   `Session` is made, and nothing changes them afterwards. From: `159465c`.

@@ -47,6 +47,7 @@ func (ev *env) appendCompletion(e *editor.Editor, index, width int, numbered, se
 	if !ok {
 		return
 	}
+	display += ev.menuMark(index)
 	if numbered {
 		marker := " "
 		if selected {
@@ -101,7 +102,7 @@ func (ev *env) completionsMaxWidth(count int) int {
 			// The C measures a null display, which reads as nothing wide.
 			continue
 		}
-		w := ev.bb.columnWidth(display)
+		w := ev.bb.columnWidth(display) + len(ev.menuMark(i))
 		// An empty help adds nothing, where the C adds the two spaces it
 		// would be drawn behind. Same conflation as in appendCompletion.
 		if help != "" {
@@ -239,7 +240,7 @@ func (ev *env) drawMenu(e *editor.Editor) {
 		// then take it straight back out again. The line on screen and
 		// the line in the buffer are the same thing, so the undo stack is
 		// what keeps the real line safe while the menu is open.
-		if ev.complete(e, m.selected) {
+		if changed, _ := ev.complete(e, m.selected, true); changed {
 			e.UndoRestore(false)
 		}
 	} else {
@@ -251,6 +252,15 @@ func (ev *env) drawMenu(e *editor.Editor) {
 // selection draws the menu again. Any other key closes it, and a key that the
 // menu does not take is pushed back, so that the edit loop reads it next.
 func (ev *env) menuKey(e *editor.Editor, c key.Code) {
+	if c == key.None {
+		// No key came. A signal or a wake (D87) ended the wait, and Go's
+		// runtime sends a signal to preempt a goroutine, so this happens
+		// with no resize and no key. The menu stays open and is drawn
+		// again, which also fits it to a new width. The C closes the menu
+		// here, so the digit typed next went into the line instead.
+		ev.drawMenu(e)
+		return
+	}
 	m := ev.menu
 	e.Extra.Clear()
 
@@ -290,16 +300,14 @@ func (ev *env) menuKey(e *editor.Editor, c key.Code) {
 
 	case m.selected >= 0 && action == menuAccept:
 		c = 0
-		if ev.complete(e, m.selected) && ev.completeAutoTab {
-			// Try to complete again straight away.
-			ev.pushAutoTab()
-		}
+		// With WithAutoTab, this tries to complete again straight away.
+		ev.completeAndGoOn(e, m.selected)
 
 	case ev.completePreview && !c.IsVirtKey():
 		// The previewed entry is what the user was looking at, so typing
 		// anything else takes it and leaves the menu, and the key that
 		// was typed is handled by the edit loop afterwards.
-		ev.complete(e, m.selected)
+		ev.complete(e, m.selected, true)
 
 	case action == menuShowAll && m.count > 9:
 		c = 0
@@ -323,13 +331,18 @@ func (ev *env) showAllCompletions(e *editor.Editor, count *int, moreAvailable bo
 		// Ask for the rest of them before showing the list.
 		*count = ev.completions.generate(e.Input.String(), e.Pos, maxCompletionsToShow)
 	}
-	_, rc := ev.rowCol(e)
+	promptw, cpromptw := ev.promptWidth(e, false)
+	_, rc := ev.rowColAt(&e.Input, e.TermW, promptw, cpromptw, e.Pos)
+	start, _ := ev.screenRows(e, &e.Input, promptw, cpromptw, 0)
 	ev.clear(e)
+	// The list goes below the prompt, which starts on the first row of the
+	// line. The clear left the cursor at the start of a row.
+	ev.term.up(e.CurRow)
 	ev.writePrompt(e, 0, "", false)
 	ev.term.writeln("")
 	for i := range *count {
 		if display, _, ok := ev.completions.displayAt(i); ok {
-			ev.bb.println(display)
+			ev.bb.println(display + ev.menuMark(i))
 		}
 	}
 	if *count >= maxCompletionsToShow {
@@ -337,9 +350,19 @@ func (ev *env) showAllCompletions(e *editor.Editor, count *int, moreAvailable bo
 	} else {
 		ev.bb.print(fmt.Sprintf("[rline-info](%d possible completions)[/]\n", *count))
 	}
-	for range rc.Row + 1 {
+	// The line goes below the list, with room for the rows of the prompt and
+	// of the prompts of the rows after the first. A line in one row has one
+	// (D126).
+	rows := start[rc.Row] + 1
+	if ev.oneRow {
+		rows = 1
+	}
+	for range rows {
 		ev.term.write(" \n")
 	}
+	// The prompt is drawn again below the list, and the prompt above it is
+	// not where the line is (D90).
+	ev.drawnPrompt = ""
 	if ev.promptLines != "" {
 		// The whole prompt is drawn again below the list, as readline draws
 		// it below its own (D71).

@@ -11,6 +11,7 @@ import (
 	"slices"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/xo/rline/internal/editor"
 	"github.com/xo/rline/internal/text"
@@ -301,6 +302,105 @@ func TestHistorySaveWithoutAFileDoesNothing(t *testing.T) {
 	h.push("a")
 	if err := h.save(); err != nil {
 		t.Errorf("saving with no file gave %v, want no error", err)
+	}
+}
+
+// TestHistorySaveRemovesLeftovers checks that a save of the history file
+// removes the temporary files that an earlier save left beside it, when
+// they are more than an hour old, and nothing else (D105). The names that
+// stay only look like the names of os.CreateTemp: one has no number, one
+// has a letter in it, a leading zero, a sign, a number above 32 bits, more
+// after the number, no dot in front, or the name of another file. A file
+// that is too new stays, as it can belong to a save that runs now, and so
+// does a folder with the name of a leftover.
+func TestHistorySaveRemovesLeftovers(t *testing.T) {
+	t.Parallel()
+	dir := t.TempDir()
+	old := time.Now().Add(-2 * time.Hour)
+	removed := []string{".hist.0", ".hist.123", ".hist.4294967295"}
+	kept := []string{
+		".hist.", ".hist.12a", ".hist.0012", ".hist.-1", ".hist.+1",
+		".hist.4294967296", ".hist.123.tmp", "hist.123", ".hist2.123",
+		".other.123", ".hist..123",
+	}
+	for _, name := range append(slices.Clone(removed), kept...) {
+		path := filepath.Join(dir, name)
+		if err := os.WriteFile(path, nil, 0o600); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.Chtimes(path, old, old); err != nil {
+			t.Fatal(err)
+		}
+	}
+	// Too new by a minute.
+	recent := ".hist.456"
+	newer := time.Now().Add(-leftoverAge + time.Minute)
+	if err := os.WriteFile(filepath.Join(dir, recent), nil, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Chtimes(filepath.Join(dir, recent), newer, newer); err != nil {
+		t.Fatal(err)
+	}
+	folder := ".hist.789"
+	if err := os.Mkdir(filepath.Join(dir, folder), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Chtimes(filepath.Join(dir, folder), old, old); err != nil {
+		t.Fatal(err)
+	}
+	want := slices.Concat(kept, []string{recent, folder, "hist"})
+
+	h := &history{max: 8, name: filepath.Join(dir, "hist")}
+	h.push("a line")
+	if err := h.save(); err != nil {
+		t.Fatal(err)
+	}
+	entries, err := os.ReadDir(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	got := make([]string, 0, len(entries))
+	for _, e := range entries {
+		got = append(got, e.Name())
+	}
+	slices.Sort(got)
+	slices.Sort(want)
+	if !slices.Equal(got, want) {
+		t.Errorf("the folder holds %q after the save, want %q", got, want)
+	}
+}
+
+// TestTempNamesMatchCreateTemp checks that isTempName knows each name that
+// os.CreateTemp makes from the pattern of the history file, so that a
+// change to the names of Go does not leave leftovers unseen, and that it
+// puts the number in place of the last "*", as the documentation of
+// os.CreateTemp says (D105).
+func TestTempNamesMatchCreateTemp(t *testing.T) {
+	t.Parallel()
+	dir := t.TempDir()
+	pattern := tempPattern("hist")
+	for range 50 {
+		f, err := os.CreateTemp(dir, pattern)
+		if err != nil {
+			t.Fatal(err)
+		}
+		_ = f.Close()
+		if name := filepath.Base(f.Name()); !isTempName(name, pattern) {
+			t.Errorf("os.CreateTemp made %q from %q, and isTempName does not know it", name, pattern)
+		}
+	}
+	for _, tc := range []struct {
+		name, pattern string
+		want          bool
+	}{
+		{".a*b.123", ".a*b.", false},
+		{".a123b.", ".a*b.", true},
+		{".a*b.", ".a*b.", false},
+		{".ab.123", ".a*b.", false},
+	} {
+		if got := isTempName(tc.name, tc.pattern); got != tc.want {
+			t.Errorf("isTempName(%q, %q) is %t, want %t", tc.name, tc.pattern, got, tc.want)
+		}
 	}
 }
 

@@ -201,6 +201,505 @@ case-mb - 18 0 0 68c3a96c6c6f2077c3b6726c6420e282ac39
 case-mb 01 0 0 0 68c3a96c6c6f2077c3b6726c6420e282ac39
 case-mb 1b75 6 0 0 48c3894c4c4f2077c3b6726c6420e282ac39
 case-mb 1b63 13 0 0 48c3894c4c4f2057c3b6726c6420e282ac39
+case-invalid-byte - 9 0 0 6162e9636420e96667
+case-invalid-byte 01 0 0 0 6162e9636420e96667
+case-invalid-byte 1b75 2 0 0 4142e9636420e96667
+case-invalid-byte 1b6c 5 0 0 4142e9636420e96667
+case-invalid-byte 01 0 0 0 4142e9636420e96667
+case-invalid-byte 1b63 2 0 0 4162e9636420e96667
+case-invalid-byte 1b63 5 0 0 4162e9436420e96667
+case-invalid-first - 6 0 0 e9626320c344
+case-invalid-first 01 0 0 0 e9626320c344
+case-invalid-first 1b63 3 0 0 e9426320c344
+case-invalid-first 1b63 6 0 0 e9426320c344
+invalid-back-a - 4 0 0 61e942c3
+invalid-back-a 02 1 0 0 61e942c3
+invalid-back-a 02 0 0 0 61e942c3
+invalid-back-a 02 0 0 0 61e942c3
+invalid-back-a 02 0 0 0 61e942c3
+invalid-back-a 02 0 0 0 61e942c3
+invalid-forward-a - 4 0 0 61e942c3
+invalid-forward-a 01 0 0 0 61e942c3
+invalid-forward-a 06 1 0 0 61e942c3
+invalid-forward-a 06 2 0 0 61e942c3
+invalid-forward-a 06 3 0 0 61e942c3
+invalid-forward-a 06 4 0 0 61e942c3
+invalid-forward-a 06 4 0 0 61e942c3
+invalid-rubout-a - 4 0 0 61e942c3
+invalid-rubout-a 7f 1 0 0 61
+invalid-rubout-a 7f 0 0 0 -
+invalid-rubout-a 7f 0 0 0 -
+invalid-rubout-a 7f 0 0 0 -
+invalid-delete-a - 5 0 0 61e942c37a
+invalid-delete-a 01 0 0 0 61e942c37a
+invalid-delete-a 04 0 0 0 e942c37a
+invalid-delete-a 04 0 0 0 42c37a
+invalid-delete-a 04 0 0 0 c37a
+invalid-delete-a 04 0 0 0 7a
+invalid-back-b - 4 0 0 61e96263
+invalid-back-b 02 3 0 0 61e96263
+invalid-back-b 02 2 0 0 61e96263
+invalid-back-b 02 1 0 0 61e96263
+invalid-back-b 02 0 0 0 61e96263
+invalid-back-b 02 0 0 0 61e96263
+invalid-forward-b - 4 0 0 61e96263
+invalid-forward-b 01 0 0 0 61e96263
+invalid-forward-b 06 1 0 0 61e96263
+invalid-forward-b 06 2 0 0 61e96263
+invalid-forward-b 06 3 0 0 61e96263
+invalid-forward-b 06 4 0 0 61e96263
+invalid-forward-b 06 4 0 0 61e96263
+invalid-rubout-b - 4 0 0 61e96263
+invalid-rubout-b 7f 3 0 0 61e962
+invalid-rubout-b 7f 2 0 0 61e9
+invalid-rubout-b 7f 1 0 0 61
+invalid-rubout-b 7f 0 0 0 -
+invalid-delete-b - 5 0 0 61e962637a
+invalid-delete-b 01 0 0 0 61e962637a
+invalid-delete-b 04 0 0 0 e962637a
+invalid-delete-b 04 0 0 0 62637a
+invalid-delete-b 04 0 0 0 637a
+invalid-delete-b 04 0 0 0 7a
+invalid-back-c - 5 0 0 61e9c3a962
+invalid-back-c 02 4 0 0 61e9c3a962
+invalid-back-c 02 2 0 0 61e9c3a962
+invalid-back-c 02 1 0 0 61e9c3a962
+invalid-back-c 02 0 0 0 61e9c3a962
+invalid-back-c 02 0 0 0 61e9c3a962
+invalid-back-c 02 0 0 0 61e9c3a962
+invalid-forward-c - 5 0 0 61e9c3a962
+invalid-forward-c 01 0 0 0 61e9c3a962
+invalid-forward-c 06 1 0 0 61e9c3a962
+invalid-forward-c 06 2 0 0 61e9c3a962
+invalid-forward-c 06 4 0 0 61e9c3a962
+invalid-forward-c 06 5 0 0 61e9c3a962
+invalid-forward-c 06 5 0 0 61e9c3a962
+invalid-forward-c 06 5 0 0 61e9c3a962
+invalid-rubout-c - 5 0 0 61e9c3a962
+invalid-rubout-c 7f 4 0 0 61e9c3a9
+invalid-rubout-c 7f 2 0 0 61e9
+invalid-rubout-c 7f 1 0 0 61
+invalid-rubout-c 7f 0 0 0 -
+invalid-rubout-c 7f 0 0 0 -
+invalid-delete-c - 6 0 0 61e9c3a9627a
+invalid-delete-c 01 0 0 0 61e9c3a9627a
+invalid-delete-c 04 0 0 0 e9c3a9627a
+invalid-delete-c 04 0 0 0 c3a9627a
+invalid-delete-c 04 0 0 0 627a
+invalid-delete-c 04 0 0 0 7a
+invalid-delete-c 04 0 0 0 -
+invalid-back-d - 3 0 0 6162c3
+invalid-back-d 02 2 0 0 6162c3
+invalid-back-d 02 1 0 0 6162c3
+invalid-back-d 02 0 0 0 6162c3
+invalid-back-d 02 0 0 0 6162c3
+invalid-forward-d - 3 0 0 6162c3
+invalid-forward-d 01 0 0 0 6162c3
+invalid-forward-d 06 1 0 0 6162c3
+invalid-forward-d 06 2 0 0 6162c3
+invalid-forward-d 06 3 0 0 6162c3
+invalid-forward-d 06 3 0 0 6162c3
+invalid-rubout-d - 3 0 0 6162c3
+invalid-rubout-d 7f 2 0 0 6162
+invalid-rubout-d 7f 1 0 0 61
+invalid-rubout-d 7f 0 0 0 -
+invalid-delete-d - 4 0 0 6162c37a
+invalid-delete-d 01 0 0 0 6162c37a
+invalid-delete-d 04 0 0 0 62c37a
+invalid-delete-d 04 0 0 0 c37a
+invalid-delete-d 04 0 0 0 7a
+invalid-back-e - 3 0 0 61c362
+invalid-back-e 02 2 0 0 61c362
+invalid-back-e 02 1 0 0 61c362
+invalid-back-e 02 0 0 0 61c362
+invalid-back-e 02 0 0 0 61c362
+invalid-forward-e - 3 0 0 61c362
+invalid-forward-e 01 0 0 0 61c362
+invalid-forward-e 06 1 0 0 61c362
+invalid-forward-e 06 2 0 0 61c362
+invalid-forward-e 06 3 0 0 61c362
+invalid-forward-e 06 3 0 0 61c362
+invalid-rubout-e - 3 0 0 61c362
+invalid-rubout-e 7f 2 0 0 61c3
+invalid-rubout-e 7f 1 0 0 61
+invalid-rubout-e 7f 0 0 0 -
+invalid-delete-e - 4 0 0 61c3627a
+invalid-delete-e 01 0 0 0 61c3627a
+invalid-delete-e 04 0 0 0 c3627a
+invalid-delete-e 04 0 0 0 627a
+invalid-delete-e 04 0 0 0 7a
+invalid-back-f - 3 0 0 618062
+invalid-back-f 02 2 0 0 618062
+invalid-back-f 02 1 0 0 618062
+invalid-back-f 02 0 0 0 618062
+invalid-back-f 02 0 0 0 618062
+invalid-forward-f - 3 0 0 618062
+invalid-forward-f 01 0 0 0 618062
+invalid-forward-f 06 1 0 0 618062
+invalid-forward-f 06 2 0 0 618062
+invalid-forward-f 06 3 0 0 618062
+invalid-forward-f 06 3 0 0 618062
+invalid-rubout-f - 3 0 0 618062
+invalid-rubout-f 7f 2 0 0 6180
+invalid-rubout-f 7f 1 0 0 61
+invalid-rubout-f 7f 0 0 0 -
+invalid-delete-f - 4 0 0 6180627a
+invalid-delete-f 01 0 0 0 6180627a
+invalid-delete-f 04 0 0 0 80627a
+invalid-delete-f 04 0 0 0 627a
+invalid-delete-f 04 0 0 0 7a
+invalid-back-g - 3 0 0 e96162
+invalid-back-g 02 2 0 0 e96162
+invalid-back-g 02 1 0 0 e96162
+invalid-back-g 02 0 0 0 e96162
+invalid-back-g 02 0 0 0 e96162
+invalid-forward-g - 3 0 0 e96162
+invalid-forward-g 01 0 0 0 e96162
+invalid-forward-g 06 1 0 0 e96162
+invalid-forward-g 06 2 0 0 e96162
+invalid-forward-g 06 3 0 0 e96162
+invalid-forward-g 06 3 0 0 e96162
+invalid-rubout-g - 3 0 0 e96162
+invalid-rubout-g 7f 2 0 0 e961
+invalid-rubout-g 7f 1 0 0 e9
+invalid-rubout-g 7f 0 0 0 -
+invalid-delete-g - 4 0 0 e961627a
+invalid-delete-g 01 0 0 0 e961627a
+invalid-delete-g 04 0 0 0 61627a
+invalid-delete-g 04 0 0 0 627a
+invalid-delete-g 04 0 0 0 7a
+invalid-back-h - 4 0 0 61e28262
+invalid-back-h 02 3 0 0 61e28262
+invalid-back-h 02 1 0 0 61e28262
+invalid-back-h 02 0 0 0 61e28262
+invalid-back-h 02 0 0 0 61e28262
+invalid-back-h 02 0 0 0 61e28262
+invalid-forward-h - 4 0 0 61e28262
+invalid-forward-h 01 0 0 0 61e28262
+invalid-forward-h 06 1 0 0 61e28262
+invalid-forward-h 06 2 0 0 61e28262
+invalid-forward-h 06 3 0 0 61e28262
+invalid-forward-h 06 4 0 0 61e28262
+invalid-forward-h 06 4 0 0 61e28262
+invalid-rubout-h - 4 0 0 61e28262
+invalid-rubout-h 7f 3 0 0 61e282
+invalid-rubout-h 7f 1 0 0 61
+invalid-rubout-h 7f 0 0 0 -
+invalid-rubout-h 7f 0 0 0 -
+invalid-delete-h - 5 0 0 61e282627a
+invalid-delete-h 01 0 0 0 61e282627a
+invalid-delete-h 04 0 0 0 e282627a
+invalid-delete-h 04 0 0 0 82627a
+invalid-delete-h 04 0 0 0 627a
+invalid-delete-h 04 0 0 0 7a
+invalid-back-i - 4 0 0 e96162c3
+invalid-back-i 02 0 0 0 e96162c3
+invalid-back-i 02 0 0 0 e96162c3
+invalid-back-i 02 0 0 0 e96162c3
+invalid-back-i 02 0 0 0 e96162c3
+invalid-back-i 02 0 0 0 e96162c3
+invalid-back-j - 4 0 0 61e96280
+invalid-back-j 02 1 0 0 61e96280
+invalid-back-j 02 0 0 0 61e96280
+invalid-back-j 02 0 0 0 61e96280
+invalid-back-j 02 0 0 0 61e96280
+invalid-back-j 02 0 0 0 61e96280
+invalid-back-k - 5 0 0 61e96263c3
+invalid-back-k 02 1 0 0 61e96263c3
+invalid-back-k 02 0 0 0 61e96263c3
+invalid-back-k 02 0 0 0 61e96263c3
+invalid-back-k 02 0 0 0 61e96263c3
+invalid-back-k 02 0 0 0 61e96263c3
+invalid-back-k 02 0 0 0 61e96263c3
+invalid-back-l - 7 0 0 61e96220e963c3
+invalid-back-l 02 4 0 0 61e96220e963c3
+invalid-back-l 02 3 0 0 61e96220e963c3
+invalid-back-l 02 2 0 0 61e96220e963c3
+invalid-back-l 02 1 0 0 61e96220e963c3
+invalid-back-l 02 0 0 0 61e96220e963c3
+invalid-back-l 02 0 0 0 61e96220e963c3
+invalid-back-l 02 0 0 0 61e96220e963c3
+invalid-back-l 02 0 0 0 61e96220e963c3
+invalid-back-m - 4 0 0 6162c3c3
+invalid-back-m 02 2 0 0 6162c3c3
+invalid-back-m 02 1 0 0 6162c3c3
+invalid-back-m 02 0 0 0 6162c3c3
+invalid-back-m 02 0 0 0 6162c3c3
+invalid-back-m 02 0 0 0 6162c3c3
+invalid-back-n - 5 0 0 61c3a962c3
+invalid-back-n 02 1 0 0 61c3a962c3
+invalid-back-n 02 0 0 0 61c3a962c3
+invalid-back-n 02 0 0 0 61c3a962c3
+invalid-back-n 02 0 0 0 61c3a962c3
+invalid-back-n 02 0 0 0 61c3a962c3
+invalid-back-n 02 0 0 0 61c3a962c3
+invalid-back-o - 4 0 0 612062c3
+invalid-back-o 02 3 0 0 612062c3
+invalid-back-o 02 2 0 0 612062c3
+invalid-back-o 02 1 0 0 612062c3
+invalid-back-o 02 0 0 0 612062c3
+invalid-back-o 02 0 0 0 612062c3
+invalid-back-p e9e9 2 0 0 e9e9
+invalid-back-p 02 0 0 0 e9e9
+invalid-back-p 02 0 0 0 e9e9
+invalid-back-p 02 0 0 0 e9e9
+invalid-back-q - 3 0 0 61e9e9
+invalid-back-q 02 1 0 0 61e9e9
+invalid-back-q 02 0 0 0 61e9e9
+invalid-back-q 02 0 0 0 61e9e9
+invalid-back-q 02 0 0 0 61e9e9
+invalid-back-r - 7 0 0 61e962c3a963c3
+invalid-back-r 02 3 0 0 61e962c3a963c3
+invalid-back-r 02 2 0 0 61e962c3a963c3
+invalid-back-r 02 1 0 0 61e962c3a963c3
+invalid-back-r 02 0 0 0 61e962c3a963c3
+invalid-back-r 02 0 0 0 61e962c3a963c3
+invalid-back-r 02 0 0 0 61e962c3a963c3
+invalid-back-r 02 0 0 0 61e962c3a963c3
+invalid-back-r 02 0 0 0 61e962c3a963c3
+invalid-back-s - 3 0 0 8062c3
+invalid-back-s 02 2 0 0 8062c3
+invalid-back-s 02 1 0 0 8062c3
+invalid-back-s 02 0 0 0 8062c3
+invalid-back-s 02 0 0 0 8062c3
+invalid-back-t - 5 0 0 c361e26280
+invalid-back-t 02 2 0 0 c361e26280
+invalid-back-t 02 1 0 0 c361e26280
+invalid-back-t 02 0 0 0 c361e26280
+invalid-back-t 02 0 0 0 c361e26280
+invalid-back-t 02 0 0 0 c361e26280
+invalid-back-t 02 0 0 0 c361e26280
+invalid-back-u - 4 0 0 61c3a9a9
+invalid-back-u 02 1 0 0 61c3a9a9
+invalid-back-u 02 0 0 0 61c3a9a9
+invalid-back-u 02 0 0 0 61c3a9a9
+invalid-back-u 02 0 0 0 61c3a9a9
+invalid-back-u 02 0 0 0 61c3a9a9
+invalid-back-v - 5 0 0 c3a9618080
+invalid-back-v 02 0 0 0 c3a9618080
+invalid-back-v 02 0 0 0 c3a9618080
+invalid-back-v 02 0 0 0 c3a9618080
+invalid-back-v 02 0 0 0 c3a9618080
+invalid-back-v 02 0 0 0 c3a9618080
+invalid-back-v 02 0 0 0 c3a9618080
+invalid-back-w - 7 0 0 c361e282ac62c3
+invalid-back-w 02 2 0 0 c361e282ac62c3
+invalid-back-w 02 1 0 0 c361e282ac62c3
+invalid-back-w 02 0 0 0 c361e282ac62c3
+invalid-back-w 02 0 0 0 c361e282ac62c3
+invalid-back-w 02 0 0 0 c361e282ac62c3
+invalid-back-w 02 0 0 0 c361e282ac62c3
+invalid-back-w 02 0 0 0 c361e282ac62c3
+invalid-back-w 02 0 0 0 c361e282ac62c3
+invalid-back-x - 5 0 0 e9618062c3
+invalid-back-x 02 0 0 0 e9618062c3
+invalid-back-x 02 0 0 0 e9618062c3
+invalid-back-x 02 0 0 0 e9618062c3
+invalid-back-x 02 0 0 0 e9618062c3
+invalid-back-x 02 0 0 0 e9618062c3
+invalid-back-x 02 0 0 0 e9618062c3
+invalid-back-y - 5 0 0 c361c36280
+invalid-back-y 02 2 0 0 c361c36280
+invalid-back-y 02 1 0 0 c361c36280
+invalid-back-y 02 0 0 0 c361c36280
+invalid-back-y 02 0 0 0 c361c36280
+invalid-back-y 02 0 0 0 c361c36280
+invalid-back-y 02 0 0 0 c361c36280
+invalid-forward-y - 5 0 0 c361c36280
+invalid-forward-y 01 0 0 0 c361c36280
+invalid-forward-y 06 1 0 0 c361c36280
+invalid-forward-y 06 2 0 0 c361c36280
+invalid-forward-y 06 3 0 0 c361c36280
+invalid-forward-y 06 4 0 0 c361c36280
+invalid-forward-y 06 5 0 0 c361c36280
+invalid-forward-y 06 5 0 0 c361c36280
+invalid-back-z - 4 0 0 61806280
+invalid-back-z 02 3 0 0 61806280
+invalid-back-z 02 2 0 0 61806280
+invalid-back-z 02 1 0 0 61806280
+invalid-back-z 02 0 0 0 61806280
+invalid-back-z 02 0 0 0 61806280
+invalid-forward-z - 4 0 0 61806280
+invalid-forward-z 01 0 0 0 61806280
+invalid-forward-z 06 1 0 0 61806280
+invalid-forward-z 06 2 0 0 61806280
+invalid-forward-z 06 3 0 0 61806280
+invalid-forward-z 06 4 0 0 61806280
+invalid-forward-z 06 4 0 0 61806280
+invalid-back-ff - 4 0 0 61f862c3
+invalid-back-ff 02 1 0 0 61f862c3
+invalid-back-ff 02 0 0 0 61f862c3
+invalid-back-ff 02 0 0 0 61f862c3
+invalid-back-ff 02 0 0 0 61f862c3
+invalid-back-ff 02 0 0 0 61f862c3
+invalid-forward-ff - 4 0 0 61f862c3
+invalid-forward-ff 01 0 0 0 61f862c3
+invalid-forward-ff 06 1 0 0 61f862c3
+invalid-forward-ff 06 2 0 0 61f862c3
+invalid-forward-ff 06 3 0 0 61f862c3
+invalid-forward-ff 06 4 0 0 61f862c3
+invalid-forward-ff 06 4 0 0 61f862c3
+invalid-back-fe - 4 0 0 61fe62c3
+invalid-back-fe 02 1 0 0 61fe62c3
+invalid-back-fe 02 0 0 0 61fe62c3
+invalid-back-fe 02 0 0 0 61fe62c3
+invalid-back-fe 02 0 0 0 61fe62c3
+invalid-back-fe 02 0 0 0 61fe62c3
+invalid-forward-fe - 4 0 0 61fe62c3
+invalid-forward-fe 01 0 0 0 61fe62c3
+invalid-forward-fe 06 1 0 0 61fe62c3
+invalid-forward-fe 06 2 0 0 61fe62c3
+invalid-forward-fe 06 3 0 0 61fe62c3
+invalid-forward-fe 06 4 0 0 61fe62c3
+invalid-forward-fe 06 4 0 0 61fe62c3
+invalid-back-c0 - 4 0 0 61c08062
+invalid-back-c0 02 3 0 0 61c08062
+invalid-back-c0 02 1 0 0 61c08062
+invalid-back-c0 02 0 0 0 61c08062
+invalid-back-c0 02 0 0 0 61c08062
+invalid-back-c0 02 0 0 0 61c08062
+invalid-forward-c0 - 4 0 0 61c08062
+invalid-forward-c0 01 0 0 0 61c08062
+invalid-forward-c0 06 1 0 0 61c08062
+invalid-forward-c0 06 2 0 0 61c08062
+invalid-forward-c0 06 3 0 0 61c08062
+invalid-forward-c0 06 4 0 0 61c08062
+invalid-forward-c0 06 4 0 0 61c08062
+invalid-back-ed - 5 0 0 61eda08062
+invalid-back-ed 02 4 0 0 61eda08062
+invalid-back-ed 02 1 0 0 61eda08062
+invalid-back-ed 02 0 0 0 61eda08062
+invalid-back-ed 02 0 0 0 61eda08062
+invalid-back-ed 02 0 0 0 61eda08062
+invalid-back-ed 02 0 0 0 61eda08062
+invalid-forward-ed - 5 0 0 61eda08062
+invalid-forward-ed 01 0 0 0 61eda08062
+invalid-forward-ed 06 1 0 0 61eda08062
+invalid-forward-ed 06 2 0 0 61eda08062
+invalid-forward-ed 06 3 0 0 61eda08062
+invalid-forward-ed 06 4 0 0 61eda08062
+invalid-forward-ed 06 5 0 0 61eda08062
+invalid-forward-ed 06 5 0 0 61eda08062
+invalid-back-cc 8080 2 0 0 8080
+invalid-back-cc 02 1 0 0 8080
+invalid-back-cc 02 0 0 0 8080
+invalid-back-cc 02 0 0 0 8080
+invalid-words-letter - 6 0 0 7820c3a962c3
+invalid-words-letter 1b62 2 0 0 7820c3a962c3
+invalid-words-letter 1b62 0 0 0 7820c3a962c3
+invalid-words-letter 1b62 0 0 0 7820c3a962c3
+invalid-words - 11 0 0 6162e9636420e9206566c3
+invalid-words 1b62 3 0 0 6162e9636420e9206566c3
+invalid-words 1b62 0 0 0 6162e9636420e9206566c3
+invalid-words 1b62 0 0 0 6162e9636420e9206566c3
+invalid-words 1b62 0 0 0 6162e9636420e9206566c3
+invalid-words 1b66 2 0 0 6162e9636420e9206566c3
+invalid-words 1b66 5 0 0 6162e9636420e9206566c3
+invalid-words 1b66 10 0 0 6162e9636420e9206566c3
+invalid-words 1b66 11 0 0 6162e9636420e9206566c3
+invalid-transpose - 4 0 0 61e96263
+invalid-transpose 01 0 0 0 61e96263
+invalid-transpose 06 1 0 0 61e96263
+invalid-transpose 14 2 0 0 e9616263
+invalid-transpose 14 3 0 0 e9626163
+do-lowercase-version - 32 0 0 68656c6c6f20776f726c642c20666f6f2d626172202062617a5f717578203432
+do-lowercase-version 01 0 0 0 68656c6c6f20776f726c642c20666f6f2d626172202062617a5f717578203432
+do-lowercase-version 1b43 5 0 0 48656c6c6f20776f726c642c20666f6f2d626172202062617a5f717578203432
+do-lowercase-version 1b55 11 0 0 48656c6c6f20574f524c442c20666f6f2d626172202062617a5f717578203432
+do-lowercase-version 1b46 16 0 0 48656c6c6f20574f524c442c20666f6f2d626172202062617a5f717578203432
+do-lowercase-version 1855 16 0 0 48656c6c6f20574f524c442c20666f6f2d626172202062617a5f717578203432
+transpose-chars-arg - 8 0 0 6162636465666768
+transpose-chars-arg 01 0 0 0 6162636465666768
+transpose-chars-arg 06 1 0 0 6162636465666768
+transpose-chars-arg 06 2 0 0 6162636465666768
+transpose-chars-arg 1b33 2 0 0 6162636465666768
+prompt transpose-chars-arg 286172673a20332920
+transpose-chars-arg 14 5 0 0 6163646562666768
+transpose-chars-arg-past-end - 8 0 0 6162636465666768
+transpose-chars-arg-past-end 02 7 0 0 6162636465666768
+transpose-chars-arg-past-end 02 6 0 0 6162636465666768
+transpose-chars-arg-past-end 02 5 0 0 6162636465666768
+transpose-chars-arg-past-end 1b35 5 0 0 6162636465666768
+prompt transpose-chars-arg-past-end 286172673a20352920
+transpose-chars-arg-past-end 14 8 0 0 6162636466676865
+transpose-chars-arg-to-end - 8 0 0 6162636465666768
+transpose-chars-arg-to-end 02 7 0 0 6162636465666768
+transpose-chars-arg-to-end 02 6 0 0 6162636465666768
+transpose-chars-arg-to-end 02 5 0 0 6162636465666768
+transpose-chars-arg-to-end 1b33 5 0 0 6162636465666768
+prompt transpose-chars-arg-to-end 286172673a20332920
+transpose-chars-arg-to-end 14 8 0 0 6162636466676865
+transpose-chars-arg-at-end - 8 0 0 6162636465666768
+transpose-chars-arg-at-end 1b32 8 0 0 6162636465666768
+prompt transpose-chars-arg-at-end 286172673a20322920
+transpose-chars-arg-at-end 14 8 0 0 6162636465666867
+transpose-chars-arg-at-start - 8 0 0 6162636465666768
+transpose-chars-arg-at-start 01 0 0 0 6162636465666768
+transpose-chars-arg-at-start 1b32 0 0 0 6162636465666768
+prompt transpose-chars-arg-at-start 286172673a20322920
+transpose-chars-arg-at-start 14 0 0 0 6162636465666768
+transpose-chars-arg-negative - 8 0 0 6162636465666768
+transpose-chars-arg-negative 02 7 0 0 6162636465666768
+transpose-chars-arg-negative 02 6 0 0 6162636465666768
+transpose-chars-arg-negative 02 5 0 0 6162636465666768
+transpose-chars-arg-negative 1b2d 5 0 0 6162636465666768
+prompt transpose-chars-arg-negative 286172673a202d312920
+transpose-chars-arg-negative 14 5 0 0 6162636465666768
+transpose-chars-arg-negative-2 - 8 0 0 6162636465666768
+transpose-chars-arg-negative-2 02 7 0 0 6162636465666768
+transpose-chars-arg-negative-2 02 6 0 0 6162636465666768
+transpose-chars-arg-negative-2 02 5 0 0 6162636465666768
+transpose-chars-arg-negative-2 1b2d 5 0 0 6162636465666768
+prompt transpose-chars-arg-negative-2 286172673a202d312920
+transpose-chars-arg-negative-2 32 5 0 0 6162636465666768
+prompt transpose-chars-arg-negative-2 286172673a202d322920
+transpose-chars-arg-negative-2 14 5 0 0 6162636465666768
+transpose-chars-arg-negative-past-start - 8 0 0 6162636465666768
+transpose-chars-arg-negative-past-start 01 0 0 0 6162636465666768
+transpose-chars-arg-negative-past-start 06 1 0 0 6162636465666768
+transpose-chars-arg-negative-past-start 06 2 0 0 6162636465666768
+transpose-chars-arg-negative-past-start 1b2d 2 0 0 6162636465666768
+prompt transpose-chars-arg-negative-past-start 286172673a202d312920
+transpose-chars-arg-negative-past-start 35 2 0 0 6162636465666768
+prompt transpose-chars-arg-negative-past-start 286172673a202d352920
+transpose-chars-arg-negative-past-start 14 2 0 0 6162636465666768
+transpose-chars-arg-negative-at-end - 8 0 0 6162636465666768
+transpose-chars-arg-negative-at-end 1b2d 8 0 0 6162636465666768
+prompt transpose-chars-arg-negative-at-end 286172673a202d312920
+transpose-chars-arg-negative-at-end 32 8 0 0 6162636465666768
+prompt transpose-chars-arg-negative-at-end 286172673a202d322920
+transpose-chars-arg-negative-at-end 14 8 0 0 6162636465666867
+transpose-chars-arg-zero - 8 0 0 6162636465666768
+transpose-chars-arg-zero 02 7 0 0 6162636465666768
+transpose-chars-arg-zero 02 6 0 0 6162636465666768
+transpose-chars-arg-zero 1b30 6 0 0 6162636465666768
+prompt transpose-chars-arg-zero 286172673a20302920
+transpose-chars-arg-zero 14 6 0 0 6162636465666768
+transpose-chars-arg-mb - 18 0 0 68c3a96c6c6f2077c3b6726c6420e282ac39
+transpose-chars-arg-mb 01 0 0 0 68c3a96c6c6f2077c3b6726c6420e282ac39
+transpose-chars-arg-mb 06 1 0 0 68c3a96c6c6f2077c3b6726c6420e282ac39
+transpose-chars-arg-mb 1b33 1 0 0 68c3a96c6c6f2077c3b6726c6420e282ac39
+prompt transpose-chars-arg-mb 286172673a20332920
+transpose-chars-arg-mb 14 5 0 0 c3a96c6c686f2077c3b6726c6420e282ac39
+transpose-chars-arg-undo - 8 0 0 6162636465666768
+transpose-chars-arg-undo 01 0 0 0 6162636465666768
+transpose-chars-arg-undo 06 1 0 0 6162636465666768
+transpose-chars-arg-undo 1b34 1 0 0 6162636465666768
+prompt transpose-chars-arg-undo 286172673a20342920
+transpose-chars-arg-undo 14 5 0 0 6263646561666768
+transpose-chars-arg-undo 1f 1 0 0 6162636465666768
+transpose-chars-arg-negative-undo - 8 0 0 6162636465666768
+transpose-chars-arg-negative-undo 02 7 0 0 6162636465666768
+transpose-chars-arg-negative-undo 02 6 0 0 6162636465666768
+transpose-chars-arg-negative-undo 1b2d 6 0 0 6162636465666768
+prompt transpose-chars-arg-negative-undo 286172673a202d312920
+transpose-chars-arg-negative-undo 14 6 0 0 6162636465666768
+transpose-chars-arg-negative-undo 1f 6 0 0 6162636465666768
+transpose-chars-arg-zero-at-end - 8 0 0 6162636465666768
+transpose-chars-arg-zero-at-end 1b30 8 0 0 6162636465666768
+prompt transpose-chars-arg-zero-at-end 286172673a20302920
+transpose-chars-arg-zero-at-end 14 8 0 0 6162636465666768
+transpose-chars-arg-zero-at-end 1f 0 0 0 -
 arg-fchar - 32 0 0 68656c6c6f20776f726c642c20666f6f2d626172202062617a5f717578203432
 arg-fchar 01 0 0 0 68656c6c6f20776f726c642c20666f6f2d626172202062617a5f717578203432
 arg-fchar 1b33 0 0 0 68656c6c6f20776f726c642c20666f6f2d626172202062617a5f717578203432
@@ -347,6 +846,910 @@ history yank-nth-arg 73656c65637420612066726f6d2062
 yank-nth-arg 1b32 0 0 0 -
 prompt yank-nth-arg 286172673a20322920
 yank-nth-arg 1b19 4 0 0 66726f6d
+history yank-arg-quoted 6563686f20226120622220276320642720655c20662067
+yank-arg-quoted 1b30 0 0 0 -
+prompt yank-arg-quoted 286172673a20302920
+yank-arg-quoted 1b19 4 0 0 6563686f
+yank-arg-quoted 2c 5 0 0 6563686f2c
+yank-arg-quoted 1b31 5 0 0 6563686f2c
+prompt yank-arg-quoted 286172673a20312920
+yank-arg-quoted 1b19 10 5 0 6563686f2c2261206222
+yank-arg-quoted 2c 11 5 0 6563686f2c22612062222c
+yank-arg-quoted 1b32 11 5 0 6563686f2c22612062222c
+prompt yank-arg-quoted 286172673a20322920
+yank-arg-quoted 1b19 16 11 0 6563686f2c22612062222c2763206427
+yank-arg-quoted 2c 17 11 0 6563686f2c22612062222c27632064272c
+yank-arg-quoted 1b33 17 11 0 6563686f2c22612062222c27632064272c
+prompt yank-arg-quoted 286172673a20332920
+yank-arg-quoted 1b19 21 17 0 6563686f2c22612062222c27632064272c655c2066
+yank-arg-quoted 2c 22 17 0 6563686f2c22612062222c27632064272c655c20662c
+yank-arg-quoted 1b34 22 17 0 6563686f2c22612062222c27632064272c655c20662c
+prompt yank-arg-quoted 286172673a20342920
+yank-arg-quoted 1b19 23 22 0 6563686f2c22612062222c27632064272c655c20662c67
+yank-arg-quoted 2c 24 22 0 6563686f2c22612062222c27632064272c655c20662c672c
+yank-arg-quoted 1b35 24 22 0 6563686f2c22612062222c27632064272c655c20662c672c
+prompt yank-arg-quoted 286172673a20352920
+yank-arg-quoted 1b19 24 22 0 6563686f2c22612062222c27632064272c655c20662c672c
+yank-arg-quoted 2c 25 22 0 6563686f2c22612062222c27632064272c655c20662c672c2c
+yank-arg-quoted 1b2e 26 25 0 6563686f2c22612062222c27632064272c655c20662c672c2c67
+history yank-arg-operators 6c7320613b6563686f20627c77633e6f757420323e263120262678
+yank-arg-operators 1b31 0 0 0 -
+prompt yank-arg-operators 286172673a20312920
+yank-arg-operators 1b19 1 0 0 61
+yank-arg-operators 2c 2 0 0 612c
+yank-arg-operators 1b32 2 0 0 612c
+prompt yank-arg-operators 286172673a20322920
+yank-arg-operators 1b19 3 2 0 612c3b
+yank-arg-operators 2c 4 2 0 612c3b2c
+yank-arg-operators 1b33 4 2 0 612c3b2c
+prompt yank-arg-operators 286172673a20332920
+yank-arg-operators 1b19 8 4 0 612c3b2c6563686f
+yank-arg-operators 2c 9 4 0 612c3b2c6563686f2c
+yank-arg-operators 1b34 9 4 0 612c3b2c6563686f2c
+prompt yank-arg-operators 286172673a20342920
+yank-arg-operators 1b19 10 9 0 612c3b2c6563686f2c62
+yank-arg-operators 2c 11 9 0 612c3b2c6563686f2c622c
+yank-arg-operators 1b35 11 9 0 612c3b2c6563686f2c622c
+prompt yank-arg-operators 286172673a20352920
+yank-arg-operators 1b19 12 11 0 612c3b2c6563686f2c622c7c
+yank-arg-operators 2c 13 11 0 612c3b2c6563686f2c622c7c2c
+yank-arg-operators 1b36 13 11 0 612c3b2c6563686f2c622c7c2c
+prompt yank-arg-operators 286172673a20362920
+yank-arg-operators 1b19 15 13 0 612c3b2c6563686f2c622c7c2c7763
+yank-arg-operators 2c 16 13 0 612c3b2c6563686f2c622c7c2c77632c
+yank-arg-operators 1b37 16 13 0 612c3b2c6563686f2c622c7c2c77632c
+prompt yank-arg-operators 286172673a20372920
+yank-arg-operators 1b19 17 16 0 612c3b2c6563686f2c622c7c2c77632c3e
+yank-arg-operators 2c 18 16 0 612c3b2c6563686f2c622c7c2c77632c3e2c
+yank-arg-operators 1b38 18 16 0 612c3b2c6563686f2c622c7c2c77632c3e2c
+prompt yank-arg-operators 286172673a20382920
+yank-arg-operators 1b19 21 18 0 612c3b2c6563686f2c622c7c2c77632c3e2c6f7574
+yank-arg-operators 2c 22 18 0 612c3b2c6563686f2c622c7c2c77632c3e2c6f75742c
+yank-arg-operators 1b39 22 18 0 612c3b2c6563686f2c622c7c2c77632c3e2c6f75742c
+prompt yank-arg-operators 286172673a20392920
+yank-arg-operators 1b19 26 22 0 612c3b2c6563686f2c622c7c2c77632c3e2c6f75742c323e2631
+yank-arg-operators 2c 27 22 0 612c3b2c6563686f2c622c7c2c77632c3e2c6f75742c323e26312c
+yank-arg-operators 1b2e 28 27 0 612c3b2c6563686f2c622c7c2c77632c3e2c6f75742c323e26312c78
+history yank-arg-operators-more 61286229633c643e3e657c7c663b3b67
+yank-arg-operators-more 1b31 0 0 0 -
+prompt yank-arg-operators-more 286172673a20312920
+yank-arg-operators-more 1b19 1 0 0 28
+yank-arg-operators-more 2c 2 0 0 282c
+yank-arg-operators-more 1b32 2 0 0 282c
+prompt yank-arg-operators-more 286172673a20322920
+yank-arg-operators-more 1b19 3 2 0 282c62
+yank-arg-operators-more 2c 4 2 0 282c622c
+yank-arg-operators-more 1b33 4 2 0 282c622c
+prompt yank-arg-operators-more 286172673a20332920
+yank-arg-operators-more 1b19 5 4 0 282c622c29
+yank-arg-operators-more 2c 6 4 0 282c622c292c
+yank-arg-operators-more 1b34 6 4 0 282c622c292c
+prompt yank-arg-operators-more 286172673a20342920
+yank-arg-operators-more 1b19 7 6 0 282c622c292c63
+yank-arg-operators-more 2c 8 6 0 282c622c292c632c
+yank-arg-operators-more 1b35 8 6 0 282c622c292c632c
+prompt yank-arg-operators-more 286172673a20352920
+yank-arg-operators-more 1b19 9 8 0 282c622c292c632c3c
+yank-arg-operators-more 2c 10 8 0 282c622c292c632c3c2c
+yank-arg-operators-more 1b36 10 8 0 282c622c292c632c3c2c
+prompt yank-arg-operators-more 286172673a20362920
+yank-arg-operators-more 1b19 11 10 0 282c622c292c632c3c2c64
+yank-arg-operators-more 2c 12 10 0 282c622c292c632c3c2c642c
+yank-arg-operators-more 1b37 12 10 0 282c622c292c632c3c2c642c
+prompt yank-arg-operators-more 286172673a20372920
+yank-arg-operators-more 1b19 14 12 0 282c622c292c632c3c2c642c3e3e
+yank-arg-operators-more 2c 15 12 0 282c622c292c632c3c2c642c3e3e2c
+yank-arg-operators-more 1b38 15 12 0 282c622c292c632c3c2c642c3e3e2c
+prompt yank-arg-operators-more 286172673a20382920
+yank-arg-operators-more 1b19 16 15 0 282c622c292c632c3c2c642c3e3e2c65
+yank-arg-operators-more 2c 17 15 0 282c622c292c632c3c2c642c3e3e2c652c
+yank-arg-operators-more 1b39 17 15 0 282c622c292c632c3c2c642c3e3e2c652c
+prompt yank-arg-operators-more 286172673a20392920
+yank-arg-operators-more 1b19 19 17 0 282c622c292c632c3c2c642c3e3e2c652c7c7c
+yank-arg-operators-more 2c 20 17 0 282c622c292c632c3c2c642c3e3e2c652c7c7c2c
+yank-arg-operators-more 1b2e 21 20 0 282c622c292c632c3c2c642c3e3e2c652c7c7c2c67
+history yank-arg-inner-quotes 6563686f20226974277322202761226227202261205c2220622220615c22622078
+yank-arg-inner-quotes 1b31 0 0 0 -
+prompt yank-arg-inner-quotes 286172673a20312920
+yank-arg-inner-quotes 1b19 6 0 0 226974277322
+yank-arg-inner-quotes 2c 7 0 0 2269742773222c
+yank-arg-inner-quotes 1b32 7 0 0 2269742773222c
+prompt yank-arg-inner-quotes 286172673a20322920
+yank-arg-inner-quotes 1b19 12 7 0 2269742773222c2761226227
+yank-arg-inner-quotes 2c 13 7 0 2269742773222c27612262272c
+yank-arg-inner-quotes 1b33 13 7 0 2269742773222c27612262272c
+prompt yank-arg-inner-quotes 286172673a20332920
+yank-arg-inner-quotes 1b19 21 13 0 2269742773222c27612262272c2261205c22206222
+yank-arg-inner-quotes 2c 22 13 0 2269742773222c27612262272c2261205c222062222c
+yank-arg-inner-quotes 1b34 22 13 0 2269742773222c27612262272c2261205c222062222c
+prompt yank-arg-inner-quotes 286172673a20342920
+yank-arg-inner-quotes 1b19 26 22 0 2269742773222c27612262272c2261205c222062222c615c2262
+yank-arg-inner-quotes 2c 27 22 0 2269742773222c27612262272c2261205c222062222c615c22622c
+yank-arg-inner-quotes 1b35 27 22 0 2269742773222c27612262272c2261205c222062222c615c22622c
+prompt yank-arg-inner-quotes 286172673a20352920
+yank-arg-inner-quotes 1b19 28 27 0 2269742773222c27612262272c2261205c222062222c615c22622c78
+yank-arg-inner-quotes 2c 29 27 0 2269742773222c27612262272c2261205c222062222c615c22622c782c
+history yank-arg-joined-quotes 6563686f20612262206322642027652766222067222068
+yank-arg-joined-quotes 1b31 0 0 0 -
+prompt yank-arg-joined-quotes 286172673a20312920
+yank-arg-joined-quotes 1b19 7 0 0 61226220632264
+yank-arg-joined-quotes 2c 8 0 0 612262206322642c
+yank-arg-joined-quotes 1b32 8 0 0 612262206322642c
+prompt yank-arg-joined-quotes 286172673a20322920
+yank-arg-joined-quotes 1b19 16 8 0 612262206322642c2765276622206722
+yank-arg-joined-quotes 2c 17 8 0 612262206322642c27652766222067222c
+yank-arg-joined-quotes 1b33 17 8 0 612262206322642c27652766222067222c
+prompt yank-arg-joined-quotes 286172673a20332920
+yank-arg-joined-quotes 1b19 18 17 0 612262206322642c27652766222067222c68
+yank-arg-joined-quotes 2c 19 17 0 612262206322642c27652766222067222c682c
+history yank-arg-expansions 6563686f2024286120622920247b7820797d2060632064602065
+yank-arg-expansions 1b31 0 0 0 -
+prompt yank-arg-expansions 286172673a20312920
+yank-arg-expansions 1b19 6 0 0 242861206229
+yank-arg-expansions 2c 7 0 0 2428612062292c
+yank-arg-expansions 1b32 7 0 0 2428612062292c
+prompt yank-arg-expansions 286172673a20322920
+yank-arg-expansions 1b19 10 7 0 2428612062292c247b78
+yank-arg-expansions 2c 11 7 0 2428612062292c247b782c
+yank-arg-expansions 1b33 11 7 0 2428612062292c247b782c
+prompt yank-arg-expansions 286172673a20332920
+yank-arg-expansions 1b19 13 11 0 2428612062292c247b782c797d
+yank-arg-expansions 2c 14 11 0 2428612062292c247b782c797d2c
+yank-arg-expansions 1b34 14 11 0 2428612062292c247b782c797d2c
+prompt yank-arg-expansions 286172673a20342920
+yank-arg-expansions 1b19 19 14 0 2428612062292c247b782c797d2c6063206460
+yank-arg-expansions 2c 20 14 0 2428612062292c247b782c797d2c60632064602c
+yank-arg-expansions 1b35 20 14 0 2428612062292c247b782c797d2c60632064602c
+prompt yank-arg-expansions 286172673a20352920
+yank-arg-expansions 1b19 21 20 0 2428612062292c247b782c797d2c60632064602c65
+yank-arg-expansions 2c 22 20 0 2428612062292c247b782c797d2c60632064602c652c
+yank-arg-expansions 1b36 22 20 0 2428612062292c247b782c797d2c60632064602c652c
+prompt yank-arg-expansions 286172673a20362920
+yank-arg-expansions 1b19 22 20 0 2428612062292c247b782c797d2c60632064602c652c
+yank-arg-expansions 2c 23 20 0 2428612062292c247b782c797d2c60632064602c652c2c
+history yank-arg-unterminated 6563686f2027612062
+history yank-arg-unterminated 6563686f2022632064
+history yank-arg-unterminated 6563686f20655c
+yank-arg-unterminated 1b2e 2 0 0 655c
+yank-arg-unterminated 2c 3 0 0 655c2c
+yank-arg-unterminated 1b2e 5 3 0 655c2c655c
+yank-arg-unterminated 1b2e 7 3 0 655c2c22632064
+yank-arg-unterminated 1b2e 7 3 0 655c2c27612062
+history yank-arg-tabs 6109622020092063
+yank-arg-tabs 1b30 0 0 0 -
+prompt yank-arg-tabs 286172673a20302920
+yank-arg-tabs 1b19 1 0 0 61
+yank-arg-tabs 2c 2 0 0 612c
+yank-arg-tabs 1b31 2 0 0 612c
+prompt yank-arg-tabs 286172673a20312920
+yank-arg-tabs 1b19 3 2 0 612c62
+yank-arg-tabs 2c 4 2 0 612c622c
+yank-arg-tabs 1b32 4 2 0 612c622c
+prompt yank-arg-tabs 286172673a20322920
+yank-arg-tabs 1b19 5 4 0 612c622c63
+yank-arg-tabs 2c 6 4 0 612c622c632c
+yank-arg-tabs 1b2e 7 6 0 612c622c632c63
+history yank-arg-negative 6563686f20226120622220632064
+yank-arg-negative 1b2d 0 0 0 -
+prompt yank-arg-negative 286172673a202d312920
+yank-arg-negative 1b19 1 0 0 63
+yank-arg-negative 2c 2 0 0 632c
+yank-arg-negative 1b2d 2 0 0 632c
+prompt yank-arg-negative 286172673a202d312920
+yank-arg-negative 32 2 0 0 632c
+prompt yank-arg-negative 286172673a202d322920
+yank-arg-negative 1b19 7 2 0 632c2261206222
+yank-arg-negative 2c 8 2 0 632c22612062222c
+yank-arg-negative 1b2d 8 2 0 632c22612062222c
+prompt yank-arg-negative 286172673a202d312920
+yank-arg-negative 39 8 2 0 632c22612062222c
+prompt yank-arg-negative 286172673a202d392920
+yank-arg-negative 1b19 8 2 0 632c22612062222c
+history yank-last-arg-arg 6f6e652074776f207468726565
+history yank-last-arg-arg 666f7572202266697665207369782220736576656e
+yank-last-arg-arg 1b31 0 0 0 -
+prompt yank-last-arg-arg 286172673a20312920
+yank-last-arg-arg 1b2e 10 0 0 22666976652073697822
+yank-last-arg-arg 1b2e 3 0 0 74776f
+yank-last-arg-arg 2c 4 0 0 74776f2c
+yank-last-arg-arg 1b2d 4 0 0 74776f2c
+prompt yank-last-arg-arg 286172673a202d312920
+yank-last-arg-arg 1b2e 14 4 0 74776f2c22666976652073697822
+history yank-arg-redirections 613e263220623c26332063263e6420653e7c6620673c3c6820693c3c3c6a206b7c266c206d266e20313e6f2070
+yank-arg-redirections 1b31 0 0 0 -
+prompt yank-arg-redirections 286172673a20312920
+yank-arg-redirections 1b19 3 0 0 3e2632
+yank-arg-redirections 1b32 3 0 0 3e2632
+prompt yank-arg-redirections 286172673a20322920
+yank-arg-redirections 1b19 4 3 0 3e263262
+yank-arg-redirections 1b33 4 3 0 3e263262
+prompt yank-arg-redirections 286172673a20332920
+yank-arg-redirections 1b19 7 4 0 3e2632623c2633
+yank-arg-redirections 1b34 7 4 0 3e2632623c2633
+prompt yank-arg-redirections 286172673a20342920
+yank-arg-redirections 1b19 8 7 0 3e2632623c263363
+yank-arg-redirections 1b35 8 7 0 3e2632623c263363
+prompt yank-arg-redirections 286172673a20352920
+yank-arg-redirections 1b19 10 8 0 3e2632623c263363263e
+yank-arg-redirections 1b36 10 8 0 3e2632623c263363263e
+prompt yank-arg-redirections 286172673a20362920
+yank-arg-redirections 1b19 11 10 0 3e2632623c263363263e64
+yank-arg-redirections 1b37 11 10 0 3e2632623c263363263e64
+prompt yank-arg-redirections 286172673a20372920
+yank-arg-redirections 1b19 12 11 0 3e2632623c263363263e6465
+yank-arg-redirections 1b38 12 11 0 3e2632623c263363263e6465
+prompt yank-arg-redirections 286172673a20382920
+yank-arg-redirections 1b19 14 12 0 3e2632623c263363263e64653e7c
+yank-arg-redirections 1b39 14 12 0 3e2632623c263363263e64653e7c
+prompt yank-arg-redirections 286172673a20392920
+yank-arg-redirections 1b19 15 14 0 3e2632623c263363263e64653e7c66
+yank-arg-redirections 1b31 15 14 0 3e2632623c263363263e64653e7c66
+prompt yank-arg-redirections 286172673a20312920
+yank-arg-redirections 30 15 14 0 3e2632623c263363263e64653e7c66
+prompt yank-arg-redirections 286172673a2031302920
+yank-arg-redirections 1b19 16 15 0 3e2632623c263363263e64653e7c6667
+yank-arg-redirections 1b31 16 15 0 3e2632623c263363263e64653e7c6667
+prompt yank-arg-redirections 286172673a20312920
+yank-arg-redirections 31 16 15 0 3e2632623c263363263e64653e7c6667
+prompt yank-arg-redirections 286172673a2031312920
+yank-arg-redirections 1b19 18 16 0 3e2632623c263363263e64653e7c66673c3c
+yank-arg-redirections 1b31 18 16 0 3e2632623c263363263e64653e7c66673c3c
+prompt yank-arg-redirections 286172673a20312920
+yank-arg-redirections 32 18 16 0 3e2632623c263363263e64653e7c66673c3c
+prompt yank-arg-redirections 286172673a2031322920
+yank-arg-redirections 1b19 19 18 0 3e2632623c263363263e64653e7c66673c3c68
+yank-arg-redirections 1b31 19 18 0 3e2632623c263363263e64653e7c66673c3c68
+prompt yank-arg-redirections 286172673a20312920
+yank-arg-redirections 33 19 18 0 3e2632623c263363263e64653e7c66673c3c68
+prompt yank-arg-redirections 286172673a2031332920
+yank-arg-redirections 1b19 20 19 0 3e2632623c263363263e64653e7c66673c3c6869
+yank-arg-redirections 1b2e 21 20 0 3e2632623c263363263e64653e7c66673c3c686970
+history yank-arg-substitutions 6563686f20242861202862292063292024282831202b20322929203c2864206529203e2866206729202427682069272024226a206b222078
+yank-arg-substitutions 1b31 0 0 0 -
+prompt yank-arg-substitutions 286172673a20312920
+yank-arg-substitutions 1b19 10 0 0 24286120286229206329
+yank-arg-substitutions 1b32 10 0 0 24286120286229206329
+prompt yank-arg-substitutions 286172673a20322920
+yank-arg-substitutions 1b19 20 10 0 2428612028622920632924282831202b20322929
+yank-arg-substitutions 1b33 20 10 0 2428612028622920632924282831202b20322929
+prompt yank-arg-substitutions 286172673a20332920
+yank-arg-substitutions 1b19 26 20 0 2428612028622920632924282831202b203229293c2864206529
+yank-arg-substitutions 1b34 26 20 0 2428612028622920632924282831202b203229293c2864206529
+prompt yank-arg-substitutions 286172673a20342920
+yank-arg-substitutions 1b19 32 26 0 2428612028622920632924282831202b203229293c28642065293e2866206729
+yank-arg-substitutions 1b35 32 26 0 2428612028622920632924282831202b203229293c28642065293e2866206729
+prompt yank-arg-substitutions 286172673a20352920
+yank-arg-substitutions 1b19 38 32 0 2428612028622920632924282831202b203229293c28642065293e2866206729242768206927
+yank-arg-substitutions 1b36 38 32 0 2428612028622920632924282831202b203229293c28642065293e2866206729242768206927
+prompt yank-arg-substitutions 286172673a20362920
+yank-arg-substitutions 1b19 44 38 0 2428612028622920632924282831202b203229293c28642065293e286620672924276820692724226a206b22
+yank-arg-substitutions 1b37 44 38 0 2428612028622920632924282831202b203229293c28642065293e286620672924276820692724226a206b22
+prompt yank-arg-substitutions 286172673a20372920
+yank-arg-substitutions 1b19 45 44 0 2428612028622920632924282831202b203229293c28642065293e286620672924276820692724226a206b2278
+yank-arg-substitutions 1b38 45 44 0 2428612028622920632924282831202b203229293c28642065293e286620672924276820692724226a206b2278
+prompt yank-arg-substitutions 286172673a20382920
+yank-arg-substitutions 1b19 45 44 0 2428612028622920632924282831202b203229293c28642065293e286620672924276820692724226a206b2278
+yank-arg-substitutions 1b39 45 44 0 2428612028622920632924282831202b203229293c28642065293e286620672924276820692724226a206b2278
+prompt yank-arg-substitutions 286172673a20392920
+yank-arg-substitutions 1b19 45 44 0 2428612028622920632924282831202b203229293c28642065293e286620672924276820692724226a206b2278
+yank-arg-substitutions 1b2e 46 45 0 2428612028622920632924282831202b203229293c28642065293e286620672924276820692724226a206b227878
+history yank-arg-nested 6563686f202261202428622022632064222920652220226066206760222027685c2720692078
+yank-arg-nested 1b31 0 0 0 -
+prompt yank-arg-nested 286172673a20312920
+yank-arg-nested 1b19 9 0 0 226120242862202263
+yank-arg-nested 1b32 9 0 0 226120242862202263
+prompt yank-arg-nested 286172673a20322920
+yank-arg-nested 1b19 15 9 0 226120242862202263642229206522
+yank-arg-nested 1b33 15 9 0 226120242862202263642229206522
+prompt yank-arg-nested 286172673a20332920
+yank-arg-nested 1b19 22 15 0 22612024286220226364222920652222606620676022
+yank-arg-nested 1b34 22 15 0 22612024286220226364222920652222606620676022
+prompt yank-arg-nested 286172673a20342920
+yank-arg-nested 1b19 26 22 0 2261202428622022636422292065222260662067602227685c27
+yank-arg-nested 1b35 26 22 0 2261202428622022636422292065222260662067602227685c27
+prompt yank-arg-nested 286172673a20352920
+yank-arg-nested 1b19 27 26 0 2261202428622022636422292065222260662067602227685c2769
+yank-arg-nested 1b36 27 26 0 2261202428622022636422292065222260662067602227685c2769
+prompt yank-arg-nested 286172673a20362920
+yank-arg-nested 1b19 28 27 0 2261202428622022636422292065222260662067602227685c276978
+history yank-arg-comment 6563686f20612023622063
+yank-arg-comment 1b31 0 0 0 -
+prompt yank-arg-comment 286172673a20312920
+yank-arg-comment 1b19 1 0 0 61
+yank-arg-comment 1b32 1 0 0 61
+prompt yank-arg-comment 286172673a20322920
+yank-arg-comment 1b19 3 1 0 612362
+yank-arg-comment 1b33 3 1 0 612362
+prompt yank-arg-comment 286172673a20332920
+yank-arg-comment 1b19 4 3 0 61236263
+yank-arg-comment 1b34 4 3 0 61236263
+prompt yank-arg-comment 286172673a20342920
+yank-arg-comment 1b19 4 3 0 61236263
+history yank-arg-array 783d286120622920793d24286329207a
+yank-arg-array 1b30 0 0 0 -
+prompt yank-arg-array 286172673a20302920
+yank-arg-array 1b19 2 0 0 783d
+yank-arg-array 1b31 2 0 0 783d
+prompt yank-arg-array 286172673a20312920
+yank-arg-array 1b19 3 2 0 783d28
+yank-arg-array 1b32 3 2 0 783d28
+prompt yank-arg-array 286172673a20322920
+yank-arg-array 1b19 4 3 0 783d2861
+yank-arg-array 1b33 4 3 0 783d2861
+prompt yank-arg-array 286172673a20332920
+yank-arg-array 1b19 5 4 0 783d286162
+yank-arg-array 1b34 5 4 0 783d286162
+prompt yank-arg-array 286172673a20342920
+yank-arg-array 1b19 6 5 0 783d28616229
+yank-arg-array 1b35 6 5 0 783d28616229
+prompt yank-arg-array 286172673a20352920
+yank-arg-array 1b19 12 6 0 783d28616229793d24286329
+yank-arg-array 1b36 12 6 0 783d28616229793d24286329
+prompt yank-arg-array 286172673a20362920
+yank-arg-array 1b19 13 12 0 783d28616229793d242863297a
+yank-arg-array 1b37 13 12 0 783d28616229793d242863297a
+prompt yank-arg-array 286172673a20372920
+yank-arg-array 1b19 13 12 0 783d28616229793d242863297a
+yank-arg-array 1b38 13 12 0 783d28616229793d242863297a
+prompt yank-arg-array 286172673a20382920
+yank-arg-array 1b19 13 12 0 783d28616229793d242863297a
+history yank-arg-unterminated-subst 6563686f202428612062
+history yank-arg-unterminated-subst 6563686f2060632064
+yank-arg-unterminated-subst 1b2e 4 0 0 60632064
+yank-arg-unterminated-subst 1b2e 5 0 0 2428612062
+history yank-arg-spaces 2020206120622020
+yank-arg-spaces 1b30 0 0 0 -
+prompt yank-arg-spaces 286172673a20302920
+yank-arg-spaces 1b19 1 0 0 61
+yank-arg-spaces 1b31 1 0 0 61
+prompt yank-arg-spaces 286172673a20312920
+yank-arg-spaces 1b19 2 1 0 6162
+yank-arg-spaces 1b32 2 1 0 6162
+prompt yank-arg-spaces 286172673a20322920
+yank-arg-spaces 1b19 2 1 0 6162
+yank-arg-spaces 1b2e 3 2 0 616262
+history yank-arg-empty -
+history yank-arg-empty 202020
+yank-arg-empty 78 1 0 0 78
+yank-arg-empty 1b2e 1 0 0 78
+yank-arg-empty 1b2e 1 0 0 78
+yank-arg-empty 1b31 1 0 0 78
+prompt yank-arg-empty 286172673a20312920
+yank-arg-empty 1b19 1 0 0 78
+history yank-last-arg-direction 612031
+history yank-last-arg-direction 622032
+history yank-last-arg-direction 632033
+yank-last-arg-direction 1b2e 1 0 0 33
+yank-last-arg-direction 1b2e 1 0 0 32
+yank-last-arg-direction 1b2e 1 0 0 31
+yank-last-arg-direction 1b2d 1 0 0 31
+prompt yank-last-arg-direction 286172673a202d312920
+yank-last-arg-direction 1b2e 1 0 0 32
+yank-last-arg-direction 1b2e 1 0 0 33
+yank-last-arg-direction 1b2e 1 0 0 33
+yank-last-arg-direction 1b2e 1 0 0 33
+history yank-last-arg-arg-direction 6120312078
+history yank-last-arg-arg-direction 6220322079
+history yank-last-arg-arg-direction 632033207a
+yank-last-arg-arg-direction 1b31 0 0 0 -
+prompt yank-last-arg-arg-direction 286172673a20312920
+yank-last-arg-arg-direction 1b2e 1 0 0 33
+yank-last-arg-arg-direction 1b2e 1 0 0 32
+yank-last-arg-arg-direction 1b2d 1 0 0 32
+prompt yank-last-arg-arg-direction 286172673a202d312920
+yank-last-arg-arg-direction 1b2e 1 0 0 33
+yank-last-arg-arg-direction 1b32 1 0 0 33
+prompt yank-last-arg-arg-direction 286172673a20322920
+yank-last-arg-arg-direction 1b2e 1 0 0 33
+history yank-arg-redirections-2 693c3c3c6a206b7c266c206d266e20313e6f2032323e702071323e7220323e3e73
+yank-arg-redirections-2 1b31 0 0 0 -
+prompt yank-arg-redirections-2 286172673a20312920
+yank-arg-redirections-2 1b19 3 0 0 3c3c3c
+yank-arg-redirections-2 1b32 3 0 0 3c3c3c
+prompt yank-arg-redirections-2 286172673a20322920
+yank-arg-redirections-2 1b19 4 3 0 3c3c3c6a
+yank-arg-redirections-2 1b33 4 3 0 3c3c3c6a
+prompt yank-arg-redirections-2 286172673a20332920
+yank-arg-redirections-2 1b19 5 4 0 3c3c3c6a6b
+yank-arg-redirections-2 1b34 5 4 0 3c3c3c6a6b
+prompt yank-arg-redirections-2 286172673a20342920
+yank-arg-redirections-2 1b19 6 5 0 3c3c3c6a6b7c
+yank-arg-redirections-2 1b35 6 5 0 3c3c3c6a6b7c
+prompt yank-arg-redirections-2 286172673a20352920
+yank-arg-redirections-2 1b19 7 6 0 3c3c3c6a6b7c26
+yank-arg-redirections-2 1b36 7 6 0 3c3c3c6a6b7c26
+prompt yank-arg-redirections-2 286172673a20362920
+yank-arg-redirections-2 1b19 8 7 0 3c3c3c6a6b7c266c
+yank-arg-redirections-2 1b37 8 7 0 3c3c3c6a6b7c266c
+prompt yank-arg-redirections-2 286172673a20372920
+yank-arg-redirections-2 1b19 9 8 0 3c3c3c6a6b7c266c6d
+yank-arg-redirections-2 1b38 9 8 0 3c3c3c6a6b7c266c6d
+prompt yank-arg-redirections-2 286172673a20382920
+yank-arg-redirections-2 1b19 10 9 0 3c3c3c6a6b7c266c6d26
+yank-arg-redirections-2 1b39 10 9 0 3c3c3c6a6b7c266c6d26
+prompt yank-arg-redirections-2 286172673a20392920
+yank-arg-redirections-2 1b19 11 10 0 3c3c3c6a6b7c266c6d266e
+yank-arg-redirections-2 1b31 11 10 0 3c3c3c6a6b7c266c6d266e
+prompt yank-arg-redirections-2 286172673a20312920
+yank-arg-redirections-2 30 11 10 0 3c3c3c6a6b7c266c6d266e
+prompt yank-arg-redirections-2 286172673a2031302920
+yank-arg-redirections-2 1b19 13 11 0 3c3c3c6a6b7c266c6d266e313e
+yank-arg-redirections-2 1b31 13 11 0 3c3c3c6a6b7c266c6d266e313e
+prompt yank-arg-redirections-2 286172673a20312920
+yank-arg-redirections-2 31 13 11 0 3c3c3c6a6b7c266c6d266e313e
+prompt yank-arg-redirections-2 286172673a2031312920
+yank-arg-redirections-2 1b19 14 13 0 3c3c3c6a6b7c266c6d266e313e6f
+yank-arg-redirections-2 1b31 14 13 0 3c3c3c6a6b7c266c6d266e313e6f
+prompt yank-arg-redirections-2 286172673a20312920
+yank-arg-redirections-2 32 14 13 0 3c3c3c6a6b7c266c6d266e313e6f
+prompt yank-arg-redirections-2 286172673a2031322920
+yank-arg-redirections-2 1b19 17 14 0 3c3c3c6a6b7c266c6d266e313e6f32323e
+yank-arg-redirections-2 1b31 17 14 0 3c3c3c6a6b7c266c6d266e313e6f32323e
+prompt yank-arg-redirections-2 286172673a20312920
+yank-arg-redirections-2 33 17 14 0 3c3c3c6a6b7c266c6d266e313e6f32323e
+prompt yank-arg-redirections-2 286172673a2031332920
+yank-arg-redirections-2 1b19 18 17 0 3c3c3c6a6b7c266c6d266e313e6f32323e70
+yank-arg-redirections-2 1b2e 19 18 0 3c3c3c6a6b7c266c6d266e313e6f32323e7073
+history yank-arg-redirections-3 733e267420753c3e7620773b3b267820793b267a20323c263320343e262d20353e26367820263e3e6120623e26
+yank-arg-redirections-3 1b31 0 0 0 -
+prompt yank-arg-redirections-3 286172673a20312920
+yank-arg-redirections-3 1b19 2 0 0 3e26
+yank-arg-redirections-3 1b32 2 0 0 3e26
+prompt yank-arg-redirections-3 286172673a20322920
+yank-arg-redirections-3 1b19 3 2 0 3e2674
+yank-arg-redirections-3 1b33 3 2 0 3e2674
+prompt yank-arg-redirections-3 286172673a20332920
+yank-arg-redirections-3 1b19 4 3 0 3e267475
+yank-arg-redirections-3 1b34 4 3 0 3e267475
+prompt yank-arg-redirections-3 286172673a20342920
+yank-arg-redirections-3 1b19 5 4 0 3e2674753c
+yank-arg-redirections-3 1b35 5 4 0 3e2674753c
+prompt yank-arg-redirections-3 286172673a20352920
+yank-arg-redirections-3 1b19 6 5 0 3e2674753c3e
+yank-arg-redirections-3 1b36 6 5 0 3e2674753c3e
+prompt yank-arg-redirections-3 286172673a20362920
+yank-arg-redirections-3 1b19 7 6 0 3e2674753c3e76
+yank-arg-redirections-3 1b37 7 6 0 3e2674753c3e76
+prompt yank-arg-redirections-3 286172673a20372920
+yank-arg-redirections-3 1b19 8 7 0 3e2674753c3e7677
+yank-arg-redirections-3 1b38 8 7 0 3e2674753c3e7677
+prompt yank-arg-redirections-3 286172673a20382920
+yank-arg-redirections-3 1b19 10 8 0 3e2674753c3e76773b3b
+yank-arg-redirections-3 1b39 10 8 0 3e2674753c3e76773b3b
+prompt yank-arg-redirections-3 286172673a20392920
+yank-arg-redirections-3 1b19 11 10 0 3e2674753c3e76773b3b26
+yank-arg-redirections-3 1b31 11 10 0 3e2674753c3e76773b3b26
+prompt yank-arg-redirections-3 286172673a20312920
+yank-arg-redirections-3 30 11 10 0 3e2674753c3e76773b3b26
+prompt yank-arg-redirections-3 286172673a2031302920
+yank-arg-redirections-3 1b19 12 11 0 3e2674753c3e76773b3b2678
+yank-arg-redirections-3 1b31 12 11 0 3e2674753c3e76773b3b2678
+prompt yank-arg-redirections-3 286172673a20312920
+yank-arg-redirections-3 31 12 11 0 3e2674753c3e76773b3b2678
+prompt yank-arg-redirections-3 286172673a2031312920
+yank-arg-redirections-3 1b19 13 12 0 3e2674753c3e76773b3b267879
+yank-arg-redirections-3 1b31 13 12 0 3e2674753c3e76773b3b267879
+prompt yank-arg-redirections-3 286172673a20312920
+yank-arg-redirections-3 32 13 12 0 3e2674753c3e76773b3b267879
+prompt yank-arg-redirections-3 286172673a2031322920
+yank-arg-redirections-3 1b19 14 13 0 3e2674753c3e76773b3b2678793b
+yank-arg-redirections-3 1b31 14 13 0 3e2674753c3e76773b3b2678793b
+prompt yank-arg-redirections-3 286172673a20312920
+yank-arg-redirections-3 33 14 13 0 3e2674753c3e76773b3b2678793b
+prompt yank-arg-redirections-3 286172673a2031332920
+yank-arg-redirections-3 1b19 15 14 0 3e2674753c3e76773b3b2678793b26
+yank-arg-redirections-3 1b2e 17 15 0 3e2674753c3e76773b3b2678793b263e26
+history yank-arg-redirections-4 61323e263120333e26316220313c3c2d7820262626207c7c7c203e3e3e202828202929203c3c3c3c2078
+yank-arg-redirections-4 1b31 0 0 0 -
+prompt yank-arg-redirections-4 286172673a20312920
+yank-arg-redirections-4 1b19 3 0 0 3e2631
+yank-arg-redirections-4 1b32 3 0 0 3e2631
+prompt yank-arg-redirections-4 286172673a20322920
+yank-arg-redirections-4 1b19 7 3 0 3e2631333e2631
+yank-arg-redirections-4 1b33 7 3 0 3e2631333e2631
+prompt yank-arg-redirections-4 286172673a20332920
+yank-arg-redirections-4 1b19 8 7 0 3e2631333e263162
+yank-arg-redirections-4 1b34 8 7 0 3e2631333e263162
+prompt yank-arg-redirections-4 286172673a20342920
+yank-arg-redirections-4 1b19 12 8 0 3e2631333e263162313c3c2d
+yank-arg-redirections-4 1b35 12 8 0 3e2631333e263162313c3c2d
+prompt yank-arg-redirections-4 286172673a20352920
+yank-arg-redirections-4 1b19 13 12 0 3e2631333e263162313c3c2d78
+yank-arg-redirections-4 1b36 13 12 0 3e2631333e263162313c3c2d78
+prompt yank-arg-redirections-4 286172673a20362920
+yank-arg-redirections-4 1b19 15 13 0 3e2631333e263162313c3c2d782626
+yank-arg-redirections-4 1b37 15 13 0 3e2631333e263162313c3c2d782626
+prompt yank-arg-redirections-4 286172673a20372920
+yank-arg-redirections-4 1b19 16 15 0 3e2631333e263162313c3c2d78262626
+yank-arg-redirections-4 1b38 16 15 0 3e2631333e263162313c3c2d78262626
+prompt yank-arg-redirections-4 286172673a20382920
+yank-arg-redirections-4 1b19 18 16 0 3e2631333e263162313c3c2d782626267c7c
+yank-arg-redirections-4 1b39 18 16 0 3e2631333e263162313c3c2d782626267c7c
+prompt yank-arg-redirections-4 286172673a20392920
+yank-arg-redirections-4 1b19 19 18 0 3e2631333e263162313c3c2d782626267c7c7c
+yank-arg-redirections-4 1b31 19 18 0 3e2631333e263162313c3c2d782626267c7c7c
+prompt yank-arg-redirections-4 286172673a20312920
+yank-arg-redirections-4 30 19 18 0 3e2631333e263162313c3c2d782626267c7c7c
+prompt yank-arg-redirections-4 286172673a2031302920
+yank-arg-redirections-4 1b19 21 19 0 3e2631333e263162313c3c2d782626267c7c7c3e3e
+yank-arg-redirections-4 1b31 21 19 0 3e2631333e263162313c3c2d782626267c7c7c3e3e
+prompt yank-arg-redirections-4 286172673a20312920
+yank-arg-redirections-4 31 21 19 0 3e2631333e263162313c3c2d782626267c7c7c3e3e
+prompt yank-arg-redirections-4 286172673a2031312920
+yank-arg-redirections-4 1b19 22 21 0 3e2631333e263162313c3c2d782626267c7c7c3e3e3e
+yank-arg-redirections-4 1b31 22 21 0 3e2631333e263162313c3c2d782626267c7c7c3e3e3e
+prompt yank-arg-redirections-4 286172673a20312920
+yank-arg-redirections-4 32 22 21 0 3e2631333e263162313c3c2d782626267c7c7c3e3e3e
+prompt yank-arg-redirections-4 286172673a2031322920
+yank-arg-redirections-4 1b19 23 22 0 3e2631333e263162313c3c2d782626267c7c7c3e3e3e28
+yank-arg-redirections-4 1b31 23 22 0 3e2631333e263162313c3c2d782626267c7c7c3e3e3e28
+prompt yank-arg-redirections-4 286172673a20312920
+yank-arg-redirections-4 33 23 22 0 3e2631333e263162313c3c2d782626267c7c7c3e3e3e28
+prompt yank-arg-redirections-4 286172673a2031332920
+yank-arg-redirections-4 1b19 24 23 0 3e2631333e263162313c3c2d782626267c7c7c3e3e3e2828
+yank-arg-redirections-4 1b2e 25 24 0 3e2631333e263162313c3c2d782626267c7c7c3e3e3e282878
+history yank-arg-redirections-5 263e3e6120623e262d20633c26352d20643e2631327820653c3c3c662067292920682031326162203334
+yank-arg-redirections-5 1b31 0 0 0 -
+prompt yank-arg-redirections-5 286172673a20312920
+yank-arg-redirections-5 1b19 1 0 0 3e
+yank-arg-redirections-5 1b32 1 0 0 3e
+prompt yank-arg-redirections-5 286172673a20322920
+yank-arg-redirections-5 1b19 2 1 0 3e61
+yank-arg-redirections-5 1b33 2 1 0 3e61
+prompt yank-arg-redirections-5 286172673a20332920
+yank-arg-redirections-5 1b19 3 2 0 3e6162
+yank-arg-redirections-5 1b34 3 2 0 3e6162
+prompt yank-arg-redirections-5 286172673a20342920
+yank-arg-redirections-5 1b19 6 3 0 3e61623e262d
+yank-arg-redirections-5 1b35 6 3 0 3e61623e262d
+prompt yank-arg-redirections-5 286172673a20352920
+yank-arg-redirections-5 1b19 7 6 0 3e61623e262d63
+yank-arg-redirections-5 1b36 7 6 0 3e61623e262d63
+prompt yank-arg-redirections-5 286172673a20362920
+yank-arg-redirections-5 1b19 11 7 0 3e61623e262d633c26352d
+yank-arg-redirections-5 1b37 11 7 0 3e61623e262d633c26352d
+prompt yank-arg-redirections-5 286172673a20372920
+yank-arg-redirections-5 1b19 12 11 0 3e61623e262d633c26352d64
+yank-arg-redirections-5 1b38 12 11 0 3e61623e262d633c26352d64
+prompt yank-arg-redirections-5 286172673a20382920
+yank-arg-redirections-5 1b19 16 12 0 3e61623e262d633c26352d643e263132
+yank-arg-redirections-5 1b39 16 12 0 3e61623e262d633c26352d643e263132
+prompt yank-arg-redirections-5 286172673a20392920
+yank-arg-redirections-5 1b19 17 16 0 3e61623e262d633c26352d643e26313278
+yank-arg-redirections-5 1b31 17 16 0 3e61623e262d633c26352d643e26313278
+prompt yank-arg-redirections-5 286172673a20312920
+yank-arg-redirections-5 30 17 16 0 3e61623e262d633c26352d643e26313278
+prompt yank-arg-redirections-5 286172673a2031302920
+yank-arg-redirections-5 1b19 18 17 0 3e61623e262d633c26352d643e2631327865
+yank-arg-redirections-5 1b31 18 17 0 3e61623e262d633c26352d643e2631327865
+prompt yank-arg-redirections-5 286172673a20312920
+yank-arg-redirections-5 31 18 17 0 3e61623e262d633c26352d643e2631327865
+prompt yank-arg-redirections-5 286172673a2031312920
+yank-arg-redirections-5 1b19 21 18 0 3e61623e262d633c26352d643e26313278653c3c3c
+yank-arg-redirections-5 1b31 21 18 0 3e61623e262d633c26352d643e26313278653c3c3c
+prompt yank-arg-redirections-5 286172673a20312920
+yank-arg-redirections-5 32 21 18 0 3e61623e262d633c26352d643e26313278653c3c3c
+prompt yank-arg-redirections-5 286172673a2031322920
+yank-arg-redirections-5 1b19 22 21 0 3e61623e262d633c26352d643e26313278653c3c3c66
+yank-arg-redirections-5 1b31 22 21 0 3e61623e262d633c26352d643e26313278653c3c3c66
+prompt yank-arg-redirections-5 286172673a20312920
+yank-arg-redirections-5 33 22 21 0 3e61623e262d633c26352d643e26313278653c3c3c66
+prompt yank-arg-redirections-5 286172673a2031332920
+yank-arg-redirections-5 1b19 23 22 0 3e61623e262d633c26352d643e26313278653c3c3c6667
+yank-arg-redirections-5 1b2e 25 23 0 3e61623e262d633c26352d643e26313278653c3c3c66673334
+history yank-arg-process 783c286120622920793e28632064292040286520662920212867206829202b2869206a29202a286b206c29203f286d206e29207a
+yank-arg-process 1b31 0 0 0 -
+prompt yank-arg-process 286172673a20312920
+yank-arg-process 1b19 7 0 0 793e2863206429
+yank-arg-process 1b32 7 0 0 793e2863206429
+prompt yank-arg-process 286172673a20322920
+yank-arg-process 1b19 13 7 0 793e2863206429402865206629
+yank-arg-process 1b33 13 7 0 793e2863206429402865206629
+prompt yank-arg-process 286172673a20332920
+yank-arg-process 1b19 19 13 0 793e2863206429402865206629212867206829
+yank-arg-process 1b34 19 13 0 793e2863206429402865206629212867206829
+prompt yank-arg-process 286172673a20342920
+yank-arg-process 1b19 25 19 0 793e28632064294028652066292128672068292b2869206a29
+yank-arg-process 1b35 25 19 0 793e28632064294028652066292128672068292b2869206a29
+prompt yank-arg-process 286172673a20352920
+yank-arg-process 1b19 31 25 0 793e28632064294028652066292128672068292b2869206a292a286b206c29
+yank-arg-process 1b36 31 25 0 793e28632064294028652066292128672068292b2869206a292a286b206c29
+prompt yank-arg-process 286172673a20362920
+yank-arg-process 1b19 37 31 0 793e28632064294028652066292128672068292b2869206a292a286b206c293f286d206e29
+yank-arg-process 1b37 37 31 0 793e28632064294028652066292128672068292b2869206a292a286b206c293f286d206e29
+prompt yank-arg-process 286172673a20372920
+yank-arg-process 1b19 38 37 0 793e28632064294028652066292128672068292b2869206a292a286b206c293f286d206e297a
+yank-arg-process 1b38 38 37 0 793e28632064294028652066292128672068292b2869206a292a286b206c293f286d206e297a
+prompt yank-arg-process 286172673a20382920
+yank-arg-process 1b19 38 37 0 793e28632064294028652066292128672068292b2869206a292a286b206c293f286d206e297a
+yank-arg-process 1b39 38 37 0 793e28632064294028652066292128672068292b2869206a292a286b206c293f286d206e297a
+prompt yank-arg-process 286172673a20392920
+yank-arg-process 1b19 38 37 0 793e28632064294028652066292128672068292b2869206a292a286b206c293f286d206e297a
+yank-arg-process 1b31 38 37 0 793e28632064294028652066292128672068292b2869206a292a286b206c293f286d206e297a
+prompt yank-arg-process 286172673a20312920
+yank-arg-process 30 38 37 0 793e28632064294028652066292128672068292b2869206a292a286b206c293f286d206e297a
+prompt yank-arg-process 286172673a2031302920
+yank-arg-process 1b19 38 37 0 793e28632064294028652066292128672068292b2869206a292a286b206c293f286d206e297a
+yank-arg-process 1b31 38 37 0 793e28632064294028652066292128672068292b2869206a292a286b206c293f286d206e297a
+prompt yank-arg-process 286172673a20312920
+yank-arg-process 31 38 37 0 793e28632064294028652066292128672068292b2869206a292a286b206c293f286d206e297a
+prompt yank-arg-process 286172673a2031312920
+yank-arg-process 1b19 38 37 0 793e28632064294028652066292128672068292b2869206a292a286b206c293f286d206e297a
+yank-arg-process 1b31 38 37 0 793e28632064294028652066292128672068292b2869206a292a286b206c293f286d206e297a
+prompt yank-arg-process 286172673a20312920
+yank-arg-process 32 38 37 0 793e28632064294028652066292128672068292b2869206a292a286b206c293f286d206e297a
+prompt yank-arg-process 286172673a2031322920
+yank-arg-process 1b19 38 37 0 793e28632064294028652066292128672068292b2869206a292a286b206c293f286d206e297a
+yank-arg-process 1b31 38 37 0 793e28632064294028652066292128672068292b2869206a292a286b206c293f286d206e297a
+prompt yank-arg-process 286172673a20312920
+yank-arg-process 33 38 37 0 793e28632064294028652066292128672068292b2869206a292a286b206c293f286d206e297a
+prompt yank-arg-process 286172673a2031332920
+yank-arg-process 1b19 38 37 0 793e28632064294028652066292128672068292b2869206a292a286b206c293f286d206e297a
+yank-arg-process 1b2e 39 38 0 793e28632064294028652066292128672068292b2869206a292a286b206c293f286d206e297a7a
+history yank-arg-subst-quotes 6563686f202428612022292220622920632024286420272827206529206620613d24286729205c242868206929206a
+yank-arg-subst-quotes 1b31 0 0 0 -
+prompt yank-arg-subst-quotes 286172673a20312920
+yank-arg-subst-quotes 1b19 42 0 0 2428612022292220622920632024286420272827206529206620613d24286729205c242868206929206a
+yank-arg-subst-quotes 1b32 42 0 0 2428612022292220622920632024286420272827206529206620613d24286729205c242868206929206a
+prompt yank-arg-subst-quotes 286172673a20322920
+yank-arg-subst-quotes 1b19 42 0 0 2428612022292220622920632024286420272827206529206620613d24286729205c242868206929206a
+yank-arg-subst-quotes 1b33 42 0 0 2428612022292220622920632024286420272827206529206620613d24286729205c242868206929206a
+prompt yank-arg-subst-quotes 286172673a20332920
+yank-arg-subst-quotes 1b19 42 0 0 2428612022292220622920632024286420272827206529206620613d24286729205c242868206929206a
+yank-arg-subst-quotes 1b34 42 0 0 2428612022292220622920632024286420272827206529206620613d24286729205c242868206929206a
+prompt yank-arg-subst-quotes 286172673a20342920
+yank-arg-subst-quotes 1b19 42 0 0 2428612022292220622920632024286420272827206529206620613d24286729205c242868206929206a
+yank-arg-subst-quotes 1b35 42 0 0 2428612022292220622920632024286420272827206529206620613d24286729205c242868206929206a
+prompt yank-arg-subst-quotes 286172673a20352920
+yank-arg-subst-quotes 1b19 42 0 0 2428612022292220622920632024286420272827206529206620613d24286729205c242868206929206a
+yank-arg-subst-quotes 1b36 42 0 0 2428612022292220622920632024286420272827206529206620613d24286729205c242868206929206a
+prompt yank-arg-subst-quotes 286172673a20362920
+yank-arg-subst-quotes 1b19 42 0 0 2428612022292220622920632024286420272827206529206620613d24286729205c242868206929206a
+yank-arg-subst-quotes 1b37 42 0 0 2428612022292220622920632024286420272827206529206620613d24286729205c242868206929206a
+prompt yank-arg-subst-quotes 286172673a20372920
+yank-arg-subst-quotes 1b19 42 0 0 2428612022292220622920632024286420272827206529206620613d24286729205c242868206929206a
+yank-arg-subst-quotes 1b38 42 0 0 2428612022292220622920632024286420272827206529206620613d24286729205c242868206929206a
+prompt yank-arg-subst-quotes 286172673a20382920
+yank-arg-subst-quotes 1b19 42 0 0 2428612022292220622920632024286420272827206529206620613d24286729205c242868206929206a
+yank-arg-subst-quotes 1b39 42 0 0 2428612022292220622920632024286420272827206529206620613d24286729205c242868206929206a
+prompt yank-arg-subst-quotes 286172673a20392920
+yank-arg-subst-quotes 1b19 42 0 0 2428612022292220622920632024286420272827206529206620613d24286729205c242868206929206a
+yank-arg-subst-quotes 1b31 42 0 0 2428612022292220622920632024286420272827206529206620613d24286729205c242868206929206a
+prompt yank-arg-subst-quotes 286172673a20312920
+yank-arg-subst-quotes 30 42 0 0 2428612022292220622920632024286420272827206529206620613d24286729205c242868206929206a
+prompt yank-arg-subst-quotes 286172673a2031302920
+yank-arg-subst-quotes 1b19 42 0 0 2428612022292220622920632024286420272827206529206620613d24286729205c242868206929206a
+yank-arg-subst-quotes 1b31 42 0 0 2428612022292220622920632024286420272827206529206620613d24286729205c242868206929206a
+prompt yank-arg-subst-quotes 286172673a20312920
+yank-arg-subst-quotes 31 42 0 0 2428612022292220622920632024286420272827206529206620613d24286729205c242868206929206a
+prompt yank-arg-subst-quotes 286172673a2031312920
+yank-arg-subst-quotes 1b19 42 0 0 2428612022292220622920632024286420272827206529206620613d24286729205c242868206929206a
+yank-arg-subst-quotes 1b31 42 0 0 2428612022292220622920632024286420272827206529206620613d24286729205c242868206929206a
+prompt yank-arg-subst-quotes 286172673a20312920
+yank-arg-subst-quotes 32 42 0 0 2428612022292220622920632024286420272827206529206620613d24286729205c242868206929206a
+prompt yank-arg-subst-quotes 286172673a2031322920
+yank-arg-subst-quotes 1b19 42 0 0 2428612022292220622920632024286420272827206529206620613d24286729205c242868206929206a
+yank-arg-subst-quotes 1b31 42 0 0 2428612022292220622920632024286420272827206529206620613d24286729205c242868206929206a
+prompt yank-arg-subst-quotes 286172673a20312920
+yank-arg-subst-quotes 33 42 0 0 2428612022292220622920632024286420272827206529206620613d24286729205c242868206929206a
+prompt yank-arg-subst-quotes 286172673a2031332920
+yank-arg-subst-quotes 1b19 42 0 0 2428612022292220622920632024286420272827206529206620613d24286729205c242868206929206a
+yank-arg-subst-quotes 1b2e 84 42 0 2428612022292220622920632024286420272827206529206620613d24286729205c242868206929206a2428612022292220622920632024286420272827206529206620613d24286729205c242868206929206a
+history yank-arg-newline 610a6220630964
+yank-arg-newline 1b30 0 0 0 -
+prompt yank-arg-newline 286172673a20302920
+yank-arg-newline 1b19 1 0 0 61
+yank-arg-newline 1b31 1 0 0 61
+prompt yank-arg-newline 286172673a20312920
+yank-arg-newline 1b19 2 1 0 6162
+yank-arg-newline 1b32 2 1 0 6162
+prompt yank-arg-newline 286172673a20322920
+yank-arg-newline 1b19 3 2 0 616263
+yank-arg-newline 1b33 3 2 0 616263
+prompt yank-arg-newline 286172673a20332920
+yank-arg-newline 1b19 4 3 0 61626364
+yank-arg-newline 1b34 4 3 0 61626364
+prompt yank-arg-newline 286172673a20342920
+yank-arg-newline 1b19 4 3 0 61626364
+history yank-arg-subst-single-quote 6563686f20242864202728272065292066
+history yank-arg-subst-single-quote 6563686f20242861205c292062292063
+yank-arg-subst-single-quote 1b31 0 0 0 -
+prompt yank-arg-subst-single-quote 286172673a20312920
+yank-arg-subst-single-quote 1b19 9 0 0 242861205c29206229
+yank-arg-subst-single-quote 1b32 9 0 0 242861205c29206229
+prompt yank-arg-subst-single-quote 286172673a20322920
+yank-arg-subst-single-quote 1b19 10 9 0 242861205c2920622963
+yank-arg-subst-single-quote 1b1f 10 9 0 242861205c2920622963
+yank-arg-subst-single-quote 1f 9 9 0 242861205c29206229
+yank-arg-subst-single-quote 1b2e 10 9 0 242861205c2920622963
+yank-arg-subst-single-quote 1b2e 21 9 0 242861205c29206229242864202728272065292066
+history yank-arg-escaped-dollar 6563686f205c242868206929206a
+yank-arg-escaped-dollar 1b31 0 0 0 -
+prompt yank-arg-escaped-dollar 286172673a20312920
+yank-arg-escaped-dollar 1b19 2 0 0 5c24
+yank-arg-escaped-dollar 1b32 2 0 0 5c24
+prompt yank-arg-escaped-dollar 286172673a20322920
+yank-arg-escaped-dollar 1b19 3 2 0 5c2428
+yank-arg-escaped-dollar 1b33 3 2 0 5c2428
+prompt yank-arg-escaped-dollar 286172673a20332920
+yank-arg-escaped-dollar 1b19 4 3 0 5c242868
+yank-arg-escaped-dollar 1b34 4 3 0 5c242868
+prompt yank-arg-escaped-dollar 286172673a20342920
+yank-arg-escaped-dollar 1b19 5 4 0 5c24286869
+yank-arg-escaped-dollar 1b35 5 4 0 5c24286869
+prompt yank-arg-escaped-dollar 286172673a20352920
+yank-arg-escaped-dollar 1b19 6 5 0 5c2428686929
+yank-arg-escaped-dollar 1b36 6 5 0 5c2428686929
+prompt yank-arg-escaped-dollar 286172673a20362920
+yank-arg-escaped-dollar 1b19 7 6 0 5c24286869296a
+history yank-arg-extglob-inside 6563686f206140286220632920642078212865206629206720683c2869206a29206b
+yank-arg-extglob-inside 1b31 0 0 0 -
+prompt yank-arg-extglob-inside 286172673a20312920
+yank-arg-extglob-inside 1b19 7 0 0 61402862206329
+yank-arg-extglob-inside 1b32 7 0 0 61402862206329
+prompt yank-arg-extglob-inside 286172673a20322920
+yank-arg-extglob-inside 1b19 8 7 0 6140286220632964
+yank-arg-extglob-inside 1b33 8 7 0 6140286220632964
+prompt yank-arg-extglob-inside 286172673a20332920
+yank-arg-extglob-inside 1b19 15 8 0 614028622063296478212865206629
+yank-arg-extglob-inside 1b34 15 8 0 614028622063296478212865206629
+prompt yank-arg-extglob-inside 286172673a20342920
+yank-arg-extglob-inside 1b19 16 15 0 61402862206329647821286520662967
+yank-arg-extglob-inside 1b35 16 15 0 61402862206329647821286520662967
+prompt yank-arg-extglob-inside 286172673a20352920
+yank-arg-extglob-inside 1b19 23 16 0 61402862206329647821286520662967683c2869206a29
+yank-arg-extglob-inside 1b36 23 16 0 61402862206329647821286520662967683c2869206a29
+prompt yank-arg-extglob-inside 286172673a20362920
+yank-arg-extglob-inside 1b19 24 23 0 61402862206329647821286520662967683c2869206a296b
+yank-arg-extglob-inside 1b37 24 23 0 61402862206329647821286520662967683c2869206a296b
+prompt yank-arg-extglob-inside 286172673a20372920
+yank-arg-extglob-inside 1b19 24 23 0 61402862206329647821286520662967683c2869206a296b
+history yank-arg-backquote-quotes 6563686f206061202262602063222064
+history yank-arg-backquote-quotes 6563686f2022615c5c222062222063
+yank-arg-backquote-quotes 1b31 0 0 0 -
+prompt yank-arg-backquote-quotes 286172673a20312920
+yank-arg-backquote-quotes 1b19 5 0 0 22615c5c22
+yank-arg-backquote-quotes 1b32 5 0 0 22615c5c22
+prompt yank-arg-backquote-quotes 286172673a20322920
+yank-arg-backquote-quotes 1b19 9 5 0 22615c5c2262222063
+yank-arg-backquote-quotes 1b33 9 5 0 22615c5c2262222063
+prompt yank-arg-backquote-quotes 286172673a20332920
+yank-arg-backquote-quotes 1b19 9 5 0 22615c5c2262222063
+yank-arg-backquote-quotes 1b1f 9 5 0 22615c5c2262222063
+yank-arg-backquote-quotes 1b31 9 5 0 22615c5c2262222063
+prompt yank-arg-backquote-quotes 286172673a20312920
+yank-arg-backquote-quotes 1b2e 14 9 0 22615c5c226222206322615c5c22
+yank-arg-backquote-quotes 1b2e 15 9 0 22615c5c2262222063606120226260
+history yank-arg-digits 31326162203334203520362861292062292920632037
+yank-arg-digits 1b30 0 0 0 -
+prompt yank-arg-digits 286172673a20302920
+yank-arg-digits 1b19 4 0 0 31326162
+yank-arg-digits 1b31 4 0 0 31326162
+prompt yank-arg-digits 286172673a20312920
+yank-arg-digits 1b19 6 4 0 313261623334
+yank-arg-digits 1b32 6 4 0 313261623334
+prompt yank-arg-digits 286172673a20322920
+yank-arg-digits 1b19 7 6 0 31326162333435
+yank-arg-digits 1b33 7 6 0 31326162333435
+prompt yank-arg-digits 286172673a20332920
+yank-arg-digits 1b19 8 7 0 3132616233343536
+yank-arg-digits 1b34 8 7 0 3132616233343536
+prompt yank-arg-digits 286172673a20342920
+yank-arg-digits 1b19 9 8 0 313261623334353628
+yank-arg-digits 1b35 9 8 0 313261623334353628
+prompt yank-arg-digits 286172673a20352920
+yank-arg-digits 1b19 10 9 0 31326162333435362861
+yank-arg-digits 1b36 10 9 0 31326162333435362861
+prompt yank-arg-digits 286172673a20362920
+yank-arg-digits 1b19 11 10 0 3132616233343536286129
+yank-arg-digits 1b37 11 10 0 3132616233343536286129
+prompt yank-arg-digits 286172673a20372920
+yank-arg-digits 1b19 12 11 0 313261623334353628612962
+yank-arg-digits 1b38 12 11 0 313261623334353628612962
+prompt yank-arg-digits 286172673a20382920
+yank-arg-digits 1b19 13 12 0 31326162333435362861296229
+yank-arg-digits 1b39 13 12 0 31326162333435362861296229
+prompt yank-arg-digits 286172673a20392920
+yank-arg-digits 1b19 14 13 0 3132616233343536286129622929
+yank-arg-digits 1b2e 15 14 0 313261623334353628612962292937
+history yank-arg-unterminated-group 6563686f20783c28612062
+history yank-arg-unterminated-group 6563686f204028632064
+yank-arg-unterminated-group 1b2e 5 0 0 4028632064
+yank-arg-unterminated-group 1b2e 6 0 0 783c28612062
+history yank-arg-digit-redirections 323c263320353e2636782032263e7920337c7a206061205c602062602063
+yank-arg-digit-redirections 1b30 0 0 0 -
+prompt yank-arg-digit-redirections 286172673a20302920
+yank-arg-digit-redirections 1b19 4 0 0 323c2633
+yank-arg-digit-redirections 1b31 4 0 0 323c2633
+prompt yank-arg-digit-redirections 286172673a20312920
+yank-arg-digit-redirections 1b19 8 4 0 323c2633353e2636
+yank-arg-digit-redirections 1b32 8 4 0 323c2633353e2636
+prompt yank-arg-digit-redirections 286172673a20322920
+yank-arg-digit-redirections 1b19 9 8 0 323c2633353e263678
+yank-arg-digit-redirections 1b33 9 8 0 323c2633353e263678
+prompt yank-arg-digit-redirections 286172673a20332920
+yank-arg-digit-redirections 1b19 10 9 0 323c2633353e26367832
+yank-arg-digit-redirections 1b34 10 9 0 323c2633353e26367832
+prompt yank-arg-digit-redirections 286172673a20342920
+yank-arg-digit-redirections 1b19 12 10 0 323c2633353e26367832263e
+yank-arg-digit-redirections 1b35 12 10 0 323c2633353e26367832263e
+prompt yank-arg-digit-redirections 286172673a20352920
+yank-arg-digit-redirections 1b19 13 12 0 323c2633353e26367832263e79
+yank-arg-digit-redirections 1b36 13 12 0 323c2633353e26367832263e79
+prompt yank-arg-digit-redirections 286172673a20362920
+yank-arg-digit-redirections 1b19 14 13 0 323c2633353e26367832263e7933
+yank-arg-digit-redirections 1b37 14 13 0 323c2633353e26367832263e7933
+prompt yank-arg-digit-redirections 286172673a20372920
+yank-arg-digit-redirections 1b19 15 14 0 323c2633353e26367832263e79337c
+yank-arg-digit-redirections 1b38 15 14 0 323c2633353e26367832263e79337c
+prompt yank-arg-digit-redirections 286172673a20382920
+yank-arg-digit-redirections 1b19 16 15 0 323c2633353e26367832263e79337c7a
+yank-arg-digit-redirections 1b39 16 15 0 323c2633353e26367832263e79337c7a
+prompt yank-arg-digit-redirections 286172673a20392920
+yank-arg-digit-redirections 1b19 24 16 0 323c2633353e26367832263e79337c7a6061205c60206260
+yank-arg-digit-redirections 1b2e 25 24 0 323c2633353e26367832263e79337c7a6061205c6020626063
+history yank-last-arg-arg-out 612062
+yank-last-arg-arg-out 1b39 0 0 0 -
+prompt yank-last-arg-arg-out 286172673a20392920
+yank-last-arg-arg-out 1b2e 0 0 0 -
+yank-last-arg-arg-out 1b2d 0 0 0 -
+prompt yank-last-arg-arg-out 286172673a202d312920
+yank-last-arg-arg-out 35 0 0 0 -
+prompt yank-last-arg-arg-out 286172673a202d352920
+yank-last-arg-arg-out 1b2e 0 0 0 -
+yank-last-arg-arg-out 78 1 0 0 78
+history yank-last-arg-clamp 612031
+history yank-last-arg-clamp 622032
+history yank-last-arg-clamp 632033
+yank-last-arg-clamp 1b2e 1 0 0 33
+yank-last-arg-clamp 1b2d 1 0 0 33
+prompt yank-last-arg-clamp 286172673a202d312920
+yank-last-arg-clamp 1b2e 1 0 0 33
+yank-last-arg-clamp 1b2e 1 0 0 33
+yank-last-arg-clamp 1b2d 1 0 0 33
+prompt yank-last-arg-clamp 286172673a202d312920
+yank-last-arg-clamp 1b2e 1 0 0 32
+yank-last-arg-clamp 1b2e 1 0 0 31
+history yank-last-arg-oldest 612031
+history yank-last-arg-oldest 622032
+yank-last-arg-oldest 1b2e 1 0 0 32
+yank-last-arg-oldest 1b2e 1 0 0 31
+yank-last-arg-oldest 1b2e 0 0 0 -
+yank-last-arg-oldest 1b2e 0 0 0 -
+yank-last-arg-oldest 1b2d 0 0 0 -
+prompt yank-last-arg-oldest 286172673a202d312920
+yank-last-arg-oldest 1b2e 0 0 0 -
+history yank-last-arg-negative-first 6120312078
+history yank-last-arg-negative-first 6220322079
+history yank-last-arg-negative-first 632033207a
+yank-last-arg-negative-first 1b2d 0 0 0 -
+prompt yank-last-arg-negative-first 286172673a202d312920
+yank-last-arg-negative-first 1b2e 1 0 0 33
+yank-last-arg-negative-first 1b2e 1 0 0 32
+yank-last-arg-negative-first 1b2e 1 0 0 31
+history yank-last-arg-missing-word 6120312078
+history yank-last-arg-missing-word 62
+history yank-last-arg-missing-word 632033207a
+yank-last-arg-missing-word 1b32 0 0 0 -
+prompt yank-last-arg-missing-word 286172673a20322920
+yank-last-arg-missing-word 1b2e 1 0 0 7a
+yank-last-arg-missing-word 1b2e 0 0 0 -
+yank-last-arg-missing-word 1b2e 1 0 0 78
+history yank-last-arg-zero 6120312078
+history yank-last-arg-zero 6220322079
+yank-last-arg-zero 1b30 0 0 0 -
+prompt yank-last-arg-zero 286172673a20302920
+yank-last-arg-zero 1b2e 1 0 0 62
+yank-last-arg-zero 1b2e 1 0 0 61
+history yank-nth-arg-again 6120312078
+history yank-nth-arg-again 6220322079
+yank-nth-arg-again 1b19 1 0 0 32
+yank-nth-arg-again 1b19 2 1 0 3232
+history yank-last-arg-after-move 6120312078
+history yank-last-arg-after-move 6220322079
+yank-last-arg-after-move 1b2e 1 0 0 79
+yank-last-arg-after-move 02 0 0 0 79
+yank-last-arg-after-move 1b2e 1 0 0 7979
 character-search - 32 0 0 68656c6c6f20776f726c642c20666f6f2d626172202062617a5f717578203432
 character-search 01 0 0 0 68656c6c6f20776f726c642c20666f6f2d626172202062617a5f717578203432
 character-search 1d 0 0 0 68656c6c6f20776f726c642c20666f6f2d626172202062617a5f717578203432
@@ -889,6 +2292,288 @@ isearch-first-escape 65 3 4 0 73656c6563742032
 prompt isearch-first-escape 28726576657273652d692d736561726368296065273a20
 isearch-first-escape 1b 3 0 0 73656c6563742032
 isearch-first-escape 78 4 0 0 73656c786563742032
+history isearch-ctrl-w 73656c6563742031
+history isearch-ctrl-w 73686f77207461626c6573
+history isearch-ctrl-w 73656c6563742032
+history isearch-ctrl-w 64726f702078
+isearch-ctrl-w 12 0 0 0 -
+prompt isearch-ctrl-w 28726576657273652d692d7365617263682960273a20
+isearch-ctrl-w 73 0 1 0 73656c6563742032
+prompt isearch-ctrl-w 28726576657273652d692d736561726368296073273a20
+isearch-ctrl-w 17 0 6 0 73656c6563742032
+prompt isearch-ctrl-w 28726576657273652d692d736561726368296073656c656374273a20
+isearch-ctrl-w 17 0 6 0 73656c6563742032
+prompt isearch-ctrl-w 28726576657273652d692d736561726368296073656c656374273a20
+isearch-ctrl-w 17 0 6 0 73656c6563742032
+prompt isearch-ctrl-w 28726576657273652d692d736561726368296073656c656374273a20
+isearch-ctrl-w 0d 0 0 1 -
+history isearch-ctrl-w-middle 73656c6563742031
+history isearch-ctrl-w-middle 73686f77207461626c6573
+history isearch-ctrl-w-middle 73656c6563742032
+history isearch-ctrl-w-middle 64726f702078
+isearch-ctrl-w-middle 12 0 0 0 -
+prompt isearch-ctrl-w-middle 28726576657273652d692d7365617263682960273a20
+isearch-ctrl-w-middle 74 5 6 0 73656c6563742032
+prompt isearch-ctrl-w-middle 28726576657273652d692d736561726368296074273a20
+isearch-ctrl-w-middle 61 5 7 0 73686f77207461626c6573
+prompt isearch-ctrl-w-middle 28726576657273652d692d73656172636829607461273a20
+isearch-ctrl-w-middle 17 5 11 0 73686f77207461626c6573
+prompt isearch-ctrl-w-middle 28726576657273652d692d73656172636829607461626c6573273a20
+isearch-ctrl-w-middle 17 5 11 0 73686f77207461626c6573
+prompt isearch-ctrl-w-middle 28726576657273652d692d73656172636829607461626c6573273a20
+isearch-ctrl-w-middle 0d 0 0 1 -
+history isearch-ctrl-y 73656c6563742031
+history isearch-ctrl-y 73686f77207461626c6573
+history isearch-ctrl-y 73656c6563742032
+history isearch-ctrl-y 64726f702078
+isearch-ctrl-y 12 0 0 0 -
+prompt isearch-ctrl-y 28726576657273652d692d7365617263682960273a20
+isearch-ctrl-y 73 0 1 0 73656c6563742032
+prompt isearch-ctrl-y 28726576657273652d692d736561726368296073273a20
+isearch-ctrl-y 68 0 2 0 73686f77207461626c6573
+prompt isearch-ctrl-y 28726576657273652d692d73656172636829607368273a20
+isearch-ctrl-y 19 0 11 0 73686f77207461626c6573
+prompt isearch-ctrl-y 28726576657273652d692d736561726368296073686f77207461626c6573273a20
+isearch-ctrl-y 0d 0 0 1 -
+history isearch-ctrl-y-middle 73656c6563742031
+history isearch-ctrl-y-middle 73686f77207461626c6573
+history isearch-ctrl-y-middle 73656c6563742032
+history isearch-ctrl-y-middle 64726f702078
+isearch-ctrl-y-middle 12 0 0 0 -
+prompt isearch-ctrl-y-middle 28726576657273652d692d7365617263682960273a20
+isearch-ctrl-y-middle 74 5 6 0 73656c6563742032
+prompt isearch-ctrl-y-middle 28726576657273652d692d736561726368296074273a20
+isearch-ctrl-y-middle 61 5 7 0 73686f77207461626c6573
+prompt isearch-ctrl-y-middle 28726576657273652d692d73656172636829607461273a20
+isearch-ctrl-y-middle 19 5 11 0 73686f77207461626c6573
+prompt isearch-ctrl-y-middle 28726576657273652d692d73656172636829607461626c6573273a20
+isearch-ctrl-y-middle 19 5 11 0 73686f77207461626c6573
+prompt isearch-ctrl-y-middle 28726576657273652d692d73656172636829607461626c6573273a20
+isearch-ctrl-y-middle 0d 0 0 1 -
+history isearch-ctrl-w-empty 73656c6563742031
+history isearch-ctrl-w-empty 73686f77207461626c6573
+history isearch-ctrl-w-empty 73656c6563742032
+history isearch-ctrl-w-empty 64726f702078
+isearch-ctrl-w-empty - 7 0 0 61626320646566
+isearch-ctrl-w-empty 01 0 0 0 61626320646566
+isearch-ctrl-w-empty 12 0 0 0 61626320646566
+prompt isearch-ctrl-w-empty 28726576657273652d692d7365617263682960273a20
+isearch-ctrl-w-empty 17 0 3 0 61626320646566
+prompt isearch-ctrl-w-empty 28726576657273652d692d7365617263682960616263273a20
+isearch-ctrl-w-empty 17 0 3 0 61626320646566
+prompt isearch-ctrl-w-empty 28726576657273652d692d7365617263682960616263273a20
+isearch-ctrl-w-empty 0d 0 0 1 -
+history isearch-ctrl-y-empty 73656c6563742031
+history isearch-ctrl-y-empty 73686f77207461626c6573
+history isearch-ctrl-y-empty 73656c6563742032
+history isearch-ctrl-y-empty 64726f702078
+isearch-ctrl-y-empty - 7 0 0 61626320646566
+isearch-ctrl-y-empty 01 0 0 0 61626320646566
+isearch-ctrl-y-empty 12 0 0 0 61626320646566
+prompt isearch-ctrl-y-empty 28726576657273652d692d7365617263682960273a20
+isearch-ctrl-y-empty 19 0 7 0 61626320646566
+prompt isearch-ctrl-y-empty 28726576657273652d692d736561726368296061626320646566273a20
+isearch-ctrl-y-empty 0d 0 0 1 -
+history isearch-ctrl-w-at-end 73656c6563742031
+history isearch-ctrl-w-at-end 73686f77207461626c6573
+history isearch-ctrl-w-at-end 73656c6563742032
+history isearch-ctrl-w-at-end 64726f702078
+isearch-ctrl-w-at-end - 7 0 0 61626320646566
+isearch-ctrl-w-at-end 12 7 0 0 61626320646566
+prompt isearch-ctrl-w-at-end 28726576657273652d692d7365617263682960273a20
+isearch-ctrl-w-at-end 17 7 0 0 61626320646566
+prompt isearch-ctrl-w-at-end 286661696c656420726576657273652d692d7365617263682960273a20
+isearch-ctrl-w-at-end 19 7 0 0 61626320646566
+prompt isearch-ctrl-w-at-end 286661696c656420726576657273652d692d7365617263682960273a20
+isearch-ctrl-w-at-end 0d 0 0 1 -
+history isearch-ctrl-w-fail 73656c6563742031
+history isearch-ctrl-w-fail 73686f77207461626c6573
+history isearch-ctrl-w-fail 73656c6563742032
+history isearch-ctrl-w-fail 64726f702078
+isearch-ctrl-w-fail 12 0 0 0 -
+prompt isearch-ctrl-w-fail 28726576657273652d692d7365617263682960273a20
+isearch-ctrl-w-fail 7a 0 0 0 -
+prompt isearch-ctrl-w-fail 286661696c656420726576657273652d692d73656172636829607a273a20
+isearch-ctrl-w-fail 17 0 0 0 -
+prompt isearch-ctrl-w-fail 286661696c656420726576657273652d692d73656172636829607a273a20
+isearch-ctrl-w-fail 19 0 0 0 -
+prompt isearch-ctrl-w-fail 286661696c656420726576657273652d692d73656172636829607a273a20
+isearch-ctrl-w-fail 0d 0 0 1 -
+history isearch-ctrl-w-rubout 73656c6563742031
+history isearch-ctrl-w-rubout 73686f77207461626c6573
+history isearch-ctrl-w-rubout 73656c6563742032
+history isearch-ctrl-w-rubout 64726f702078
+isearch-ctrl-w-rubout 12 0 0 0 -
+prompt isearch-ctrl-w-rubout 28726576657273652d692d7365617263682960273a20
+isearch-ctrl-w-rubout 73 0 1 0 73656c6563742032
+prompt isearch-ctrl-w-rubout 28726576657273652d692d736561726368296073273a20
+isearch-ctrl-w-rubout 17 0 6 0 73656c6563742032
+prompt isearch-ctrl-w-rubout 28726576657273652d692d736561726368296073656c656374273a20
+isearch-ctrl-w-rubout 7f 0 5 0 73656c6563742032
+prompt isearch-ctrl-w-rubout 28726576657273652d692d736561726368296073656c6563273a20
+isearch-ctrl-w-rubout 7f 0 4 0 73656c6563742032
+prompt isearch-ctrl-w-rubout 28726576657273652d692d736561726368296073656c65273a20
+isearch-ctrl-w-rubout 0d 0 0 1 -
+history isearch-ctrl-w-again 73656c6563742031
+history isearch-ctrl-w-again 73686f77207461626c6573
+history isearch-ctrl-w-again 73656c6563742032
+history isearch-ctrl-w-again 64726f702078
+isearch-ctrl-w-again 12 0 0 0 -
+prompt isearch-ctrl-w-again 28726576657273652d692d7365617263682960273a20
+isearch-ctrl-w-again 73 0 1 0 73656c6563742032
+prompt isearch-ctrl-w-again 28726576657273652d692d736561726368296073273a20
+isearch-ctrl-w-again 65 0 2 0 73656c6563742032
+prompt isearch-ctrl-w-again 28726576657273652d692d73656172636829607365273a20
+isearch-ctrl-w-again 17 0 6 0 73656c6563742032
+prompt isearch-ctrl-w-again 28726576657273652d692d736561726368296073656c656374273a20
+isearch-ctrl-w-again 12 0 6 0 73656c6563742031
+prompt isearch-ctrl-w-again 28726576657273652d692d736561726368296073656c656374273a20
+isearch-ctrl-w-again 0d 0 0 1 -
+history isearch-ctrl-w-forward 73656c6563742031
+history isearch-ctrl-w-forward 73686f77207461626c6573
+history isearch-ctrl-w-forward 73656c6563742032
+history isearch-ctrl-w-forward 64726f702078
+isearch-ctrl-w-forward 1b3c 8 0 0 73656c6563742031
+isearch-ctrl-w-forward 13 8 0 0 73656c6563742031
+prompt isearch-ctrl-w-forward 28692d7365617263682960273a20
+isearch-ctrl-w-forward 73 0 1 0 73686f77207461626c6573
+prompt isearch-ctrl-w-forward 28692d736561726368296073273a20
+isearch-ctrl-w-forward 17 0 4 0 73686f77207461626c6573
+prompt isearch-ctrl-w-forward 28692d736561726368296073686f77273a20
+isearch-ctrl-w-forward 13 0 4 0 73686f77207461626c6573
+prompt isearch-ctrl-w-forward 286661696c656420692d736561726368296073686f77273a20
+isearch-ctrl-w-forward 0d 0 0 1 -
+history isearch-ctrl-w-abort 73656c6563742031
+history isearch-ctrl-w-abort 73686f77207461626c6573
+history isearch-ctrl-w-abort 73656c6563742032
+history isearch-ctrl-w-abort 64726f702078
+isearch-ctrl-w-abort - 3 0 0 616263
+isearch-ctrl-w-abort 12 3 0 0 616263
+prompt isearch-ctrl-w-abort 28726576657273652d692d7365617263682960273a20
+isearch-ctrl-w-abort 73 0 1 0 73656c6563742032
+prompt isearch-ctrl-w-abort 28726576657273652d692d736561726368296073273a20
+isearch-ctrl-w-abort 17 0 6 0 73656c6563742032
+prompt isearch-ctrl-w-abort 28726576657273652d692d736561726368296073656c656374273a20
+isearch-ctrl-w-abort 07 3 0 0 616263
+history isearch-ctrl-w-punct 666f6f2d6261722e62617a20717578
+history isearch-ctrl-w-punct 78
+isearch-ctrl-w-punct 12 0 0 0 -
+prompt isearch-ctrl-w-punct 28726576657273652d692d7365617263682960273a20
+isearch-ctrl-w-punct 66 0 1 0 666f6f2d6261722e62617a20717578
+prompt isearch-ctrl-w-punct 28726576657273652d692d736561726368296066273a20
+isearch-ctrl-w-punct 17 0 3 0 666f6f2d6261722e62617a20717578
+prompt isearch-ctrl-w-punct 28726576657273652d692d7365617263682960666f6f273a20
+isearch-ctrl-w-punct 17 0 3 0 666f6f2d6261722e62617a20717578
+prompt isearch-ctrl-w-punct 28726576657273652d692d7365617263682960666f6f273a20
+isearch-ctrl-w-punct 17 0 3 0 666f6f2d6261722e62617a20717578
+prompt isearch-ctrl-w-punct 28726576657273652d692d7365617263682960666f6f273a20
+isearch-ctrl-w-punct 17 0 3 0 666f6f2d6261722e62617a20717578
+prompt isearch-ctrl-w-punct 28726576657273652d692d7365617263682960666f6f273a20
+isearch-ctrl-w-punct 0d 0 0 1 -
+history isearch-ctrl-w-mb 68c3a96c6c6f2077c3b6726c64
+history isearch-ctrl-w-mb 78
+isearch-ctrl-w-mb 12 0 0 0 -
+prompt isearch-ctrl-w-mb 28726576657273652d692d7365617263682960273a20
+isearch-ctrl-w-mb 68 0 1 0 68c3a96c6c6f2077c3b6726c64
+prompt isearch-ctrl-w-mb 28726576657273652d692d736561726368296068273a20
+isearch-ctrl-w-mb 17 0 6 0 68c3a96c6c6f2077c3b6726c64
+prompt isearch-ctrl-w-mb 28726576657273652d692d736561726368296068c3a96c6c6f273a20
+isearch-ctrl-w-mb 17 0 6 0 68c3a96c6c6f2077c3b6726c64
+prompt isearch-ctrl-w-mb 28726576657273652d692d736561726368296068c3a96c6c6f273a20
+isearch-ctrl-w-mb 0d 0 0 1 -
+history isearch-ctrl-w-spaces 6120202062202063
+history isearch-ctrl-w-spaces 78
+isearch-ctrl-w-spaces 12 0 0 0 -
+prompt isearch-ctrl-w-spaces 28726576657273652d692d7365617263682960273a20
+isearch-ctrl-w-spaces 61 0 1 0 6120202062202063
+prompt isearch-ctrl-w-spaces 28726576657273652d692d736561726368296061273a20
+isearch-ctrl-w-spaces 17 0 1 0 6120202062202063
+prompt isearch-ctrl-w-spaces 28726576657273652d692d736561726368296061273a20
+isearch-ctrl-w-spaces 17 0 1 0 6120202062202063
+prompt isearch-ctrl-w-spaces 28726576657273652d692d736561726368296061273a20
+isearch-ctrl-w-spaces 19 0 8 0 6120202062202063
+prompt isearch-ctrl-w-spaces 28726576657273652d692d73656172636829606120202062202063273a20
+isearch-ctrl-w-spaces 0d 0 0 1 -
+history isearch-ctrl-w-after-fail 73656c6563742031
+history isearch-ctrl-w-after-fail 73686f77207461626c6573
+history isearch-ctrl-w-after-fail 73656c6563742032
+history isearch-ctrl-w-after-fail 64726f702078
+isearch-ctrl-w-after-fail 12 0 0 0 -
+prompt isearch-ctrl-w-after-fail 28726576657273652d692d7365617263682960273a20
+isearch-ctrl-w-after-fail 73 0 1 0 73656c6563742032
+prompt isearch-ctrl-w-after-fail 28726576657273652d692d736561726368296073273a20
+isearch-ctrl-w-after-fail 65 0 2 0 73656c6563742032
+prompt isearch-ctrl-w-after-fail 28726576657273652d692d73656172636829607365273a20
+isearch-ctrl-w-after-fail 6c 0 3 0 73656c6563742032
+prompt isearch-ctrl-w-after-fail 28726576657273652d692d736561726368296073656c273a20
+isearch-ctrl-w-after-fail 7a 0 3 0 73656c6563742032
+prompt isearch-ctrl-w-after-fail 286661696c656420726576657273652d692d736561726368296073656c7a273a20
+isearch-ctrl-w-after-fail 17 0 3 0 73656c6563742032
+prompt isearch-ctrl-w-after-fail 286661696c656420726576657273652d692d736561726368296073656c7a6374273a20
+isearch-ctrl-w-after-fail 19 0 3 0 73656c6563742032
+prompt isearch-ctrl-w-after-fail 286661696c656420726576657273652d692d736561726368296073656c7a63742032273a20
+isearch-ctrl-w-after-fail 0d 0 0 1 -
+history isearch-ctrl-w-underscore 6162315f63642078
+history isearch-ctrl-w-underscore 79
+isearch-ctrl-w-underscore 12 0 0 0 -
+prompt isearch-ctrl-w-underscore 28726576657273652d692d7365617263682960273a20
+isearch-ctrl-w-underscore 61 0 1 0 6162315f63642078
+prompt isearch-ctrl-w-underscore 28726576657273652d692d736561726368296061273a20
+isearch-ctrl-w-underscore 17 0 3 0 6162315f63642078
+prompt isearch-ctrl-w-underscore 28726576657273652d692d7365617263682960616231273a20
+isearch-ctrl-w-underscore 0d 0 0 1 -
+rc isearch-ctrl-w-rebound 225c432d77223a206261636b776172642d6b696c6c2d776f7264
+history isearch-ctrl-w-rebound 73656c6563742031
+history isearch-ctrl-w-rebound 73686f77207461626c6573
+history isearch-ctrl-w-rebound 73656c6563742032
+history isearch-ctrl-w-rebound 64726f702078
+isearch-ctrl-w-rebound 12 0 0 0 -
+prompt isearch-ctrl-w-rebound 28726576657273652d692d7365617263682960273a20
+isearch-ctrl-w-rebound 73 0 1 0 73656c6563742032
+prompt isearch-ctrl-w-rebound 28726576657273652d692d736561726368296073273a20
+isearch-ctrl-w-rebound 17 0 6 0 73656c6563742032
+prompt isearch-ctrl-w-rebound 28726576657273652d692d736561726368296073656c656374273a20
+isearch-ctrl-w-rebound 78 0 6 0 73656c6563742032
+prompt isearch-ctrl-w-rebound 286661696c656420726576657273652d692d736561726368296073656c65637478273a20
+rc isearch-unix-word-rubout-other-key 225c432d7877223a20756e69782d776f72642d7275626f7574
+history isearch-unix-word-rubout-other-key 73656c6563742031
+history isearch-unix-word-rubout-other-key 73686f77207461626c6573
+history isearch-unix-word-rubout-other-key 73656c6563742032
+history isearch-unix-word-rubout-other-key 64726f702078
+isearch-unix-word-rubout-other-key 12 0 0 0 -
+prompt isearch-unix-word-rubout-other-key 28726576657273652d692d7365617263682960273a20
+isearch-unix-word-rubout-other-key 73 0 1 0 73656c6563742032
+prompt isearch-unix-word-rubout-other-key 28726576657273652d692d736561726368296073273a20
+isearch-unix-word-rubout-other-key 1877 0 6 0 73656c6563742032
+prompt isearch-unix-word-rubout-other-key 28726576657273652d692d736561726368296073656c656374273a20
+isearch-unix-word-rubout-other-key 78 0 6 0 73656c6563742032
+prompt isearch-unix-word-rubout-other-key 286661696c656420726576657273652d692d736561726368296073656c65637478273a20
+rc isearch-ctrl-y-rebound 225c432d79223a206261636b776172642d63686172
+history isearch-ctrl-y-rebound 73656c6563742031
+history isearch-ctrl-y-rebound 73686f77207461626c6573
+history isearch-ctrl-y-rebound 73656c6563742032
+history isearch-ctrl-y-rebound 64726f702078
+isearch-ctrl-y-rebound 12 0 0 0 -
+prompt isearch-ctrl-y-rebound 28726576657273652d692d7365617263682960273a20
+isearch-ctrl-y-rebound 73 0 1 0 73656c6563742032
+prompt isearch-ctrl-y-rebound 28726576657273652d692d736561726368296073273a20
+isearch-ctrl-y-rebound 19 0 8 0 73656c6563742032
+prompt isearch-ctrl-y-rebound 28726576657273652d692d736561726368296073656c6563742032273a20
+isearch-ctrl-y-rebound 78 0 8 0 73656c6563742032
+prompt isearch-ctrl-y-rebound 286661696c656420726576657273652d692d736561726368296073656c656374203278273a20
+rc isearch-yank-other-key 225c432d7879223a2079616e6b
+history isearch-yank-other-key 73656c6563742031
+history isearch-yank-other-key 73686f77207461626c6573
+history isearch-yank-other-key 73656c6563742032
+history isearch-yank-other-key 64726f702078
+isearch-yank-other-key 12 0 0 0 -
+prompt isearch-yank-other-key 28726576657273652d692d7365617263682960273a20
+isearch-yank-other-key 73 0 1 0 73656c6563742032
+prompt isearch-yank-other-key 28726576657273652d692d736561726368296073273a20
+isearch-yank-other-key 1879 0 8 0 73656c6563742032
+prompt isearch-yank-other-key 28726576657273652d692d736561726368296073656c6563742032273a20
+isearch-yank-other-key 78 0 8 0 73656c6563742032
+prompt isearch-yank-other-key 286661696c656420726576657273652d692d736561726368296073656c656374203278273a20
 rc rc-show-all-if-ambiguous 7365742073686f772d616c6c2d69662d616d626967756f7573206f6e
 words rc-show-all-if-ambiguous 73656c656374 73656c656374696f6e 736574 73686f77 73687574646f776e 64726f70
 rc-show-all-if-ambiguous 73 1 0 0 73
@@ -1245,6 +2930,40 @@ vi-tilde 30 0 0 0 614263
 vi-tilde 7e 1 0 0 414263
 vi-tilde 7e 2 0 0 416263
 vi-tilde 7e 2 0 0 416243
+rc vi-tilde-invalid-byte 7365742065646974696e672d6d6f6465207669
+vi-tilde-invalid-byte - 3 0 0 6142e9
+vi-tilde-invalid-byte 1b 2 0 0 6142e9
+vi-tilde-invalid-byte 30 0 0 0 6142e9
+vi-tilde-invalid-byte 7e 1 0 0 4142e9
+vi-tilde-invalid-byte 7e 2 0 0 4162e9
+vi-tilde-invalid-byte 7e 2 0 0 4162e9
+vi-tilde-invalid-byte 7e 2 0 0 4162e9
+rc vi-invalid-a 7365742065646974696e672d6d6f6465207669
+vi-invalid-a - 4 0 0 61e942c3
+vi-invalid-a 1b 1 0 0 61e942c3
+vi-invalid-a 68 0 0 0 61e942c3
+vi-invalid-a 68 0 0 0 61e942c3
+vi-invalid-a 6c 1 0 0 61e942c3
+vi-invalid-a 6c 2 0 0 61e942c3
+vi-invalid-a 6c 3 0 0 61e942c3
+vi-invalid-a 24 1 0 0 61e942c3
+vi-invalid-a 78 1 0 0 6142c3
+vi-invalid-a 78 1 0 0 61c3
+rc vi-invalid-b 7365742065646974696e672d6d6f6465207669
+vi-invalid-b - 4 0 0 61e96263
+vi-invalid-b 1b 3 0 0 61e96263
+vi-invalid-b 68 2 0 0 61e96263
+vi-invalid-b 68 1 0 0 61e96263
+vi-invalid-b 68 0 0 0 61e96263
+vi-invalid-b 6c 1 0 0 61e96263
+vi-invalid-b 6c 2 0 0 61e96263
+vi-invalid-b 6c 3 0 0 61e96263
+rc vi-invalid-c 7365742065646974696e672d6d6f6465207669
+vi-invalid-c - 3 0 0 6162c3
+vi-invalid-c 1b 2 0 0 6162c3
+vi-invalid-c 68 1 0 0 6162c3
+vi-invalid-c 6c 2 0 0 6162c3
+vi-invalid-c 6c 2 0 0 6162c3
 rc vi-R 7365742065646974696e672d6d6f6465207669
 vi-R - 6 0 0 616263646566
 vi-R 1b 5 0 0 616263646566
@@ -2161,6 +3880,24 @@ history nisearch-again-first 73656c6563742032
 bind nisearch-again-first non-incremental-reverse-search-history-again 5c432d7861
 nisearch-again-first 1861 0 0 0 -
 nisearch-again-first 78 1 0 0 78
+history nisearch-middle 73656c6563742031
+history nisearch-middle 73686f77207461626c6573
+history nisearch-middle 73656c6563742032
+nisearch-middle 1b70 0 0 0 -
+prompt nisearch-middle 3a
+nisearch-middle 6f77 2 0 0 6f77
+prompt nisearch-middle 3a
+nisearch-middle 0d 2 4 0 73686f77207461626c6573
+history nisearch-middle-again 73656c6563742031
+history nisearch-middle-again 73686f77207461626c6573
+history nisearch-middle-again 73656c6563742032
+bind nisearch-middle-again non-incremental-reverse-search-history-again 5c432d7861
+nisearch-middle-again 1b70 0 0 0 -
+prompt nisearch-middle-again 3a
+nisearch-middle-again 6c656374 4 0 0 6c656374
+prompt nisearch-middle-again 3a
+nisearch-middle-again 0d 2 6 0 73656c6563742032
+nisearch-middle-again 1861 2 6 0 73656c6563742031
 history fetch-history 6669727374
 history fetch-history 7365636f6e64
 history fetch-history 7468697264
@@ -2405,6 +4142,82 @@ dump-variables-high-bytes 1b31 0 0 0 -
 prompt dump-variables-high-bytes 286172673a20312920
 dump-variables-high-bytes 1871 0 0 0 -
 out dump-variables-high-bytes 0d0a7365742062696e642d7474792d7370656369616c2d6368617273206f6e0a73657420626c696e6b2d6d61746368696e672d706172656e206f66660a73657420627974652d6f7269656e746564206f66660a73657420636f6c6f7265642d636f6d706c6574696f6e2d707265666978206f66660a73657420636f6c6f7265642d7374617473206f66660a73657420636f6d706c6574696f6e2d69676e6f72652d63617365206f66660a73657420636f6d706c6574696f6e2d6d61702d63617365206f66660a73657420636f6e766572742d6d657461206f66660a7365742064697361626c652d636f6d706c6574696f6e206f66660a736574206563686f2d636f6e74726f6c2d63686172616374657273206f6e0a73657420656e61626c652d6163746976652d726567696f6e206f6e0a73657420656e61626c652d627261636b657465642d7061737465206f6e0a73657420656e61626c652d6b6579706164206f66660a73657420656e61626c652d6d6574612d6b6579206f6e0a73657420657870616e642d74696c6465206f66660a73657420666f7263652d6d6574612d707265666978206f66660a73657420686973746f72792d70726573657276652d706f696e74206f66660a73657420686f72697a6f6e74616c2d7363726f6c6c2d6d6f6465206f66660a73657420696e7075742d6d657461206f6e0a736574206d61726b2d6469726563746f72696573206f6e0a736574206d61726b2d6d6f6469666965642d6c696e6573206f66660a736574206d61726b2d73796d6c696e6b65642d6469726563746f72696573206f66660a736574206d617463682d68696464656e2d66696c6573206f6e0a736574206d656e752d636f6d706c6574652d646973706c61792d707265666978206f66660a736574206d6574612d666c6167206f6e0a736574206f75747075742d6d657461206f6e0a73657420706167652d636f6d706c6574696f6e73206f6e0a736574207072656665722d76697369626c652d62656c6c206f6e0a736574207072696e742d636f6d706c6574696f6e732d686f72697a6f6e74616c6c79206f66660a736574207265766572742d616c6c2d61742d6e65776c696e65206f66660a736574207365617263682d69676e6f72652d63617365206f66660a7365742073686f772d616c6c2d69662d616d626967756f7573206f66660a7365742073686f772d616c6c2d69662d756e6d6f646966696564206f66660a7365742073686f772d6d6f64652d696e2d70726f6d7074206f66660a73657420736b69702d636f6d706c657465642d74657874206f66660a7365742076697369626c652d7374617473206f66660a736574206163746976652d726567696f6e2d656e642d636f6c6f72205c655b32376d0a736574206163746976652d726567696f6e2d73746172742d636f6c6f72205c655b376d0a7365742062656c6c2d7374796c652061756469626c650a73657420636f6d6d656e742d626567696e20c3a95c3230310a73657420636f6d706c6574696f6e2d646973706c61792d7769647468202d310a73657420636f6d706c6574696f6e2d7072656669782d646973706c61792d6c656e67746820300a73657420636f6d706c6574696f6e2d71756572792d6974656d73203130300a7365742065646974696e672d6d6f646520656d6163730a73657420656d6163732d6d6f64652d737472696e6720400a73657420686973746f72792d73697a65202d310a736574206b65796d617020656d6163730a736574206b65797365712d74696d656f757420300a7365742076692d636d642d6d6f64652d737472696e672028636d64290a7365742076692d696e732d6d6f64652d737472696e672028696e73290a
+rc rc-string-active-region-start-color 736574206163746976652d726567696f6e2d73746172742d636f6c6f72205c655b316d5c432d615c5c785c3130315c78343279
+bind rc-string-active-region-start-color dump-variables 5c432d7871
+rc-string-active-region-start-color 1871 0 0 0 -
+out rc-string-active-region-start-color 0d0a62696e642d7474792d7370656369616c2d63686172732069732073657420746f20606f6e270a626c696e6b2d6d61746368696e672d706172656e2069732073657420746f20606f6666270a627974652d6f7269656e7465642069732073657420746f20606f6666270a636f6c6f7265642d636f6d706c6574696f6e2d7072656669782069732073657420746f20606f6666270a636f6c6f7265642d73746174732069732073657420746f20606f6666270a636f6d706c6574696f6e2d69676e6f72652d636173652069732073657420746f20606f6666270a636f6d706c6574696f6e2d6d61702d636173652069732073657420746f20606f6666270a636f6e766572742d6d6574612069732073657420746f20606f6666270a64697361626c652d636f6d706c6574696f6e2069732073657420746f20606f6666270a6563686f2d636f6e74726f6c2d636861726163746572732069732073657420746f20606f6e270a656e61626c652d6163746976652d726567696f6e2069732073657420746f20606f6e270a656e61626c652d627261636b657465642d70617374652069732073657420746f20606f6e270a656e61626c652d6b65797061642069732073657420746f20606f6666270a656e61626c652d6d6574612d6b65792069732073657420746f20606f6e270a657870616e642d74696c64652069732073657420746f20606f6666270a666f7263652d6d6574612d7072656669782069732073657420746f20606f6666270a686973746f72792d70726573657276652d706f696e742069732073657420746f20606f6666270a686f72697a6f6e74616c2d7363726f6c6c2d6d6f64652069732073657420746f20606f6666270a696e7075742d6d6574612069732073657420746f20606f6e270a6d61726b2d6469726563746f726965732069732073657420746f20606f6e270a6d61726b2d6d6f6469666965642d6c696e65732069732073657420746f20606f6666270a6d61726b2d73796d6c696e6b65642d6469726563746f726965732069732073657420746f20606f6666270a6d617463682d68696464656e2d66696c65732069732073657420746f20606f6e270a6d656e752d636f6d706c6574652d646973706c61792d7072656669782069732073657420746f20606f6666270a6d6574612d666c61672069732073657420746f20606f6e270a6f75747075742d6d6574612069732073657420746f20606f6e270a706167652d636f6d706c6574696f6e732069732073657420746f20606f6e270a7072656665722d76697369626c652d62656c6c2069732073657420746f20606f6e270a7072696e742d636f6d706c6574696f6e732d686f72697a6f6e74616c6c792069732073657420746f20606f6666270a7265766572742d616c6c2d61742d6e65776c696e652069732073657420746f20606f6666270a7365617263682d69676e6f72652d636173652069732073657420746f20606f6666270a73686f772d616c6c2d69662d616d626967756f75732069732073657420746f20606f6666270a73686f772d616c6c2d69662d756e6d6f6469666965642069732073657420746f20606f6666270a73686f772d6d6f64652d696e2d70726f6d70742069732073657420746f20606f6666270a736b69702d636f6d706c657465642d746578742069732073657420746f20606f6666270a76697369626c652d73746174732069732073657420746f20606f6666270a6163746976652d726567696f6e2d656e642d636f6c6f722069732073657420746f20605c655b32376d270a6163746976652d726567696f6e2d73746172742d636f6c6f722069732073657420746f20605c655b316d5c432d615c5c78414279270a62656c6c2d7374796c652069732073657420746f206061756469626c65270a636f6d6d656e742d626567696e2069732073657420746f206023270a636f6d706c6574696f6e2d646973706c61792d77696474682069732073657420746f20602d31270a636f6d706c6574696f6e2d7072656669782d646973706c61792d6c656e6774682069732073657420746f206030270a636f6d706c6574696f6e2d71756572792d6974656d732069732073657420746f2060313030270a65646974696e672d6d6f64652069732073657420746f2060656d616373270a656d6163732d6d6f64652d737472696e672069732073657420746f206040270a686973746f72792d73697a652069732073657420746f20602d31270a6b65796d61702069732073657420746f2060656d616373270a6b65797365712d74696d656f75742069732073657420746f206030270a76692d636d642d6d6f64652d737472696e672069732073657420746f206028636d6429270a76692d696e732d6d6f64652d737472696e672069732073657420746f206028696e7329270a
+rc-string-active-region-start-color 1b31 0 0 0 -
+prompt rc-string-active-region-start-color 286172673a20312920
+rc-string-active-region-start-color 1871 0 0 0 -
+out rc-string-active-region-start-color 0d0a7365742062696e642d7474792d7370656369616c2d6368617273206f6e0a73657420626c696e6b2d6d61746368696e672d706172656e206f66660a73657420627974652d6f7269656e746564206f66660a73657420636f6c6f7265642d636f6d706c6574696f6e2d707265666978206f66660a73657420636f6c6f7265642d7374617473206f66660a73657420636f6d706c6574696f6e2d69676e6f72652d63617365206f66660a73657420636f6d706c6574696f6e2d6d61702d63617365206f66660a73657420636f6e766572742d6d657461206f66660a7365742064697361626c652d636f6d706c6574696f6e206f66660a736574206563686f2d636f6e74726f6c2d63686172616374657273206f6e0a73657420656e61626c652d6163746976652d726567696f6e206f6e0a73657420656e61626c652d627261636b657465642d7061737465206f6e0a73657420656e61626c652d6b6579706164206f66660a73657420656e61626c652d6d6574612d6b6579206f6e0a73657420657870616e642d74696c6465206f66660a73657420666f7263652d6d6574612d707265666978206f66660a73657420686973746f72792d70726573657276652d706f696e74206f66660a73657420686f72697a6f6e74616c2d7363726f6c6c2d6d6f6465206f66660a73657420696e7075742d6d657461206f6e0a736574206d61726b2d6469726563746f72696573206f6e0a736574206d61726b2d6d6f6469666965642d6c696e6573206f66660a736574206d61726b2d73796d6c696e6b65642d6469726563746f72696573206f66660a736574206d617463682d68696464656e2d66696c6573206f6e0a736574206d656e752d636f6d706c6574652d646973706c61792d707265666978206f66660a736574206d6574612d666c6167206f6e0a736574206f75747075742d6d657461206f6e0a73657420706167652d636f6d706c6574696f6e73206f6e0a736574207072656665722d76697369626c652d62656c6c206f6e0a736574207072696e742d636f6d706c6574696f6e732d686f72697a6f6e74616c6c79206f66660a736574207265766572742d616c6c2d61742d6e65776c696e65206f66660a736574207365617263682d69676e6f72652d63617365206f66660a7365742073686f772d616c6c2d69662d616d626967756f7573206f66660a7365742073686f772d616c6c2d69662d756e6d6f646966696564206f66660a7365742073686f772d6d6f64652d696e2d70726f6d7074206f66660a73657420736b69702d636f6d706c657465642d74657874206f66660a7365742076697369626c652d7374617473206f66660a736574206163746976652d726567696f6e2d656e642d636f6c6f72205c655b32376d0a736574206163746976652d726567696f6e2d73746172742d636f6c6f72205c655b316d5c432d615c5c784142790a7365742062656c6c2d7374796c652061756469626c650a73657420636f6d6d656e742d626567696e20230a73657420636f6d706c6574696f6e2d646973706c61792d7769647468202d310a73657420636f6d706c6574696f6e2d7072656669782d646973706c61792d6c656e67746820300a73657420636f6d706c6574696f6e2d71756572792d6974656d73203130300a7365742065646974696e672d6d6f646520656d6163730a73657420656d6163732d6d6f64652d737472696e6720400a73657420686973746f72792d73697a65202d310a736574206b65796d617020656d6163730a736574206b65797365712d74696d656f757420300a7365742076692d636d642d6d6f64652d737472696e672028636d64290a7365742076692d696e732d6d6f64652d737472696e672028696e73290a
+rc rc-string-active-region-end-color 736574206163746976652d726567696f6e2d656e642d636f6c6f72205c655b316d5c432d615c5c785c3130315c78343279
+bind rc-string-active-region-end-color dump-variables 5c432d7871
+rc-string-active-region-end-color 1871 0 0 0 -
+out rc-string-active-region-end-color 0d0a62696e642d7474792d7370656369616c2d63686172732069732073657420746f20606f6e270a626c696e6b2d6d61746368696e672d706172656e2069732073657420746f20606f6666270a627974652d6f7269656e7465642069732073657420746f20606f6666270a636f6c6f7265642d636f6d706c6574696f6e2d7072656669782069732073657420746f20606f6666270a636f6c6f7265642d73746174732069732073657420746f20606f6666270a636f6d706c6574696f6e2d69676e6f72652d636173652069732073657420746f20606f6666270a636f6d706c6574696f6e2d6d61702d636173652069732073657420746f20606f6666270a636f6e766572742d6d6574612069732073657420746f20606f6666270a64697361626c652d636f6d706c6574696f6e2069732073657420746f20606f6666270a6563686f2d636f6e74726f6c2d636861726163746572732069732073657420746f20606f6e270a656e61626c652d6163746976652d726567696f6e2069732073657420746f20606f6e270a656e61626c652d627261636b657465642d70617374652069732073657420746f20606f6e270a656e61626c652d6b65797061642069732073657420746f20606f6666270a656e61626c652d6d6574612d6b65792069732073657420746f20606f6e270a657870616e642d74696c64652069732073657420746f20606f6666270a666f7263652d6d6574612d7072656669782069732073657420746f20606f6666270a686973746f72792d70726573657276652d706f696e742069732073657420746f20606f6666270a686f72697a6f6e74616c2d7363726f6c6c2d6d6f64652069732073657420746f20606f6666270a696e7075742d6d6574612069732073657420746f20606f6e270a6d61726b2d6469726563746f726965732069732073657420746f20606f6e270a6d61726b2d6d6f6469666965642d6c696e65732069732073657420746f20606f6666270a6d61726b2d73796d6c696e6b65642d6469726563746f726965732069732073657420746f20606f6666270a6d617463682d68696464656e2d66696c65732069732073657420746f20606f6e270a6d656e752d636f6d706c6574652d646973706c61792d7072656669782069732073657420746f20606f6666270a6d6574612d666c61672069732073657420746f20606f6e270a6f75747075742d6d6574612069732073657420746f20606f6e270a706167652d636f6d706c6574696f6e732069732073657420746f20606f6e270a7072656665722d76697369626c652d62656c6c2069732073657420746f20606f6e270a7072696e742d636f6d706c6574696f6e732d686f72697a6f6e74616c6c792069732073657420746f20606f6666270a7265766572742d616c6c2d61742d6e65776c696e652069732073657420746f20606f6666270a7365617263682d69676e6f72652d636173652069732073657420746f20606f6666270a73686f772d616c6c2d69662d616d626967756f75732069732073657420746f20606f6666270a73686f772d616c6c2d69662d756e6d6f6469666965642069732073657420746f20606f6666270a73686f772d6d6f64652d696e2d70726f6d70742069732073657420746f20606f6666270a736b69702d636f6d706c657465642d746578742069732073657420746f20606f6666270a76697369626c652d73746174732069732073657420746f20606f6666270a6163746976652d726567696f6e2d656e642d636f6c6f722069732073657420746f20605c655b316d5c432d615c5c78414279270a6163746976652d726567696f6e2d73746172742d636f6c6f722069732073657420746f20605c655b376d270a62656c6c2d7374796c652069732073657420746f206061756469626c65270a636f6d6d656e742d626567696e2069732073657420746f206023270a636f6d706c6574696f6e2d646973706c61792d77696474682069732073657420746f20602d31270a636f6d706c6574696f6e2d7072656669782d646973706c61792d6c656e6774682069732073657420746f206030270a636f6d706c6574696f6e2d71756572792d6974656d732069732073657420746f2060313030270a65646974696e672d6d6f64652069732073657420746f2060656d616373270a656d6163732d6d6f64652d737472696e672069732073657420746f206040270a686973746f72792d73697a652069732073657420746f20602d31270a6b65796d61702069732073657420746f2060656d616373270a6b65797365712d74696d656f75742069732073657420746f206030270a76692d636d642d6d6f64652d737472696e672069732073657420746f206028636d6429270a76692d696e732d6d6f64652d737472696e672069732073657420746f206028696e7329270a
+rc-string-active-region-end-color 1b31 0 0 0 -
+prompt rc-string-active-region-end-color 286172673a20312920
+rc-string-active-region-end-color 1871 0 0 0 -
+out rc-string-active-region-end-color 0d0a7365742062696e642d7474792d7370656369616c2d6368617273206f6e0a73657420626c696e6b2d6d61746368696e672d706172656e206f66660a73657420627974652d6f7269656e746564206f66660a73657420636f6c6f7265642d636f6d706c6574696f6e2d707265666978206f66660a73657420636f6c6f7265642d7374617473206f66660a73657420636f6d706c6574696f6e2d69676e6f72652d63617365206f66660a73657420636f6d706c6574696f6e2d6d61702d63617365206f66660a73657420636f6e766572742d6d657461206f66660a7365742064697361626c652d636f6d706c6574696f6e206f66660a736574206563686f2d636f6e74726f6c2d63686172616374657273206f6e0a73657420656e61626c652d6163746976652d726567696f6e206f6e0a73657420656e61626c652d627261636b657465642d7061737465206f6e0a73657420656e61626c652d6b6579706164206f66660a73657420656e61626c652d6d6574612d6b6579206f6e0a73657420657870616e642d74696c6465206f66660a73657420666f7263652d6d6574612d707265666978206f66660a73657420686973746f72792d70726573657276652d706f696e74206f66660a73657420686f72697a6f6e74616c2d7363726f6c6c2d6d6f6465206f66660a73657420696e7075742d6d657461206f6e0a736574206d61726b2d6469726563746f72696573206f6e0a736574206d61726b2d6d6f6469666965642d6c696e6573206f66660a736574206d61726b2d73796d6c696e6b65642d6469726563746f72696573206f66660a736574206d617463682d68696464656e2d66696c6573206f6e0a736574206d656e752d636f6d706c6574652d646973706c61792d707265666978206f66660a736574206d6574612d666c6167206f6e0a736574206f75747075742d6d657461206f6e0a73657420706167652d636f6d706c6574696f6e73206f6e0a736574207072656665722d76697369626c652d62656c6c206f6e0a736574207072696e742d636f6d706c6574696f6e732d686f72697a6f6e74616c6c79206f66660a736574207265766572742d616c6c2d61742d6e65776c696e65206f66660a736574207365617263682d69676e6f72652d63617365206f66660a7365742073686f772d616c6c2d69662d616d626967756f7573206f66660a7365742073686f772d616c6c2d69662d756e6d6f646966696564206f66660a7365742073686f772d6d6f64652d696e2d70726f6d7074206f66660a73657420736b69702d636f6d706c657465642d74657874206f66660a7365742076697369626c652d7374617473206f66660a736574206163746976652d726567696f6e2d656e642d636f6c6f72205c655b316d5c432d615c5c784142790a736574206163746976652d726567696f6e2d73746172742d636f6c6f72205c655b376d0a7365742062656c6c2d7374796c652061756469626c650a73657420636f6d6d656e742d626567696e20230a73657420636f6d706c6574696f6e2d646973706c61792d7769647468202d310a73657420636f6d706c6574696f6e2d7072656669782d646973706c61792d6c656e67746820300a73657420636f6d706c6574696f6e2d71756572792d6974656d73203130300a7365742065646974696e672d6d6f646520656d6163730a73657420656d6163732d6d6f64652d737472696e6720400a73657420686973746f72792d73697a65202d310a736574206b65796d617020656d6163730a736574206b65797365712d74696d656f757420300a7365742076692d636d642d6d6f64652d737472696e672028636d64290a7365742076692d696e732d6d6f64652d737472696e672028696e73290a
+rc rc-string-comment-begin 73657420636f6d6d656e742d626567696e205c655b316d5c432d615c5c785c3130315c78343279
+bind rc-string-comment-begin dump-variables 5c432d7871
+rc-string-comment-begin 1871 0 0 0 -
+out rc-string-comment-begin 0d0a62696e642d7474792d7370656369616c2d63686172732069732073657420746f20606f6e270a626c696e6b2d6d61746368696e672d706172656e2069732073657420746f20606f6666270a627974652d6f7269656e7465642069732073657420746f20606f6666270a636f6c6f7265642d636f6d706c6574696f6e2d7072656669782069732073657420746f20606f6666270a636f6c6f7265642d73746174732069732073657420746f20606f6666270a636f6d706c6574696f6e2d69676e6f72652d636173652069732073657420746f20606f6666270a636f6d706c6574696f6e2d6d61702d636173652069732073657420746f20606f6666270a636f6e766572742d6d6574612069732073657420746f20606f6666270a64697361626c652d636f6d706c6574696f6e2069732073657420746f20606f6666270a6563686f2d636f6e74726f6c2d636861726163746572732069732073657420746f20606f6e270a656e61626c652d6163746976652d726567696f6e2069732073657420746f20606f6e270a656e61626c652d627261636b657465642d70617374652069732073657420746f20606f6e270a656e61626c652d6b65797061642069732073657420746f20606f6666270a656e61626c652d6d6574612d6b65792069732073657420746f20606f6e270a657870616e642d74696c64652069732073657420746f20606f6666270a666f7263652d6d6574612d7072656669782069732073657420746f20606f6666270a686973746f72792d70726573657276652d706f696e742069732073657420746f20606f6666270a686f72697a6f6e74616c2d7363726f6c6c2d6d6f64652069732073657420746f20606f6666270a696e7075742d6d6574612069732073657420746f20606f6e270a6d61726b2d6469726563746f726965732069732073657420746f20606f6e270a6d61726b2d6d6f6469666965642d6c696e65732069732073657420746f20606f6666270a6d61726b2d73796d6c696e6b65642d6469726563746f726965732069732073657420746f20606f6666270a6d617463682d68696464656e2d66696c65732069732073657420746f20606f6e270a6d656e752d636f6d706c6574652d646973706c61792d7072656669782069732073657420746f20606f6666270a6d6574612d666c61672069732073657420746f20606f6e270a6f75747075742d6d6574612069732073657420746f20606f6e270a706167652d636f6d706c6574696f6e732069732073657420746f20606f6e270a7072656665722d76697369626c652d62656c6c2069732073657420746f20606f6e270a7072696e742d636f6d706c6574696f6e732d686f72697a6f6e74616c6c792069732073657420746f20606f6666270a7265766572742d616c6c2d61742d6e65776c696e652069732073657420746f20606f6666270a7365617263682d69676e6f72652d636173652069732073657420746f20606f6666270a73686f772d616c6c2d69662d616d626967756f75732069732073657420746f20606f6666270a73686f772d616c6c2d69662d756e6d6f6469666965642069732073657420746f20606f6666270a73686f772d6d6f64652d696e2d70726f6d70742069732073657420746f20606f6666270a736b69702d636f6d706c657465642d746578742069732073657420746f20606f6666270a76697369626c652d73746174732069732073657420746f20606f6666270a6163746976652d726567696f6e2d656e642d636f6c6f722069732073657420746f20605c655b32376d270a6163746976652d726567696f6e2d73746172742d636f6c6f722069732073657420746f20605c655b376d270a62656c6c2d7374796c652069732073657420746f206061756469626c65270a636f6d6d656e742d626567696e2069732073657420746f20605c655b316d5c432d615c5c785c3130315c78343279270a636f6d706c6574696f6e2d646973706c61792d77696474682069732073657420746f20602d31270a636f6d706c6574696f6e2d7072656669782d646973706c61792d6c656e6774682069732073657420746f206030270a636f6d706c6574696f6e2d71756572792d6974656d732069732073657420746f2060313030270a65646974696e672d6d6f64652069732073657420746f2060656d616373270a656d6163732d6d6f64652d737472696e672069732073657420746f206040270a686973746f72792d73697a652069732073657420746f20602d31270a6b65796d61702069732073657420746f2060656d616373270a6b65797365712d74696d656f75742069732073657420746f206030270a76692d636d642d6d6f64652d737472696e672069732073657420746f206028636d6429270a76692d696e732d6d6f64652d737472696e672069732073657420746f206028696e7329270a
+rc-string-comment-begin 1b31 0 0 0 -
+prompt rc-string-comment-begin 286172673a20312920
+rc-string-comment-begin 1871 0 0 0 -
+out rc-string-comment-begin 0d0a7365742062696e642d7474792d7370656369616c2d6368617273206f6e0a73657420626c696e6b2d6d61746368696e672d706172656e206f66660a73657420627974652d6f7269656e746564206f66660a73657420636f6c6f7265642d636f6d706c6574696f6e2d707265666978206f66660a73657420636f6c6f7265642d7374617473206f66660a73657420636f6d706c6574696f6e2d69676e6f72652d63617365206f66660a73657420636f6d706c6574696f6e2d6d61702d63617365206f66660a73657420636f6e766572742d6d657461206f66660a7365742064697361626c652d636f6d706c6574696f6e206f66660a736574206563686f2d636f6e74726f6c2d63686172616374657273206f6e0a73657420656e61626c652d6163746976652d726567696f6e206f6e0a73657420656e61626c652d627261636b657465642d7061737465206f6e0a73657420656e61626c652d6b6579706164206f66660a73657420656e61626c652d6d6574612d6b6579206f6e0a73657420657870616e642d74696c6465206f66660a73657420666f7263652d6d6574612d707265666978206f66660a73657420686973746f72792d70726573657276652d706f696e74206f66660a73657420686f72697a6f6e74616c2d7363726f6c6c2d6d6f6465206f66660a73657420696e7075742d6d657461206f6e0a736574206d61726b2d6469726563746f72696573206f6e0a736574206d61726b2d6d6f6469666965642d6c696e6573206f66660a736574206d61726b2d73796d6c696e6b65642d6469726563746f72696573206f66660a736574206d617463682d68696464656e2d66696c6573206f6e0a736574206d656e752d636f6d706c6574652d646973706c61792d707265666978206f66660a736574206d6574612d666c6167206f6e0a736574206f75747075742d6d657461206f6e0a73657420706167652d636f6d706c6574696f6e73206f6e0a736574207072656665722d76697369626c652d62656c6c206f6e0a736574207072696e742d636f6d706c6574696f6e732d686f72697a6f6e74616c6c79206f66660a736574207265766572742d616c6c2d61742d6e65776c696e65206f66660a736574207365617263682d69676e6f72652d63617365206f66660a7365742073686f772d616c6c2d69662d616d626967756f7573206f66660a7365742073686f772d616c6c2d69662d756e6d6f646966696564206f66660a7365742073686f772d6d6f64652d696e2d70726f6d7074206f66660a73657420736b69702d636f6d706c657465642d74657874206f66660a7365742076697369626c652d7374617473206f66660a736574206163746976652d726567696f6e2d656e642d636f6c6f72205c655b32376d0a736574206163746976652d726567696f6e2d73746172742d636f6c6f72205c655b376d0a7365742062656c6c2d7374796c652061756469626c650a73657420636f6d6d656e742d626567696e205c655b316d5c432d615c5c785c3130315c783432790a73657420636f6d706c6574696f6e2d646973706c61792d7769647468202d310a73657420636f6d706c6574696f6e2d7072656669782d646973706c61792d6c656e67746820300a73657420636f6d706c6574696f6e2d71756572792d6974656d73203130300a7365742065646974696e672d6d6f646520656d6163730a73657420656d6163732d6d6f64652d737472696e6720400a73657420686973746f72792d73697a65202d310a736574206b65796d617020656d6163730a736574206b65797365712d74696d656f757420300a7365742076692d636d642d6d6f64652d737472696e672028636d64290a7365742076692d696e732d6d6f64652d737472696e672028696e73290a
+rc rc-string-emacs-mode-string 73657420656d6163732d6d6f64652d737472696e67205c655b316d5c432d615c5c785c3130315c78343279
+bind rc-string-emacs-mode-string dump-variables 5c432d7871
+rc-string-emacs-mode-string 1871 0 0 0 -
+out rc-string-emacs-mode-string 0d0a62696e642d7474792d7370656369616c2d63686172732069732073657420746f20606f6e270a626c696e6b2d6d61746368696e672d706172656e2069732073657420746f20606f6666270a627974652d6f7269656e7465642069732073657420746f20606f6666270a636f6c6f7265642d636f6d706c6574696f6e2d7072656669782069732073657420746f20606f6666270a636f6c6f7265642d73746174732069732073657420746f20606f6666270a636f6d706c6574696f6e2d69676e6f72652d636173652069732073657420746f20606f6666270a636f6d706c6574696f6e2d6d61702d636173652069732073657420746f20606f6666270a636f6e766572742d6d6574612069732073657420746f20606f6666270a64697361626c652d636f6d706c6574696f6e2069732073657420746f20606f6666270a6563686f2d636f6e74726f6c2d636861726163746572732069732073657420746f20606f6e270a656e61626c652d6163746976652d726567696f6e2069732073657420746f20606f6e270a656e61626c652d627261636b657465642d70617374652069732073657420746f20606f6e270a656e61626c652d6b65797061642069732073657420746f20606f6666270a656e61626c652d6d6574612d6b65792069732073657420746f20606f6e270a657870616e642d74696c64652069732073657420746f20606f6666270a666f7263652d6d6574612d7072656669782069732073657420746f20606f6666270a686973746f72792d70726573657276652d706f696e742069732073657420746f20606f6666270a686f72697a6f6e74616c2d7363726f6c6c2d6d6f64652069732073657420746f20606f6666270a696e7075742d6d6574612069732073657420746f20606f6e270a6d61726b2d6469726563746f726965732069732073657420746f20606f6e270a6d61726b2d6d6f6469666965642d6c696e65732069732073657420746f20606f6666270a6d61726b2d73796d6c696e6b65642d6469726563746f726965732069732073657420746f20606f6666270a6d617463682d68696464656e2d66696c65732069732073657420746f20606f6e270a6d656e752d636f6d706c6574652d646973706c61792d7072656669782069732073657420746f20606f6666270a6d6574612d666c61672069732073657420746f20606f6e270a6f75747075742d6d6574612069732073657420746f20606f6e270a706167652d636f6d706c6574696f6e732069732073657420746f20606f6e270a7072656665722d76697369626c652d62656c6c2069732073657420746f20606f6e270a7072696e742d636f6d706c6574696f6e732d686f72697a6f6e74616c6c792069732073657420746f20606f6666270a7265766572742d616c6c2d61742d6e65776c696e652069732073657420746f20606f6666270a7365617263682d69676e6f72652d636173652069732073657420746f20606f6666270a73686f772d616c6c2d69662d616d626967756f75732069732073657420746f20606f6666270a73686f772d616c6c2d69662d756e6d6f6469666965642069732073657420746f20606f6666270a73686f772d6d6f64652d696e2d70726f6d70742069732073657420746f20606f6666270a736b69702d636f6d706c657465642d746578742069732073657420746f20606f6666270a76697369626c652d73746174732069732073657420746f20606f6666270a6163746976652d726567696f6e2d656e642d636f6c6f722069732073657420746f20605c655b32376d270a6163746976652d726567696f6e2d73746172742d636f6c6f722069732073657420746f20605c655b376d270a62656c6c2d7374796c652069732073657420746f206061756469626c65270a636f6d6d656e742d626567696e2069732073657420746f206023270a636f6d706c6574696f6e2d646973706c61792d77696474682069732073657420746f20602d31270a636f6d706c6574696f6e2d7072656669782d646973706c61792d6c656e6774682069732073657420746f206030270a636f6d706c6574696f6e2d71756572792d6974656d732069732073657420746f2060313030270a65646974696e672d6d6f64652069732073657420746f2060656d616373270a656d6163732d6d6f64652d737472696e672069732073657420746f20601b5b316d015c78414279270a686973746f72792d73697a652069732073657420746f20602d31270a6b65796d61702069732073657420746f2060656d616373270a6b65797365712d74696d656f75742069732073657420746f206030270a76692d636d642d6d6f64652d737472696e672069732073657420746f206028636d6429270a76692d696e732d6d6f64652d737472696e672069732073657420746f206028696e7329270a
+rc-string-emacs-mode-string 1b31 0 0 0 -
+prompt rc-string-emacs-mode-string 286172673a20312920
+rc-string-emacs-mode-string 1871 0 0 0 -
+out rc-string-emacs-mode-string 0d0a7365742062696e642d7474792d7370656369616c2d6368617273206f6e0a73657420626c696e6b2d6d61746368696e672d706172656e206f66660a73657420627974652d6f7269656e746564206f66660a73657420636f6c6f7265642d636f6d706c6574696f6e2d707265666978206f66660a73657420636f6c6f7265642d7374617473206f66660a73657420636f6d706c6574696f6e2d69676e6f72652d63617365206f66660a73657420636f6d706c6574696f6e2d6d61702d63617365206f66660a73657420636f6e766572742d6d657461206f66660a7365742064697361626c652d636f6d706c6574696f6e206f66660a736574206563686f2d636f6e74726f6c2d63686172616374657273206f6e0a73657420656e61626c652d6163746976652d726567696f6e206f6e0a73657420656e61626c652d627261636b657465642d7061737465206f6e0a73657420656e61626c652d6b6579706164206f66660a73657420656e61626c652d6d6574612d6b6579206f6e0a73657420657870616e642d74696c6465206f66660a73657420666f7263652d6d6574612d707265666978206f66660a73657420686973746f72792d70726573657276652d706f696e74206f66660a73657420686f72697a6f6e74616c2d7363726f6c6c2d6d6f6465206f66660a73657420696e7075742d6d657461206f6e0a736574206d61726b2d6469726563746f72696573206f6e0a736574206d61726b2d6d6f6469666965642d6c696e6573206f66660a736574206d61726b2d73796d6c696e6b65642d6469726563746f72696573206f66660a736574206d617463682d68696464656e2d66696c6573206f6e0a736574206d656e752d636f6d706c6574652d646973706c61792d707265666978206f66660a736574206d6574612d666c6167206f6e0a736574206f75747075742d6d657461206f6e0a73657420706167652d636f6d706c6574696f6e73206f6e0a736574207072656665722d76697369626c652d62656c6c206f6e0a736574207072696e742d636f6d706c6574696f6e732d686f72697a6f6e74616c6c79206f66660a736574207265766572742d616c6c2d61742d6e65776c696e65206f66660a736574207365617263682d69676e6f72652d63617365206f66660a7365742073686f772d616c6c2d69662d616d626967756f7573206f66660a7365742073686f772d616c6c2d69662d756e6d6f646966696564206f66660a7365742073686f772d6d6f64652d696e2d70726f6d7074206f66660a73657420736b69702d636f6d706c657465642d74657874206f66660a7365742076697369626c652d7374617473206f66660a736574206163746976652d726567696f6e2d656e642d636f6c6f72205c655b32376d0a736574206163746976652d726567696f6e2d73746172742d636f6c6f72205c655b376d0a7365742062656c6c2d7374796c652061756469626c650a73657420636f6d6d656e742d626567696e20230a73657420636f6d706c6574696f6e2d646973706c61792d7769647468202d310a73657420636f6d706c6574696f6e2d7072656669782d646973706c61792d6c656e67746820300a73657420636f6d706c6574696f6e2d71756572792d6974656d73203130300a7365742065646974696e672d6d6f646520656d6163730a73657420656d6163732d6d6f64652d737472696e67201b5b316d015c784142790a73657420686973746f72792d73697a65202d310a736574206b65796d617020656d6163730a736574206b65797365712d74696d656f757420300a7365742076692d636d642d6d6f64652d737472696e672028636d64290a7365742076692d696e732d6d6f64652d737472696e672028696e73290a
+rc rc-string-vi-ins-mode-string 7365742076692d696e732d6d6f64652d737472696e67205c655b316d5c432d615c5c785c3130315c78343279
+bind rc-string-vi-ins-mode-string dump-variables 5c432d7871
+rc-string-vi-ins-mode-string 1871 0 0 0 -
+out rc-string-vi-ins-mode-string 0d0a62696e642d7474792d7370656369616c2d63686172732069732073657420746f20606f6e270a626c696e6b2d6d61746368696e672d706172656e2069732073657420746f20606f6666270a627974652d6f7269656e7465642069732073657420746f20606f6666270a636f6c6f7265642d636f6d706c6574696f6e2d7072656669782069732073657420746f20606f6666270a636f6c6f7265642d73746174732069732073657420746f20606f6666270a636f6d706c6574696f6e2d69676e6f72652d636173652069732073657420746f20606f6666270a636f6d706c6574696f6e2d6d61702d636173652069732073657420746f20606f6666270a636f6e766572742d6d6574612069732073657420746f20606f6666270a64697361626c652d636f6d706c6574696f6e2069732073657420746f20606f6666270a6563686f2d636f6e74726f6c2d636861726163746572732069732073657420746f20606f6e270a656e61626c652d6163746976652d726567696f6e2069732073657420746f20606f6e270a656e61626c652d627261636b657465642d70617374652069732073657420746f20606f6e270a656e61626c652d6b65797061642069732073657420746f20606f6666270a656e61626c652d6d6574612d6b65792069732073657420746f20606f6e270a657870616e642d74696c64652069732073657420746f20606f6666270a666f7263652d6d6574612d7072656669782069732073657420746f20606f6666270a686973746f72792d70726573657276652d706f696e742069732073657420746f20606f6666270a686f72697a6f6e74616c2d7363726f6c6c2d6d6f64652069732073657420746f20606f6666270a696e7075742d6d6574612069732073657420746f20606f6e270a6d61726b2d6469726563746f726965732069732073657420746f20606f6e270a6d61726b2d6d6f6469666965642d6c696e65732069732073657420746f20606f6666270a6d61726b2d73796d6c696e6b65642d6469726563746f726965732069732073657420746f20606f6666270a6d617463682d68696464656e2d66696c65732069732073657420746f20606f6e270a6d656e752d636f6d706c6574652d646973706c61792d7072656669782069732073657420746f20606f6666270a6d6574612d666c61672069732073657420746f20606f6e270a6f75747075742d6d6574612069732073657420746f20606f6e270a706167652d636f6d706c6574696f6e732069732073657420746f20606f6e270a7072656665722d76697369626c652d62656c6c2069732073657420746f20606f6e270a7072696e742d636f6d706c6574696f6e732d686f72697a6f6e74616c6c792069732073657420746f20606f6666270a7265766572742d616c6c2d61742d6e65776c696e652069732073657420746f20606f6666270a7365617263682d69676e6f72652d636173652069732073657420746f20606f6666270a73686f772d616c6c2d69662d616d626967756f75732069732073657420746f20606f6666270a73686f772d616c6c2d69662d756e6d6f6469666965642069732073657420746f20606f6666270a73686f772d6d6f64652d696e2d70726f6d70742069732073657420746f20606f6666270a736b69702d636f6d706c657465642d746578742069732073657420746f20606f6666270a76697369626c652d73746174732069732073657420746f20606f6666270a6163746976652d726567696f6e2d656e642d636f6c6f722069732073657420746f20605c655b32376d270a6163746976652d726567696f6e2d73746172742d636f6c6f722069732073657420746f20605c655b376d270a62656c6c2d7374796c652069732073657420746f206061756469626c65270a636f6d6d656e742d626567696e2069732073657420746f206023270a636f6d706c6574696f6e2d646973706c61792d77696474682069732073657420746f20602d31270a636f6d706c6574696f6e2d7072656669782d646973706c61792d6c656e6774682069732073657420746f206030270a636f6d706c6574696f6e2d71756572792d6974656d732069732073657420746f2060313030270a65646974696e672d6d6f64652069732073657420746f2060656d616373270a656d6163732d6d6f64652d737472696e672069732073657420746f206040270a686973746f72792d73697a652069732073657420746f20602d31270a6b65796d61702069732073657420746f2060656d616373270a6b65797365712d74696d656f75742069732073657420746f206030270a76692d636d642d6d6f64652d737472696e672069732073657420746f206028636d6429270a76692d696e732d6d6f64652d737472696e672069732073657420746f20601b5b316d015c78414279270a
+rc-string-vi-ins-mode-string 1b31 0 0 0 -
+prompt rc-string-vi-ins-mode-string 286172673a20312920
+rc-string-vi-ins-mode-string 1871 0 0 0 -
+out rc-string-vi-ins-mode-string 0d0a7365742062696e642d7474792d7370656369616c2d6368617273206f6e0a73657420626c696e6b2d6d61746368696e672d706172656e206f66660a73657420627974652d6f7269656e746564206f66660a73657420636f6c6f7265642d636f6d706c6574696f6e2d707265666978206f66660a73657420636f6c6f7265642d7374617473206f66660a73657420636f6d706c6574696f6e2d69676e6f72652d63617365206f66660a73657420636f6d706c6574696f6e2d6d61702d63617365206f66660a73657420636f6e766572742d6d657461206f66660a7365742064697361626c652d636f6d706c6574696f6e206f66660a736574206563686f2d636f6e74726f6c2d63686172616374657273206f6e0a73657420656e61626c652d6163746976652d726567696f6e206f6e0a73657420656e61626c652d627261636b657465642d7061737465206f6e0a73657420656e61626c652d6b6579706164206f66660a73657420656e61626c652d6d6574612d6b6579206f6e0a73657420657870616e642d74696c6465206f66660a73657420666f7263652d6d6574612d707265666978206f66660a73657420686973746f72792d70726573657276652d706f696e74206f66660a73657420686f72697a6f6e74616c2d7363726f6c6c2d6d6f6465206f66660a73657420696e7075742d6d657461206f6e0a736574206d61726b2d6469726563746f72696573206f6e0a736574206d61726b2d6d6f6469666965642d6c696e6573206f66660a736574206d61726b2d73796d6c696e6b65642d6469726563746f72696573206f66660a736574206d617463682d68696464656e2d66696c6573206f6e0a736574206d656e752d636f6d706c6574652d646973706c61792d707265666978206f66660a736574206d6574612d666c6167206f6e0a736574206f75747075742d6d657461206f6e0a73657420706167652d636f6d706c6574696f6e73206f6e0a736574207072656665722d76697369626c652d62656c6c206f6e0a736574207072696e742d636f6d706c6574696f6e732d686f72697a6f6e74616c6c79206f66660a736574207265766572742d616c6c2d61742d6e65776c696e65206f66660a736574207365617263682d69676e6f72652d63617365206f66660a7365742073686f772d616c6c2d69662d616d626967756f7573206f66660a7365742073686f772d616c6c2d69662d756e6d6f646966696564206f66660a7365742073686f772d6d6f64652d696e2d70726f6d7074206f66660a73657420736b69702d636f6d706c657465642d74657874206f66660a7365742076697369626c652d7374617473206f66660a736574206163746976652d726567696f6e2d656e642d636f6c6f72205c655b32376d0a736574206163746976652d726567696f6e2d73746172742d636f6c6f72205c655b376d0a7365742062656c6c2d7374796c652061756469626c650a73657420636f6d6d656e742d626567696e20230a73657420636f6d706c6574696f6e2d646973706c61792d7769647468202d310a73657420636f6d706c6574696f6e2d7072656669782d646973706c61792d6c656e67746820300a73657420636f6d706c6574696f6e2d71756572792d6974656d73203130300a7365742065646974696e672d6d6f646520656d6163730a73657420656d6163732d6d6f64652d737472696e6720400a73657420686973746f72792d73697a65202d310a736574206b65796d617020656d6163730a736574206b65797365712d74696d656f757420300a7365742076692d636d642d6d6f64652d737472696e672028636d64290a7365742076692d696e732d6d6f64652d737472696e67201b5b316d015c784142790a
+rc rc-string-vi-cmd-mode-string 7365742076692d636d642d6d6f64652d737472696e67205c655b316d5c432d615c5c785c3130315c78343279
+bind rc-string-vi-cmd-mode-string dump-variables 5c432d7871
+rc-string-vi-cmd-mode-string 1871 0 0 0 -
+out rc-string-vi-cmd-mode-string 0d0a62696e642d7474792d7370656369616c2d63686172732069732073657420746f20606f6e270a626c696e6b2d6d61746368696e672d706172656e2069732073657420746f20606f6666270a627974652d6f7269656e7465642069732073657420746f20606f6666270a636f6c6f7265642d636f6d706c6574696f6e2d7072656669782069732073657420746f20606f6666270a636f6c6f7265642d73746174732069732073657420746f20606f6666270a636f6d706c6574696f6e2d69676e6f72652d636173652069732073657420746f20606f6666270a636f6d706c6574696f6e2d6d61702d636173652069732073657420746f20606f6666270a636f6e766572742d6d6574612069732073657420746f20606f6666270a64697361626c652d636f6d706c6574696f6e2069732073657420746f20606f6666270a6563686f2d636f6e74726f6c2d636861726163746572732069732073657420746f20606f6e270a656e61626c652d6163746976652d726567696f6e2069732073657420746f20606f6e270a656e61626c652d627261636b657465642d70617374652069732073657420746f20606f6e270a656e61626c652d6b65797061642069732073657420746f20606f6666270a656e61626c652d6d6574612d6b65792069732073657420746f20606f6e270a657870616e642d74696c64652069732073657420746f20606f6666270a666f7263652d6d6574612d7072656669782069732073657420746f20606f6666270a686973746f72792d70726573657276652d706f696e742069732073657420746f20606f6666270a686f72697a6f6e74616c2d7363726f6c6c2d6d6f64652069732073657420746f20606f6666270a696e7075742d6d6574612069732073657420746f20606f6e270a6d61726b2d6469726563746f726965732069732073657420746f20606f6e270a6d61726b2d6d6f6469666965642d6c696e65732069732073657420746f20606f6666270a6d61726b2d73796d6c696e6b65642d6469726563746f726965732069732073657420746f20606f6666270a6d617463682d68696464656e2d66696c65732069732073657420746f20606f6e270a6d656e752d636f6d706c6574652d646973706c61792d7072656669782069732073657420746f20606f6666270a6d6574612d666c61672069732073657420746f20606f6e270a6f75747075742d6d6574612069732073657420746f20606f6e270a706167652d636f6d706c6574696f6e732069732073657420746f20606f6e270a7072656665722d76697369626c652d62656c6c2069732073657420746f20606f6e270a7072696e742d636f6d706c6574696f6e732d686f72697a6f6e74616c6c792069732073657420746f20606f6666270a7265766572742d616c6c2d61742d6e65776c696e652069732073657420746f20606f6666270a7365617263682d69676e6f72652d636173652069732073657420746f20606f6666270a73686f772d616c6c2d69662d616d626967756f75732069732073657420746f20606f6666270a73686f772d616c6c2d69662d756e6d6f6469666965642069732073657420746f20606f6666270a73686f772d6d6f64652d696e2d70726f6d70742069732073657420746f20606f6666270a736b69702d636f6d706c657465642d746578742069732073657420746f20606f6666270a76697369626c652d73746174732069732073657420746f20606f6666270a6163746976652d726567696f6e2d656e642d636f6c6f722069732073657420746f20605c655b32376d270a6163746976652d726567696f6e2d73746172742d636f6c6f722069732073657420746f20605c655b376d270a62656c6c2d7374796c652069732073657420746f206061756469626c65270a636f6d6d656e742d626567696e2069732073657420746f206023270a636f6d706c6574696f6e2d646973706c61792d77696474682069732073657420746f20602d31270a636f6d706c6574696f6e2d7072656669782d646973706c61792d6c656e6774682069732073657420746f206030270a636f6d706c6574696f6e2d71756572792d6974656d732069732073657420746f2060313030270a65646974696e672d6d6f64652069732073657420746f2060656d616373270a656d6163732d6d6f64652d737472696e672069732073657420746f206040270a686973746f72792d73697a652069732073657420746f20602d31270a6b65796d61702069732073657420746f2060656d616373270a6b65797365712d74696d656f75742069732073657420746f206030270a76692d636d642d6d6f64652d737472696e672069732073657420746f20601b5b316d015c78414279270a76692d696e732d6d6f64652d737472696e672069732073657420746f206028696e7329270a
+rc-string-vi-cmd-mode-string 1b31 0 0 0 -
+prompt rc-string-vi-cmd-mode-string 286172673a20312920
+rc-string-vi-cmd-mode-string 1871 0 0 0 -
+out rc-string-vi-cmd-mode-string 0d0a7365742062696e642d7474792d7370656369616c2d6368617273206f6e0a73657420626c696e6b2d6d61746368696e672d706172656e206f66660a73657420627974652d6f7269656e746564206f66660a73657420636f6c6f7265642d636f6d706c6574696f6e2d707265666978206f66660a73657420636f6c6f7265642d7374617473206f66660a73657420636f6d706c6574696f6e2d69676e6f72652d63617365206f66660a73657420636f6d706c6574696f6e2d6d61702d63617365206f66660a73657420636f6e766572742d6d657461206f66660a7365742064697361626c652d636f6d706c6574696f6e206f66660a736574206563686f2d636f6e74726f6c2d63686172616374657273206f6e0a73657420656e61626c652d6163746976652d726567696f6e206f6e0a73657420656e61626c652d627261636b657465642d7061737465206f6e0a73657420656e61626c652d6b6579706164206f66660a73657420656e61626c652d6d6574612d6b6579206f6e0a73657420657870616e642d74696c6465206f66660a73657420666f7263652d6d6574612d707265666978206f66660a73657420686973746f72792d70726573657276652d706f696e74206f66660a73657420686f72697a6f6e74616c2d7363726f6c6c2d6d6f6465206f66660a73657420696e7075742d6d657461206f6e0a736574206d61726b2d6469726563746f72696573206f6e0a736574206d61726b2d6d6f6469666965642d6c696e6573206f66660a736574206d61726b2d73796d6c696e6b65642d6469726563746f72696573206f66660a736574206d617463682d68696464656e2d66696c6573206f6e0a736574206d656e752d636f6d706c6574652d646973706c61792d707265666978206f66660a736574206d6574612d666c6167206f6e0a736574206f75747075742d6d657461206f6e0a73657420706167652d636f6d706c6574696f6e73206f6e0a736574207072656665722d76697369626c652d62656c6c206f6e0a736574207072696e742d636f6d706c6574696f6e732d686f72697a6f6e74616c6c79206f66660a736574207265766572742d616c6c2d61742d6e65776c696e65206f66660a736574207365617263682d69676e6f72652d63617365206f66660a7365742073686f772d616c6c2d69662d616d626967756f7573206f66660a7365742073686f772d616c6c2d69662d756e6d6f646966696564206f66660a7365742073686f772d6d6f64652d696e2d70726f6d7074206f66660a73657420736b69702d636f6d706c657465642d74657874206f66660a7365742076697369626c652d7374617473206f66660a736574206163746976652d726567696f6e2d656e642d636f6c6f72205c655b32376d0a736574206163746976652d726567696f6e2d73746172742d636f6c6f72205c655b376d0a7365742062656c6c2d7374796c652061756469626c650a73657420636f6d6d656e742d626567696e20230a73657420636f6d706c6574696f6e2d646973706c61792d7769647468202d310a73657420636f6d706c6574696f6e2d7072656669782d646973706c61792d6c656e67746820300a73657420636f6d706c6574696f6e2d71756572792d6974656d73203130300a7365742065646974696e672d6d6f646520656d6163730a73657420656d6163732d6d6f64652d737472696e6720400a73657420686973746f72792d73697a65202d310a736574206b65796d617020656d6163730a736574206b65797365712d74696d656f757420300a7365742076692d636d642d6d6f64652d737472696e67201b5b316d015c784142790a7365742076692d696e732d6d6f64652d737472696e672028696e73290a
+rc rc-string-isearch-terminators 73657420697365617263682d7465726d696e61746f7273205c655b316d5c432d615c5c785c3130315c78343279
+bind rc-string-isearch-terminators dump-variables 5c432d7871
+rc-string-isearch-terminators 1871 0 0 0 -
+out rc-string-isearch-terminators 0d0a62696e642d7474792d7370656369616c2d63686172732069732073657420746f20606f6e270a626c696e6b2d6d61746368696e672d706172656e2069732073657420746f20606f6666270a627974652d6f7269656e7465642069732073657420746f20606f6666270a636f6c6f7265642d636f6d706c6574696f6e2d7072656669782069732073657420746f20606f6666270a636f6c6f7265642d73746174732069732073657420746f20606f6666270a636f6d706c6574696f6e2d69676e6f72652d636173652069732073657420746f20606f6666270a636f6d706c6574696f6e2d6d61702d636173652069732073657420746f20606f6666270a636f6e766572742d6d6574612069732073657420746f20606f6666270a64697361626c652d636f6d706c6574696f6e2069732073657420746f20606f6666270a6563686f2d636f6e74726f6c2d636861726163746572732069732073657420746f20606f6e270a656e61626c652d6163746976652d726567696f6e2069732073657420746f20606f6e270a656e61626c652d627261636b657465642d70617374652069732073657420746f20606f6e270a656e61626c652d6b65797061642069732073657420746f20606f6666270a656e61626c652d6d6574612d6b65792069732073657420746f20606f6e270a657870616e642d74696c64652069732073657420746f20606f6666270a666f7263652d6d6574612d7072656669782069732073657420746f20606f6666270a686973746f72792d70726573657276652d706f696e742069732073657420746f20606f6666270a686f72697a6f6e74616c2d7363726f6c6c2d6d6f64652069732073657420746f20606f6666270a696e7075742d6d6574612069732073657420746f20606f6e270a6d61726b2d6469726563746f726965732069732073657420746f20606f6e270a6d61726b2d6d6f6469666965642d6c696e65732069732073657420746f20606f6666270a6d61726b2d73796d6c696e6b65642d6469726563746f726965732069732073657420746f20606f6666270a6d617463682d68696464656e2d66696c65732069732073657420746f20606f6e270a6d656e752d636f6d706c6574652d646973706c61792d7072656669782069732073657420746f20606f6666270a6d6574612d666c61672069732073657420746f20606f6e270a6f75747075742d6d6574612069732073657420746f20606f6e270a706167652d636f6d706c6574696f6e732069732073657420746f20606f6e270a7072656665722d76697369626c652d62656c6c2069732073657420746f20606f6e270a7072696e742d636f6d706c6574696f6e732d686f72697a6f6e74616c6c792069732073657420746f20606f6666270a7265766572742d616c6c2d61742d6e65776c696e652069732073657420746f20606f6666270a7365617263682d69676e6f72652d636173652069732073657420746f20606f6666270a73686f772d616c6c2d69662d616d626967756f75732069732073657420746f20606f6666270a73686f772d616c6c2d69662d756e6d6f6469666965642069732073657420746f20606f6666270a73686f772d6d6f64652d696e2d70726f6d70742069732073657420746f20606f6666270a736b69702d636f6d706c657465642d746578742069732073657420746f20606f6666270a76697369626c652d73746174732069732073657420746f20606f6666270a6163746976652d726567696f6e2d656e642d636f6c6f722069732073657420746f20605c655b32376d270a6163746976652d726567696f6e2d73746172742d636f6c6f722069732073657420746f20605c655b376d270a62656c6c2d7374796c652069732073657420746f206061756469626c65270a636f6d6d656e742d626567696e2069732073657420746f206023270a636f6d706c6574696f6e2d646973706c61792d77696474682069732073657420746f20602d31270a636f6d706c6574696f6e2d7072656669782d646973706c61792d6c656e6774682069732073657420746f206030270a636f6d706c6574696f6e2d71756572792d6974656d732069732073657420746f2060313030270a65646974696e672d6d6f64652069732073657420746f2060656d616373270a656d6163732d6d6f64652d737472696e672069732073657420746f206040270a686973746f72792d73697a652069732073657420746f20602d31270a697365617263682d7465726d696e61746f72732069732073657420746f20605c655b316d5c432d615c5c78414279270a6b65796d61702069732073657420746f2060656d616373270a6b65797365712d74696d656f75742069732073657420746f206030270a76692d636d642d6d6f64652d737472696e672069732073657420746f206028636d6429270a76692d696e732d6d6f64652d737472696e672069732073657420746f206028696e7329270a
+rc-string-isearch-terminators 1b31 0 0 0 -
+prompt rc-string-isearch-terminators 286172673a20312920
+rc-string-isearch-terminators 1871 0 0 0 -
+out rc-string-isearch-terminators 0d0a7365742062696e642d7474792d7370656369616c2d6368617273206f6e0a73657420626c696e6b2d6d61746368696e672d706172656e206f66660a73657420627974652d6f7269656e746564206f66660a73657420636f6c6f7265642d636f6d706c6574696f6e2d707265666978206f66660a73657420636f6c6f7265642d7374617473206f66660a73657420636f6d706c6574696f6e2d69676e6f72652d63617365206f66660a73657420636f6d706c6574696f6e2d6d61702d63617365206f66660a73657420636f6e766572742d6d657461206f66660a7365742064697361626c652d636f6d706c6574696f6e206f66660a736574206563686f2d636f6e74726f6c2d63686172616374657273206f6e0a73657420656e61626c652d6163746976652d726567696f6e206f6e0a73657420656e61626c652d627261636b657465642d7061737465206f6e0a73657420656e61626c652d6b6579706164206f66660a73657420656e61626c652d6d6574612d6b6579206f6e0a73657420657870616e642d74696c6465206f66660a73657420666f7263652d6d6574612d707265666978206f66660a73657420686973746f72792d70726573657276652d706f696e74206f66660a73657420686f72697a6f6e74616c2d7363726f6c6c2d6d6f6465206f66660a73657420696e7075742d6d657461206f6e0a736574206d61726b2d6469726563746f72696573206f6e0a736574206d61726b2d6d6f6469666965642d6c696e6573206f66660a736574206d61726b2d73796d6c696e6b65642d6469726563746f72696573206f66660a736574206d617463682d68696464656e2d66696c6573206f6e0a736574206d656e752d636f6d706c6574652d646973706c61792d707265666978206f66660a736574206d6574612d666c6167206f6e0a736574206f75747075742d6d657461206f6e0a73657420706167652d636f6d706c6574696f6e73206f6e0a736574207072656665722d76697369626c652d62656c6c206f6e0a736574207072696e742d636f6d706c6574696f6e732d686f72697a6f6e74616c6c79206f66660a736574207265766572742d616c6c2d61742d6e65776c696e65206f66660a736574207365617263682d69676e6f72652d63617365206f66660a7365742073686f772d616c6c2d69662d616d626967756f7573206f66660a7365742073686f772d616c6c2d69662d756e6d6f646966696564206f66660a7365742073686f772d6d6f64652d696e2d70726f6d7074206f66660a73657420736b69702d636f6d706c657465642d74657874206f66660a7365742076697369626c652d7374617473206f66660a736574206163746976652d726567696f6e2d656e642d636f6c6f72205c655b32376d0a736574206163746976652d726567696f6e2d73746172742d636f6c6f72205c655b376d0a7365742062656c6c2d7374796c652061756469626c650a73657420636f6d6d656e742d626567696e20230a73657420636f6d706c6574696f6e2d646973706c61792d7769647468202d310a73657420636f6d706c6574696f6e2d7072656669782d646973706c61792d6c656e67746820300a73657420636f6d706c6574696f6e2d71756572792d6974656d73203130300a7365742065646974696e672d6d6f646520656d6163730a73657420656d6163732d6d6f64652d737472696e6720400a73657420686973746f72792d73697a65202d310a73657420697365617263682d7465726d696e61746f7273205c655b316d5c432d615c5c784142790a736574206b65796d617020656d6163730a736574206b65797365712d74696d656f757420300a7365742076692d636d642d6d6f64652d737472696e672028636d64290a7365742076692d696e732d6d6f64652d737472696e672028696e73290a
+rc rc-string-quoted 73657420636f6d6d656e742d626567696e202261206222
+rc rc-string-quoted 73657420656d6163732d6d6f64652d737472696e6720225c655b316d207822
+rc rc-string-quoted 736574206163746976652d726567696f6e2d73746172742d636f6c6f7220225c655b316d207922
+bind rc-string-quoted dump-variables 5c432d7871
+rc-string-quoted 1871 0 0 0 -
+out rc-string-quoted 0d0a62696e642d7474792d7370656369616c2d63686172732069732073657420746f20606f6e270a626c696e6b2d6d61746368696e672d706172656e2069732073657420746f20606f6666270a627974652d6f7269656e7465642069732073657420746f20606f6666270a636f6c6f7265642d636f6d706c6574696f6e2d7072656669782069732073657420746f20606f6666270a636f6c6f7265642d73746174732069732073657420746f20606f6666270a636f6d706c6574696f6e2d69676e6f72652d636173652069732073657420746f20606f6666270a636f6d706c6574696f6e2d6d61702d636173652069732073657420746f20606f6666270a636f6e766572742d6d6574612069732073657420746f20606f6666270a64697361626c652d636f6d706c6574696f6e2069732073657420746f20606f6666270a6563686f2d636f6e74726f6c2d636861726163746572732069732073657420746f20606f6e270a656e61626c652d6163746976652d726567696f6e2069732073657420746f20606f6e270a656e61626c652d627261636b657465642d70617374652069732073657420746f20606f6e270a656e61626c652d6b65797061642069732073657420746f20606f6666270a656e61626c652d6d6574612d6b65792069732073657420746f20606f6e270a657870616e642d74696c64652069732073657420746f20606f6666270a666f7263652d6d6574612d7072656669782069732073657420746f20606f6666270a686973746f72792d70726573657276652d706f696e742069732073657420746f20606f6666270a686f72697a6f6e74616c2d7363726f6c6c2d6d6f64652069732073657420746f20606f6666270a696e7075742d6d6574612069732073657420746f20606f6e270a6d61726b2d6469726563746f726965732069732073657420746f20606f6e270a6d61726b2d6d6f6469666965642d6c696e65732069732073657420746f20606f6666270a6d61726b2d73796d6c696e6b65642d6469726563746f726965732069732073657420746f20606f6666270a6d617463682d68696464656e2d66696c65732069732073657420746f20606f6e270a6d656e752d636f6d706c6574652d646973706c61792d7072656669782069732073657420746f20606f6666270a6d6574612d666c61672069732073657420746f20606f6e270a6f75747075742d6d6574612069732073657420746f20606f6e270a706167652d636f6d706c6574696f6e732069732073657420746f20606f6e270a7072656665722d76697369626c652d62656c6c2069732073657420746f20606f6e270a7072696e742d636f6d706c6574696f6e732d686f72697a6f6e74616c6c792069732073657420746f20606f6666270a7265766572742d616c6c2d61742d6e65776c696e652069732073657420746f20606f6666270a7365617263682d69676e6f72652d636173652069732073657420746f20606f6666270a73686f772d616c6c2d69662d616d626967756f75732069732073657420746f20606f6666270a73686f772d616c6c2d69662d756e6d6f6469666965642069732073657420746f20606f6666270a73686f772d6d6f64652d696e2d70726f6d70742069732073657420746f20606f6666270a736b69702d636f6d706c657465642d746578742069732073657420746f20606f6666270a76697369626c652d73746174732069732073657420746f20606f6666270a6163746976652d726567696f6e2d656e642d636f6c6f722069732073657420746f20605c655b32376d270a6163746976652d726567696f6e2d73746172742d636f6c6f722069732073657420746f20605c655b316d2079270a62656c6c2d7374796c652069732073657420746f206061756469626c65270a636f6d6d656e742d626567696e2069732073657420746f2060612062270a636f6d706c6574696f6e2d646973706c61792d77696474682069732073657420746f20602d31270a636f6d706c6574696f6e2d7072656669782d646973706c61792d6c656e6774682069732073657420746f206030270a636f6d706c6574696f6e2d71756572792d6974656d732069732073657420746f2060313030270a65646974696e672d6d6f64652069732073657420746f2060656d616373270a656d6163732d6d6f64652d737472696e672069732073657420746f20601b5b316d2078270a686973746f72792d73697a652069732073657420746f20602d31270a6b65796d61702069732073657420746f2060656d616373270a6b65797365712d74696d656f75742069732073657420746f206030270a76692d636d642d6d6f64652d737472696e672069732073657420746f206028636d6429270a76692d696e732d6d6f64652d737472696e672069732073657420746f206028696e7329270a
+rc-string-quoted 1b31 0 0 0 -
+prompt rc-string-quoted 286172673a20312920
+rc-string-quoted 1871 0 0 0 -
+out rc-string-quoted 0d0a7365742062696e642d7474792d7370656369616c2d6368617273206f6e0a73657420626c696e6b2d6d61746368696e672d706172656e206f66660a73657420627974652d6f7269656e746564206f66660a73657420636f6c6f7265642d636f6d706c6574696f6e2d707265666978206f66660a73657420636f6c6f7265642d7374617473206f66660a73657420636f6d706c6574696f6e2d69676e6f72652d63617365206f66660a73657420636f6d706c6574696f6e2d6d61702d63617365206f66660a73657420636f6e766572742d6d657461206f66660a7365742064697361626c652d636f6d706c6574696f6e206f66660a736574206563686f2d636f6e74726f6c2d63686172616374657273206f6e0a73657420656e61626c652d6163746976652d726567696f6e206f6e0a73657420656e61626c652d627261636b657465642d7061737465206f6e0a73657420656e61626c652d6b6579706164206f66660a73657420656e61626c652d6d6574612d6b6579206f6e0a73657420657870616e642d74696c6465206f66660a73657420666f7263652d6d6574612d707265666978206f66660a73657420686973746f72792d70726573657276652d706f696e74206f66660a73657420686f72697a6f6e74616c2d7363726f6c6c2d6d6f6465206f66660a73657420696e7075742d6d657461206f6e0a736574206d61726b2d6469726563746f72696573206f6e0a736574206d61726b2d6d6f6469666965642d6c696e6573206f66660a736574206d61726b2d73796d6c696e6b65642d6469726563746f72696573206f66660a736574206d617463682d68696464656e2d66696c6573206f6e0a736574206d656e752d636f6d706c6574652d646973706c61792d707265666978206f66660a736574206d6574612d666c6167206f6e0a736574206f75747075742d6d657461206f6e0a73657420706167652d636f6d706c6574696f6e73206f6e0a736574207072656665722d76697369626c652d62656c6c206f6e0a736574207072696e742d636f6d706c6574696f6e732d686f72697a6f6e74616c6c79206f66660a736574207265766572742d616c6c2d61742d6e65776c696e65206f66660a736574207365617263682d69676e6f72652d63617365206f66660a7365742073686f772d616c6c2d69662d616d626967756f7573206f66660a7365742073686f772d616c6c2d69662d756e6d6f646966696564206f66660a7365742073686f772d6d6f64652d696e2d70726f6d7074206f66660a73657420736b69702d636f6d706c657465642d74657874206f66660a7365742076697369626c652d7374617473206f66660a736574206163746976652d726567696f6e2d656e642d636f6c6f72205c655b32376d0a736574206163746976652d726567696f6e2d73746172742d636f6c6f72205c655b316d20790a7365742062656c6c2d7374796c652061756469626c650a73657420636f6d6d656e742d626567696e206120620a73657420636f6d706c6574696f6e2d646973706c61792d7769647468202d310a73657420636f6d706c6574696f6e2d7072656669782d646973706c61792d6c656e67746820300a73657420636f6d706c6574696f6e2d71756572792d6974656d73203130300a7365742065646974696e672d6d6f646520656d6163730a73657420656d6163732d6d6f64652d737472696e67201b5b316d20780a73657420686973746f72792d73697a65202d310a736574206b65796d617020656d6163730a736574206b65797365712d74696d656f757420300a7365742076692d636d642d6d6f64652d737472696e672028636d64290a7365742076692d696e732d6d6f64652d737472696e672028696e73290a
+rc rc-string-spaces 73657420636f6d6d656e742d626567696e20612062
+rc rc-string-spaces 7365742076692d696e732d6d6f64652d737472696e6720632064
+rc rc-string-spaces 736574206163746976652d726567696f6e2d656e642d636f6c6f7220652066
+bind rc-string-spaces dump-variables 5c432d7871
+rc-string-spaces 1871 0 0 0 -
+out rc-string-spaces 0d0a62696e642d7474792d7370656369616c2d63686172732069732073657420746f20606f6e270a626c696e6b2d6d61746368696e672d706172656e2069732073657420746f20606f6666270a627974652d6f7269656e7465642069732073657420746f20606f6666270a636f6c6f7265642d636f6d706c6574696f6e2d7072656669782069732073657420746f20606f6666270a636f6c6f7265642d73746174732069732073657420746f20606f6666270a636f6d706c6574696f6e2d69676e6f72652d636173652069732073657420746f20606f6666270a636f6d706c6574696f6e2d6d61702d636173652069732073657420746f20606f6666270a636f6e766572742d6d6574612069732073657420746f20606f6666270a64697361626c652d636f6d706c6574696f6e2069732073657420746f20606f6666270a6563686f2d636f6e74726f6c2d636861726163746572732069732073657420746f20606f6e270a656e61626c652d6163746976652d726567696f6e2069732073657420746f20606f6e270a656e61626c652d627261636b657465642d70617374652069732073657420746f20606f6e270a656e61626c652d6b65797061642069732073657420746f20606f6666270a656e61626c652d6d6574612d6b65792069732073657420746f20606f6e270a657870616e642d74696c64652069732073657420746f20606f6666270a666f7263652d6d6574612d7072656669782069732073657420746f20606f6666270a686973746f72792d70726573657276652d706f696e742069732073657420746f20606f6666270a686f72697a6f6e74616c2d7363726f6c6c2d6d6f64652069732073657420746f20606f6666270a696e7075742d6d6574612069732073657420746f20606f6e270a6d61726b2d6469726563746f726965732069732073657420746f20606f6e270a6d61726b2d6d6f6469666965642d6c696e65732069732073657420746f20606f6666270a6d61726b2d73796d6c696e6b65642d6469726563746f726965732069732073657420746f20606f6666270a6d617463682d68696464656e2d66696c65732069732073657420746f20606f6e270a6d656e752d636f6d706c6574652d646973706c61792d7072656669782069732073657420746f20606f6666270a6d6574612d666c61672069732073657420746f20606f6e270a6f75747075742d6d6574612069732073657420746f20606f6e270a706167652d636f6d706c6574696f6e732069732073657420746f20606f6e270a7072656665722d76697369626c652d62656c6c2069732073657420746f20606f6e270a7072696e742d636f6d706c6574696f6e732d686f72697a6f6e74616c6c792069732073657420746f20606f6666270a7265766572742d616c6c2d61742d6e65776c696e652069732073657420746f20606f6666270a7365617263682d69676e6f72652d636173652069732073657420746f20606f6666270a73686f772d616c6c2d69662d616d626967756f75732069732073657420746f20606f6666270a73686f772d616c6c2d69662d756e6d6f6469666965642069732073657420746f20606f6666270a73686f772d6d6f64652d696e2d70726f6d70742069732073657420746f20606f6666270a736b69702d636f6d706c657465642d746578742069732073657420746f20606f6666270a76697369626c652d73746174732069732073657420746f20606f6666270a6163746976652d726567696f6e2d656e642d636f6c6f722069732073657420746f2060652066270a6163746976652d726567696f6e2d73746172742d636f6c6f722069732073657420746f20605c655b376d270a62656c6c2d7374796c652069732073657420746f206061756469626c65270a636f6d6d656e742d626567696e2069732073657420746f2060612062270a636f6d706c6574696f6e2d646973706c61792d77696474682069732073657420746f20602d31270a636f6d706c6574696f6e2d7072656669782d646973706c61792d6c656e6774682069732073657420746f206030270a636f6d706c6574696f6e2d71756572792d6974656d732069732073657420746f2060313030270a65646974696e672d6d6f64652069732073657420746f2060656d616373270a656d6163732d6d6f64652d737472696e672069732073657420746f206040270a686973746f72792d73697a652069732073657420746f20602d31270a6b65796d61702069732073657420746f2060656d616373270a6b65797365712d74696d656f75742069732073657420746f206030270a76692d636d642d6d6f64652d737472696e672069732073657420746f206028636d6429270a76692d696e732d6d6f64652d737472696e672069732073657420746f2060632064270a
+rc-string-spaces 1b31 0 0 0 -
+prompt rc-string-spaces 286172673a20312920
+rc-string-spaces 1871 0 0 0 -
+out rc-string-spaces 0d0a7365742062696e642d7474792d7370656369616c2d6368617273206f6e0a73657420626c696e6b2d6d61746368696e672d706172656e206f66660a73657420627974652d6f7269656e746564206f66660a73657420636f6c6f7265642d636f6d706c6574696f6e2d707265666978206f66660a73657420636f6c6f7265642d7374617473206f66660a73657420636f6d706c6574696f6e2d69676e6f72652d63617365206f66660a73657420636f6d706c6574696f6e2d6d61702d63617365206f66660a73657420636f6e766572742d6d657461206f66660a7365742064697361626c652d636f6d706c6574696f6e206f66660a736574206563686f2d636f6e74726f6c2d63686172616374657273206f6e0a73657420656e61626c652d6163746976652d726567696f6e206f6e0a73657420656e61626c652d627261636b657465642d7061737465206f6e0a73657420656e61626c652d6b6579706164206f66660a73657420656e61626c652d6d6574612d6b6579206f6e0a73657420657870616e642d74696c6465206f66660a73657420666f7263652d6d6574612d707265666978206f66660a73657420686973746f72792d70726573657276652d706f696e74206f66660a73657420686f72697a6f6e74616c2d7363726f6c6c2d6d6f6465206f66660a73657420696e7075742d6d657461206f6e0a736574206d61726b2d6469726563746f72696573206f6e0a736574206d61726b2d6d6f6469666965642d6c696e6573206f66660a736574206d61726b2d73796d6c696e6b65642d6469726563746f72696573206f66660a736574206d617463682d68696464656e2d66696c6573206f6e0a736574206d656e752d636f6d706c6574652d646973706c61792d707265666978206f66660a736574206d6574612d666c6167206f6e0a736574206f75747075742d6d657461206f6e0a73657420706167652d636f6d706c6574696f6e73206f6e0a736574207072656665722d76697369626c652d62656c6c206f6e0a736574207072696e742d636f6d706c6574696f6e732d686f72697a6f6e74616c6c79206f66660a736574207265766572742d616c6c2d61742d6e65776c696e65206f66660a736574207365617263682d69676e6f72652d63617365206f66660a7365742073686f772d616c6c2d69662d616d626967756f7573206f66660a7365742073686f772d616c6c2d69662d756e6d6f646966696564206f66660a7365742073686f772d6d6f64652d696e2d70726f6d7074206f66660a73657420736b69702d636f6d706c657465642d74657874206f66660a7365742076697369626c652d7374617473206f66660a736574206163746976652d726567696f6e2d656e642d636f6c6f72206520660a736574206163746976652d726567696f6e2d73746172742d636f6c6f72205c655b376d0a7365742062656c6c2d7374796c652061756469626c650a73657420636f6d6d656e742d626567696e206120620a73657420636f6d706c6574696f6e2d646973706c61792d7769647468202d310a73657420636f6d706c6574696f6e2d7072656669782d646973706c61792d6c656e67746820300a73657420636f6d706c6574696f6e2d71756572792d6974656d73203130300a7365742065646974696e672d6d6f646520656d6163730a73657420656d6163732d6d6f64652d737472696e6720400a73657420686973746f72792d73697a65202d310a736574206b65796d617020656d6163730a736574206b65797365712d74696d656f757420300a7365742076692d636d642d6d6f64652d737472696e672028636d64290a7365742076692d696e732d6d6f64652d737472696e67206320640a
 rc dump-functions-high-bytes 22c3a9223a206261636b776172642d63686172
 rc dump-functions-high-bytes 225c323031223a20666f72776172642d63686172
 bind dump-functions-high-bytes dump-functions 5c432d7871

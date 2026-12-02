@@ -3,11 +3,15 @@ package main
 import (
 	"context"
 	"fmt"
+	"io"
 	"slices"
 	"strings"
 	"testing"
+	"testing/fstest"
+	"time"
 	"unicode/utf8"
 
+	"github.com/xo/rline"
 	"github.com/xo/transit"
 )
 
@@ -43,7 +47,7 @@ func TestEveryGrammarHighlights(t *testing.T) {
 			}
 			start := indexWord(sample.src, sample.word)
 			end := start + len(sample.word)
-			for _, sp := range s.spans(context.Background(), sample.src) {
+			for _, sp := range s.spans(context.Background(), sample.src, nil) {
 				if sp.start == start && sp.end == end {
 					if sp.style != sample.style {
 						t.Errorf("%q is styled %s, expected %s", sample.word, sp.style, sample.style)
@@ -68,7 +72,7 @@ func TestTheLastPatternOfANodeWins(t *testing.T) {
 		t.Fatal(err)
 	}
 	const src = "def f(x):\n    return x\n"
-	for _, sp := range s.spans(context.Background(), src) {
+	for _, sp := range s.spans(context.Background(), src, nil) {
 		if sp.start == 4 && sp.end == 5 {
 			if sp.style != "ts-function" {
 				t.Errorf("the name of the function is styled %s, expected ts-function", sp.style)
@@ -77,6 +81,55 @@ func TestTheLastPatternOfANodeWins(t *testing.T) {
 		}
 	}
 	t.Error("the name of the function is not styled")
+}
+
+// TestANodeWithTheSameRangeKeepsTheFirstStyle checks that a node that covers
+// the same bytes as the node captured before it keeps the style of the first,
+// as the highlighter of upstream draws it. No highlight query of the eight
+// grammars captures two such nodes with different styles, so the query here
+// is made for it. In python, a statement of one name is an
+// expression_statement with an identifier as its only child, and both cover
+// the name. The parent is captured first, whatever the order of the
+// patterns. A child with a range of its own is still styled.
+func TestANodeWithTheSameRangeKeepsTheFirstStyle(t *testing.T) {
+	t.Parallel()
+	tests := []struct {
+		name, query, src string
+		want             []span
+	}{
+		{
+			"the parent pattern first",
+			"(expression_statement) @keyword\n(identifier) @string\n",
+			"x\n",
+			[]span{{0, 1, "ts-keyword"}},
+		},
+		{
+			"the child pattern first",
+			"(identifier) @string\n(expression_statement) @keyword\n",
+			"x\n",
+			[]span{{0, 1, "ts-keyword"}},
+		},
+		{
+			"children with ranges of their own",
+			"(expression_statement) @keyword\n(identifier) @string\n",
+			"f(x)\n",
+			[]span{{0, 4, "ts-keyword"}, {0, 1, "ts-string"}, {2, 3, "ts-string"}},
+		},
+	}
+	for _, test := range tests {
+		t.Run(test.name, func(t *testing.T) {
+			t.Parallel()
+			g := grammars["python"]
+			g.queries = fstest.MapFS{"queries/highlights.scm": {Data: []byte(test.query)}}
+			s, err := newSyntax(g)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if got := s.spans(context.Background(), test.src, nil); !slices.Equal(got, test.want) {
+				t.Errorf("the spans of %q are %v, expected %v", test.src, got, test.want)
+			}
+		})
+	}
 }
 
 // TestTypingGivesTheTreeOfOneParse types each sample one character at a time,
@@ -109,7 +162,7 @@ func TestTypingGivesTheTreeOfOneParse(t *testing.T) {
 				texts = append(texts, src[:i]+src[mid:])
 			}
 			for _, text := range texts {
-				s.spans(ctx, text)
+				s.spans(ctx, text, nil)
 				want := parseOnce(t, g, text)
 				if got := describe(s.tree.RootNode()); got != want {
 					t.Fatalf("after the edit to %q the tree is\n%s\nand one parse gives\n%s", text, got, want)
@@ -236,6 +289,86 @@ func TestEditBetween(t *testing.T) {
 		if got := editBetween([]byte(test.old), []byte(test.new)); got != test.want {
 			t.Errorf("%q to %q: the edit is\n%+v\nexpected\n%+v", test.old, test.new, got, test.want)
 		}
+		// rline gives the same bytes, and inputEdit counts the rows and
+		// the columns from them.
+		e := rline.Edit{Start: test.want.StartByte, OldEnd: test.want.OldEndByte, NewEnd: test.want.NewEndByte, Before: test.old}
+		if got := inputEdit(e, test.new); got != test.want {
+			t.Errorf("%q to %q: inputEdit gives\n%+v\nexpected\n%+v", test.old, test.new, got, test.want)
+		}
+	}
+}
+
+// keyTerminal is a terminal for rline that reads the keys from a pipe and
+// throws away what rline writes.
+type keyTerminal struct {
+	*io.PipeReader
+	io.Writer
+}
+
+func (keyTerminal) Size() (cols, rows int) { return 80, 24 }
+
+// TestTheEditOfRlineGivesTheTreeOfOneParse types a line into rline one key
+// at a time, with the syntax as its highlighter, and moves back to change
+// the middle of it. Each parse must take the edit that rline gave, and the
+// tree that the edits build must be the tree of one parse of the line.
+func TestTheEditOfRlineGivesTheTreeOfOneParse(t *testing.T) {
+	t.Parallel()
+	g := grammars["python"]
+	s, err := newSyntax(g)
+	if err != nil {
+		t.Fatal(err)
+	}
+	keys, w := io.Pipe()
+	term := keyTerminal{PipeReader: keys, Writer: io.Discard}
+	p, err := rline.New(rline.WithTerminal(term), rline.WithHighlighter(s))
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() {
+		_ = w.Close()
+		_ = p.Close()
+	})
+	type result struct {
+		line string
+		err  error
+	}
+	done := make(chan result, 1)
+	go func() {
+		line, err := p.ReadLine("")
+		done <- result{line, err}
+	}()
+	const left = "\x1b[D"
+	typed := []string{"x", " ", "=", " ", "f", "(", "1", ")", left, "\x7f", "2", "3"}
+	for _, k := range typed {
+		if _, err := io.WriteString(w, k); err != nil {
+			t.Fatal(err)
+		}
+		time.Sleep(20 * time.Millisecond)
+	}
+	if _, err := io.WriteString(w, "\r"); err != nil {
+		t.Fatal(err)
+	}
+	var r result
+	select {
+	case r = <-done:
+	case <-time.After(5 * time.Second):
+		t.Fatal("the line never came back")
+	}
+	const want = "x = f(23)"
+	if r.err != nil || r.line != want {
+		t.Fatalf("the line is %q, %v, want %q", r.line, r.err, want)
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if string(s.src) != want {
+		t.Fatalf("the last parse was of %q, want %q", s.src, want)
+	}
+	if s.compared != 0 || s.lineEdits == 0 {
+		t.Errorf("%d parses took the edit of rline and %d compared the texts, want every one to take the edit of rline",
+			s.lineEdits, s.compared)
+	}
+	if got, one := describe(s.tree.RootNode()), parseOnce(t, g, want); got != one {
+		t.Errorf("the edits of rline give the tree\n%s\nand one parse gives\n%s", got, one)
 	}
 }
 

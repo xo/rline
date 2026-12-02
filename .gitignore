@@ -4,6 +4,8 @@
 /_examples/sql/sql.exe
 /_examples/bash/bash
 /_examples/bash/bash.exe
+/_examples/isocline/isocline
+/_examples/isocline/isocline.exe
 /_examples/transit/transit
 /_examples/transit/transit.exe
 /rlex
@@ -13,3 +15,4 @@ rline_example_history
 /uitest/uitest.exe
 .claude/settings.local.json
 rline_example_bash_history
+rline_example_isocline_history

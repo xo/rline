@@ -123,6 +123,35 @@ because `contrib/make-demo-gif.sh` records the README GIF in it. The VS Code
 terminal is in the matrix of D60, and the harness cannot open it yet
 (backlog 74).
 
+`gnome-terminal-latin1` is also outside the matrix, and runs only when it is
+named. It is VTE with its profile set to ISO-8859-1, so that it sends é as
+the one byte E9. The setting is in a key file in the home directory of the
+run, and the run never reads or writes the person's dconf. The sessions
+`latin1-rline` and `latin1-bash` run only in it.
+
+## Sessions that check a decision against bash
+
+The sessions in `checks.go` check a decision of `docs/PLAN.md` in a real
+terminal. Most of them come in pairs with the same keys. The session that
+ends in `-rline` types into `_examples/bash` with `-bash-layout`. The
+session that ends in `-bash` types into GNU bash, started with no startup
+files of the person's and with the same prompt. `script(1)` runs bash and
+writes what bash draws to the log, so the log tells the harness when bash is
+ready and when it stops drawing. Hold each picture of one session against
+the picture of the same step in the other.
+
+A session can give the program a locale, an inputrc file and the size that
+the terminal opens at. The harness writes an inputrc file for every run and
+sets `INPUTRC` to it, so that bash and the bash example never read
+`/etc/inputrc`. Every one of these sessions is `Watch`, and no log of them is
+blessed. A person looks at the pictures.
+
+```sh
+go run ./uitest -terminal kitty -session tall-text-rline
+go run ./uitest -terminal kitty -session tall-text-bash
+go run ./uitest -terminal gnome-terminal-latin1 -session latin1-rline
+```
+
 ### The Windows row is about hosts, not shells
 
 `cmd.exe`, `pwsh` and `powershell` are shells. The terminal is `conhost.exe`

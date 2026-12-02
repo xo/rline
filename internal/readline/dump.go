@@ -256,13 +256,17 @@ func dumpVariables(l *Line, c call) {
 		case int:
 			value = strconv.Itoa(v)
 		case string:
-			// readline writes the strings that hold keys or escape sequences
-			// as the text of a macro, and every other string as it is,
-			// control bytes and all, as readline 8.3 and bash 5.3 print them.
+			// readline reads the escapes of the strings that hold keys or
+			// escape sequences, and writes some of them as the text of a
+			// macro and the mode strings as they are, control bytes and all.
+			// comment-begin keeps its escapes, and is written as it is. So
+			// readline 8.3 and bash 5.3 print them.
 			value = v
 			switch name {
 			case "isearch-terminators", "active-region-start-color", "active-region-end-color":
 				value = escapeMacro(inputrc.Unescape(v))
+			case "emacs-mode-string", "vi-ins-mode-string", "vi-cmd-mode-string":
+				value = inputrc.Unescape(v)
 			}
 		default:
 			value = fmt.Sprint(v)
@@ -301,11 +305,11 @@ func exportCompletions(l *Line, _ call) {
 	}
 	matches := make([]string, 0, len(cands)+1)
 	if len(cands) > 1 {
-		prefix, _ := sharedPrefix(cands)
+		prefix, _ := l.sharedPrefix(cands)
 		matches = append(matches, prefix)
 	}
 	for _, cand := range cands {
-		matches = append(matches, cand.Text)
+		matches = append(matches, cand.Text+l.ListMark(cand))
 	}
 	l.printf("%d\n%s\n%d:%d\n", len(matches), l.buf[start:l.point], start, l.point)
 	for _, m := range matches {

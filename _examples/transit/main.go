@@ -3,7 +3,8 @@
 //
 // It is the test of the transit API for rline. After each key, the tree is
 // told what changed and parsed again with the old tree, and the highlight
-// query of the grammar marks the result. Tab offers what the parser can
+// query of the grammar marks the result. rline says what changed, with
+// LineStyle.Edit (rline D128). Tab offers what the parser can
 // accept at the cursor. The offer comes from the parse state at the start of
 // the word, and not from a list of words. When several words fit, Tab opens a
 // numbered menu of them, which WithCompletionMenu turns on (rline D51).
@@ -203,8 +204,12 @@ func run() error {
 // completer and the test of whether the input is finished, so that all three
 // read the same tree.
 //
-// rline hands the highlighter the whole text, and not the edit that made it.
-// So the edit is found by comparing the text with the text of the last parse.
+// rline tells the highlighter how the text changed since it was last called
+// (rline D128). The completer and the test of whether the input is finished
+// can parse a text that rline never handed to the highlighter, such as one
+// with keys typed ahead. So the edit of rline is used only when its text
+// before is the text of the last parse, and otherwise the edit is found by
+// comparing the text with the text of the last parse.
 type syntax struct {
 	mu sync.Mutex
 
@@ -216,6 +221,10 @@ type syntax struct {
 
 	src  []byte
 	tree *transit.Tree
+
+	// lineEdits counts the parses that took the edit of rline, and
+	// compared those that compared the texts.
+	lineEdits, compared int
 
 	// The time each edit took, from the edit of the tree to the last
 	// capture, since the last input was read.
@@ -255,14 +264,22 @@ func newSyntax(g grammar) (*syntax, error) {
 
 // update parses text, with the tree of the last parse told what changed. It
 // does nothing when the text is the text of the last parse, which it is on
-// every redraw that no key caused.
-func (s *syntax) update(ctx context.Context, text string) error {
+// every redraw that no key caused. The edit is the one that rline gave, when
+// edit is not nil and starts from the text of the last parse, and otherwise
+// the one that editBetween finds.
+func (s *syntax) update(ctx context.Context, text string, edit *rline.Edit) error {
 	if s.tree != nil && string(s.src) == text {
 		return nil
 	}
 	src := []byte(text)
 	if s.tree != nil {
-		s.tree.Edit(editBetween(s.src, src))
+		if edit != nil && edit.Before == string(s.src) {
+			s.tree.Edit(inputEdit(*edit, text))
+			s.lineEdits++
+		} else {
+			s.tree.Edit(editBetween(s.src, src))
+			s.compared++
+		}
 	}
 	tree, err := s.parser.Parse(ctx, src, s.tree)
 	if err != nil {
@@ -277,7 +294,11 @@ func (s *syntax) update(ctx context.Context, text string) error {
 func (s *syntax) Highlight(l *rline.LineStyle) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	for _, sp := range s.spans(context.Background(), l.Text()) {
+	var edit *rline.Edit
+	if e, ok := l.Edit(); ok {
+		edit = &e
+	}
+	for _, sp := range s.spans(context.Background(), l.Text(), edit) {
 		l.Style(sp.start, sp.end-sp.start, sp.style)
 	}
 }
@@ -290,11 +311,12 @@ type span struct {
 
 // spans parses text and returns the styled stretches of it, in the order of
 // the text. A later span is inside an earlier one or after it, so drawing
-// them in order leaves the innermost style on top.
-func (s *syntax) spans(ctx context.Context, text string) []span {
+// them in order leaves the innermost style on top. edit is what rline said
+// changed, or nil.
+func (s *syntax) spans(ctx context.Context, text string, edit *rline.Edit) []span {
 	start := time.Now()
 	edited := s.tree == nil || string(s.src) != text
-	if err := s.update(ctx, text); err != nil {
+	if err := s.update(ctx, text, edit); err != nil {
 		return nil
 	}
 	// Two captures of one node are settled as the highlighter of upstream
@@ -381,7 +403,7 @@ func (s *syntax) Complete(c *rline.Completion, _ string) {
 // because it cannot match one. The help line below the menu names the nodes
 // around the cursor.
 func (s *syntax) candidates(ctx context.Context, text string, cursor int) []rline.Candidate {
-	if err := s.update(ctx, text); err != nil {
+	if err := s.update(ctx, text, nil); err != nil {
 		return nil
 	}
 	start := wordStart(text, cursor)
@@ -490,7 +512,7 @@ func fieldOf(parent, child transit.Node) string {
 func (s *syntax) unfinished(text string) bool {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	if err := s.update(context.Background(), text); err != nil {
+	if err := s.update(context.Background(), text, nil); err != nil {
 		return false
 	}
 	last := text[strings.LastIndexByte(text, '\n')+1:]
@@ -516,7 +538,7 @@ func hasEmptyNode(n transit.Node) bool {
 func (s *syntax) finish(text string) (string, string, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	if err := s.update(context.Background(), text); err != nil {
+	if err := s.update(context.Background(), text, nil); err != nil {
 		return "", "", err
 	}
 	stats := "no edit was parsed"
@@ -527,6 +549,21 @@ func (s *syntax) finish(text string) (string, string, error) {
 	}
 	s.edits, s.total, s.slowest = 0, 0, 0
 	return s.tree.RootNode().String(), stats, nil
+}
+
+// inputEdit turns the edit that rline gave into the edit of transit. rline
+// gives the bytes and the text before, and the rows and the columns are
+// counted here (rline D128).
+func inputEdit(e rline.Edit, text string) transit.InputEdit {
+	before := []byte(e.Before)
+	return transit.InputEdit{
+		StartByte:   e.Start,
+		OldEndByte:  e.OldEnd,
+		NewEndByte:  e.NewEnd,
+		StartPoint:  pointAt(before, e.Start),
+		OldEndPoint: pointAt(before, e.OldEnd),
+		NewEndPoint: pointAt([]byte(text), e.NewEnd),
+	}
 }
 
 // editBetween describes the edit that turns old into new, as the one range

@@ -3,6 +3,8 @@
 package capture
 
 import (
+	"bytes"
+	"cmp"
 	"context"
 	"errors"
 	"fmt"
@@ -99,11 +101,36 @@ func run(leader *os.File, s Session, t *Transcript) error {
 	// so that a program that has not started yet is not mistaken for one
 	// that has finished writing.
 	b, done, err := drain(leader, s.Quiet, s.Start)
+	// A program that asks the terminal a question waits for the answer, and
+	// a pseudo-terminal gives none. On macOS the C demo asks for the color
+	// palette, and waits 400ms before it goes on, which is longer than the
+	// quiet period. A first step sent in that time is lost: the demo reads
+	// its first byte as the answer, and throws the rest away when it turns
+	// raw mode on. So the startup goes on until the program writes again
+	// after its question.
+	for err == nil && !done && endsInQuery(b) {
+		var more []byte
+		more, done, err = drain(leader, s.Quiet, s.Start)
+		if len(more) == 0 {
+			break
+		}
+		b = append(b, more...)
+	}
 	t.Exchanges = append(t.Exchanges, Exchange{Recv: b})
 	if err != nil || done {
 		return err
 	}
+	cols, rows := s.Cols, s.Rows
 	for i, step := range s.Steps {
+		var e Exchange
+		if step.resizes() {
+			cols, rows = cmp.Or(step.Cols, cols), cmp.Or(step.Rows, rows)
+			// The system sends SIGWINCH to the program as the size changes.
+			if err := setWinsize(leader, cols, rows); err != nil {
+				return fmt.Errorf("resizing the terminal at step %d: %w", i, err)
+			}
+			e.Cols, e.Rows = cols, rows
+		}
 		if step.Send != "" {
 			if _, err := leader.WriteString(step.Send); err != nil {
 				return fmt.Errorf("sending step %d: %w", i, err)
@@ -113,8 +140,10 @@ func run(leader *os.File, s Session, t *Transcript) error {
 		if quiet == 0 {
 			quiet = s.Quiet
 		}
-		b, done, err := drain(leader, quiet, quiet)
-		t.Exchanges = append(t.Exchanges, Exchange{Send: []byte(step.Send), Recv: b})
+		first := max(quiet, step.Answer)
+		b, done, err := drain(leader, quiet, first)
+		e.Send, e.Recv = []byte(step.Send), b
+		t.Exchanges = append(t.Exchanges, e)
 		if err != nil {
 			return err
 		}
@@ -156,6 +185,24 @@ func drain(leader *os.File, quiet, first time.Duration) ([]byte, bool, error) {
 			return out, false, fmt.Errorf("reading terminal: %w", err)
 		}
 	}
+}
+
+// endsInQuery reports whether b ends with a question to the terminal: an
+// OSC sequence whose last field is "?", such as "\x1b]4;0;?\x1b\\" for a
+// color of the palette, or a request for the position of the cursor.
+func endsInQuery(b []byte) bool {
+	if bytes.HasSuffix(b, []byte("\x1b[6n")) {
+		return true
+	}
+	i := bytes.LastIndex(b, []byte("\x1b]"))
+	if i < 0 {
+		return false
+	}
+	osc, ok := bytes.CutSuffix(b[i+2:], []byte("\x1b\\"))
+	if !ok {
+		osc, ok = bytes.CutSuffix(b[i+2:], []byte("\a"))
+	}
+	return ok && bytes.HasSuffix(osc, []byte(";?")) && !bytes.ContainsAny(osc, "\x1b\a")
 }
 
 // isEnd reports whether err means the program closed the terminal.

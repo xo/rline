@@ -9,6 +9,7 @@ import (
 	"bytes"
 	"fmt"
 	"runtime"
+	"strings"
 	"time"
 
 	"github.com/xo/rline/internal/text"
@@ -41,14 +42,22 @@ import (
 // checks the buffer it is about to write to.
 const ttyPushMax = 32
 
-// Default waits for the escape decoder.
-//
-// Nothing follows the Escape key, so telling it from the start of a sequence
-// means waiting.
+// defaultEscTimeout is how long the decoder waits for each byte of what a
+// terminal sends whole: the rest of a character of UTF-8, the answer to a
+// query, and the escape sequence that follows a second escape. The bytes of
+// a key sequence wait as keyseq-timeout says (D98).
 const defaultEscTimeout = 10 * time.Millisecond
 
-// defaultEscInitial is how long this system waits for the byte after an
-// escape before deciding the user pressed the Escape key.
+// defaultKeyseqTimeout is readline's keyseq-timeout, which the decoder waits
+// after an escape when no line says how long to wait.
+const defaultKeyseqTimeout = 500 * time.Millisecond
+
+// untilKey is a wait that lasts until the next byte arrives.
+const untilKey time.Duration = -1
+
+// defaultEscInitial is how long this system waits for a terminal to start an
+// answer to a query, and for the byte after an escape while isocline's
+// completion menu is open.
 func defaultEscInitial() time.Duration {
 	return escInitialFor(runtime.GOOS)
 }
@@ -58,7 +67,9 @@ func defaultEscInitial() time.Duration {
 // macOS waits twice as long, because it sends an escape and then the key when
 // alt is held with a key, so a real sequence can arrive slowly. Nobody has
 // measured whether a BSD does the same; the figure everywhere else is the
-// Linux one.
+// Linux one. The figure comes from isocline and not from bash, and Ken chose
+// to keep it as a difference that the terminals of macOS force, which D113
+// keeps (D114).
 //
 // This is a heuristic about terminal emulators rather than a system call, so
 // the system is a parameter rather than a build tag. runtime.GOOS is a
@@ -87,17 +98,47 @@ type keyDecoder struct {
 	src byteReader
 
 	// isUTF8 says whether the input is UTF-8. When it is not, a byte above
-	// 0x7f becomes a raw code point instead of being decoded.
+	// 0x7f becomes a raw code point instead of being decoded, and each byte
+	// is one character of the line (D111).
 	isUTF8 bool
+
+	// cLocale says that the locale is C or POSIX, whose characters are
+	// ASCII. readline then reads a byte above 0x7f as a key with Meta, and
+	// shows it in octal (D112). isUTF8 is false when it is true.
+	cLocale bool
+
+	// convertMeta is readline's convert-meta. When it is on, a byte above
+	// 0x7f becomes a raw code point even when the input is UTF-8, so that
+	// the line can read it as a key with Meta (D112). The edit loop sets it
+	// while a line is read.
+	convertMeta bool
 
 	// baud is the output speed of the terminal in bits a second, or 0 when
 	// the system does not say.
 	baud int
 
-	// escInitialTimeout is how long to wait for the byte after an escape,
-	// and escTimeout how long for each byte after that.
+	// escInitialTimeout is how long to wait for a terminal to start an
+	// answer, and escTimeout how long for each byte of what a terminal sends
+	// whole.
 	escInitialTimeout time.Duration
 	escTimeout        time.Duration
+
+	// seqWait says how long to wait, after the keys that an escape starts,
+	// for the next byte of a longer sequence. The edit loop sets it while a
+	// line is read, from what the keys do there (D98). A negative wait lasts
+	// until the next byte. When it is nil, a lone escape waits
+	// defaultKeyseqTimeout.
+	seqWait func(keys ...key.Code) time.Duration
+
+	// waited says that the last key read was a lone escape that waited for
+	// the next byte as seqWait said, and that none came.
+	waited bool
+
+	// woken runs what a wake or a change of size asked for, while the
+	// decoder waits until the next byte of a key sequence comes, and
+	// reports whether the wait goes on. The edit loop sets it while a line
+	// is read. When it is nil, the wait ends, as a wait with a time does.
+	woken func() bool
 
 	// pushedBytes holds input read but not used, and pushedCodes whole keys
 	// to be read again. Both are taken from the end.
@@ -141,6 +182,44 @@ type terminalController interface {
 	close() error
 }
 
+// localeOf reports whether the locale that getenv names is UTF-8, and
+// whether it is C or POSIX.
+//
+// The C code calls setlocale, which Go has no equivalent for, so this reads
+// the same environment variables that setlocale reads, in the same order. A
+// name that holds UTF-8 or utf8 is UTF-8, as the C code tests it. With none
+// of the variables set, the locale is C. isocline counts C as UTF-8, and
+// readline counts it and POSIX as locales of ASCII, where a byte above 0x7f
+// is a key with Meta (D112). The system is not asked whether the locale
+// exists, where the C library falls back to C for one that does not.
+//
+// One name that does not exist is known: the bare name UTF-8, with no
+// language before it. glibc has no locale of that name, so glibc and bash
+// 5.3 on Linux take it as C. rline takes it as C on every system, macOS too,
+// where the system has a locale of that name (D114).
+func localeOf(getenv func(string) string) (isUTF8, isC bool) {
+	loc := "C"
+	for _, name := range []string{"LC_ALL", "LC_CTYPE", "LANG"} {
+		if v := getenv(name); v != "" {
+			loc = v
+			break
+		}
+	}
+	if isBareUTF8(loc) {
+		return false, true
+	}
+	if text.ContainsFold(loc, "UTF-8") || text.ContainsFold(loc, "utf8") {
+		return true, false
+	}
+	return false, loc == "C" || loc == "POSIX"
+}
+
+// isBareUTF8 reports whether a locale name is the name of a codeset alone,
+// UTF-8 or utf8 in any case, with no language before it.
+func isBareUTF8(loc string) bool {
+	return strings.EqualFold(loc, "UTF-8") || strings.EqualFold(loc, "utf8")
+}
+
 // newDecoder returns a keyDecoder that reads from src.
 func newDecoder(src byteReader) *keyDecoder {
 	return &keyDecoder{
@@ -159,45 +238,61 @@ func newDecoder(src byteReader) *keyDecoder {
 // so a zero byte in the middle of an invalid sequence was lost rather than
 // read as Ctrl-Space. The differential fuzzer found this on the input f5 00
 // 30. The port pushes the zero byte back (D68).
-func (t *keyDecoder) pushByte(b byte) {
-	if len(t.pushedBytes) >= ttyPushMax {
+func (kd *keyDecoder) pushByte(b byte) {
+	if len(kd.pushedBytes) >= ttyPushMax {
 		return
 	}
-	t.pushedBytes = append(t.pushedBytes, b)
+	kd.pushedBytes = append(kd.pushedBytes, b)
 }
 
 // readByte returns the next byte, from the pushback buffer first and from src
 // after that. It reports false when nothing arrived before timeout.
-func (t *keyDecoder) readByte(timeout time.Duration) (byte, bool) {
-	if n := len(t.pushedBytes); n > 0 {
-		b := t.pushedBytes[n-1]
-		t.pushedBytes = t.pushedBytes[:n-1]
+func (kd *keyDecoder) readByte(timeout time.Duration) (byte, bool) {
+	if n := len(kd.pushedBytes); n > 0 {
+		b := kd.pushedBytes[n-1]
+		kd.pushedBytes = kd.pushedBytes[:n-1]
 		return b, true
 	}
-	if len(t.input) > 0 {
-		b := t.input[0]
-		t.input = t.input[1:]
+	if len(kd.input) > 0 {
+		b := kd.input[0]
+		kd.input = kd.input[1:]
 		return b, true
 	}
-	if t.src == nil {
+	if kd.src == nil {
 		return 0, false
 	}
-	return t.src.readByte(timeout)
+	return kd.src.readByte(timeout)
+}
+
+// seqByte reads the next byte of a key sequence, as readByte does. A wait
+// that lasts until the byte comes goes on after a wake or a change of size,
+// once woken has run what they asked for. A wait with a time ends at a wake,
+// as though it ran out. bash 5.3 does both: it ran a trap of SIGWINCH while
+// readline waited for the rest of ESC [ D, or of Esc and f in emacs mode,
+// and then read the whole sequence. A SIGWINCH during the wait of
+// keyseq-timeout ended the wait.
+func (kd *keyDecoder) seqByte(timeout time.Duration) (byte, bool) {
+	for {
+		b, ok := kd.readByte(timeout)
+		if ok || timeout >= 0 || kd.woken == nil || kd.ended() || !kd.woken() {
+			return b, ok
+		}
+	}
 }
 
 // pushCode puts a whole key back, to be returned by the next read.
-func (t *keyDecoder) pushCode(c key.Code) {
-	if len(t.pushedCodes) >= ttyPushMax {
+func (kd *keyDecoder) pushCode(c key.Code) {
+	if len(kd.pushedCodes) >= ttyPushMax {
 		return
 	}
-	t.pushedCodes = append(t.pushedCodes, c)
+	kd.pushedCodes = append(kd.pushedCodes, c)
 }
 
 // popCode takes a pushed back key, if there is one.
-func (t *keyDecoder) popCode() (key.Code, bool) {
-	if n := len(t.pushedCodes); n > 0 {
-		c := t.pushedCodes[n-1]
-		t.pushedCodes = t.pushedCodes[:n-1]
+func (kd *keyDecoder) popCode() (key.Code, bool) {
+	if n := len(kd.pushedCodes); n > 0 {
+		c := kd.pushedCodes[n-1]
+		kd.pushedCodes = kd.pushedCodes[:n-1]
 		return c, true
 	}
 	return key.None, false
@@ -209,17 +304,17 @@ func (t *keyDecoder) popCode() (key.Code, bool) {
 // It reads as many bytes as the first one allows, then decodes what it got.
 // Bytes the decoder did not use are put back, so that an invalid sequence
 // does not swallow the character after it.
-func (t *keyDecoder) readUTF8(c0 byte) key.Code {
+func (kd *keyDecoder) readUTF8(c0 byte) key.Code {
 	buf := make([]byte, 0, 4)
 	buf = append(buf, c0)
 	if c0 > 0x7F {
-		if b, ok := t.readByte(t.escTimeout); ok {
+		if b, ok := kd.readByte(kd.escTimeout); ok {
 			buf = append(buf, b)
 			if c0 > 0xDF {
-				if b, ok := t.readByte(t.escTimeout); ok {
+				if b, ok := kd.readByte(kd.escTimeout); ok {
 					buf = append(buf, b)
 					if c0 > 0xEF {
-						if b, ok := t.readByte(t.escTimeout); ok {
+						if b, ok := kd.readByte(kd.escTimeout); ok {
 							buf = append(buf, b)
 						}
 					}
@@ -230,27 +325,28 @@ func (t *keyDecoder) readUTF8(c0 byte) key.Code {
 	r, used := text.DecodeRune(buf)
 	for i := len(buf); i > used; {
 		i--
-		t.pushByte(buf[i])
+		kd.pushByte(buf[i])
 	}
 	return key.Code(r)
 }
 
 // readTimeout reads one key. It reports false when nothing arrived before
 // timeout. A negative timeout waits for as long as it takes.
-func (t *keyDecoder) readTimeout(timeout time.Duration) (key.Code, bool) {
+func (kd *keyDecoder) readTimeout(timeout time.Duration) (key.Code, bool) {
+	kd.waited = false
 	// A key that was pushed back is returned as it was. It has been through
 	// modifyCode already.
-	if code, ok := t.popCode(); ok {
+	if code, ok := kd.popCode(); ok {
 		return code, true
 	}
-	c, ok := t.readByte(timeout)
+	c, ok := kd.readByte(timeout)
 	if !ok {
 		return key.None, false
 	}
 	var code key.Code
 	switch {
 	case key.Code(c) == key.Esc:
-		code = t.readEsc(t.escInitialTimeout, t.escTimeout)
+		code = kd.readEsc()
 	case c == 0:
 		// A terminal sends the zero byte for ctrl+space, which readline calls
 		// \C-@. isocline decodes it as key.None, which also means that no
@@ -258,8 +354,8 @@ func (t *keyDecoder) readTimeout(timeout time.Duration) (key.Code, bool) {
 		code = key.Space | key.ModCtrl
 	case c <= 0x7F:
 		code = key.Code(c)
-	case t.isUTF8:
-		code = t.readUTF8(c)
+	case kd.isUTF8 && !kd.convertMeta:
+		code = kd.readUTF8(c)
 	default:
 		// The input is not UTF-8, so keep the byte as a raw code point and
 		// let the encoder turn it back into that byte at the end.
@@ -275,28 +371,28 @@ func (t *keyDecoder) readTimeout(timeout time.Duration) (key.Code, bool) {
 // more keys are waiting, as readline skips its redisplay while typeahead is
 // pending. A paste without bracketed paste otherwise draws the whole entry
 // again after each of its characters (D67).
-func (t *keyDecoder) pending() bool {
-	if len(t.pushedCodes) > 0 || len(t.pushedBytes) > 0 || len(t.input) > 0 {
+func (kd *keyDecoder) pending() bool {
+	if len(kd.pushedCodes) > 0 || len(kd.pushedBytes) > 0 || len(kd.input) > 0 {
 		return true
 	}
-	if t.src == nil {
+	if kd.src == nil {
 		return false
 	}
-	b, ok := t.src.readByte(0)
+	b, ok := kd.src.readByte(0)
 	if !ok {
 		return false
 	}
-	t.pushByte(b)
+	kd.pushByte(b)
 	return true
 }
 
 // read waits for one key and returns it. It returns key.EventStop when the
 // input ended, as it does when the terminal is closed, and key.None when
 // nothing arrived for some other reason.
-func (t *keyDecoder) read() key.Code {
-	code, ok := t.readTimeout(-1)
+func (kd *keyDecoder) read() key.Code {
+	code, ok := kd.readTimeout(-1)
 	if !ok {
-		if t.ended() {
+		if kd.ended() {
 			return key.EventStop
 		}
 		return key.None
@@ -311,8 +407,8 @@ type ender interface {
 }
 
 // ended reports whether the input ended.
-func (t *keyDecoder) ended() bool {
-	e, ok := t.src.(ender)
+func (kd *keyDecoder) ended() bool {
+	e, ok := kd.src.(ender)
 	return ok && e.inputEnded()
 }
 
@@ -362,36 +458,36 @@ func modifyCode(code key.Code) key.Code {
 
 // startRaw makes keys arrive one at a time. It does nothing when the bytes do
 // not come from a terminal.
-func (t *keyDecoder) startRaw() error {
-	if t.ctrl == nil {
+func (kd *keyDecoder) startRaw() error {
+	if kd.ctrl == nil {
 		return nil
 	}
-	return t.ctrl.startRaw()
+	return kd.ctrl.startRaw()
 }
 
 // endRaw puts the terminal back the way it was.
-func (t *keyDecoder) endRaw() {
-	if t.ctrl != nil {
-		t.ctrl.endRaw()
+func (kd *keyDecoder) endRaw() {
+	if kd.ctrl != nil {
+		kd.ctrl.endRaw()
 	}
 }
 
 // close puts the terminal back and stops watching its signals.
-func (t *keyDecoder) close() error {
-	if t.ctrl == nil {
+func (kd *keyDecoder) close() error {
+	if kd.ctrl == nil {
 		return nil
 	}
-	return t.ctrl.close()
+	return kd.ctrl.close()
 }
 
 // resizeEvent reports whether the window changed size since the last call. It
 // answers yes when there is no terminal to ask, because then there is no way
 // to tell and redrawing costs less than being wrong.
-func (t *keyDecoder) resizeEvent() bool {
-	if t.ctrl == nil {
+func (kd *keyDecoder) resizeEvent() bool {
+	if kd.ctrl == nil {
 		return true
 	}
-	return t.ctrl.resizeEvent()
+	return kd.ctrl.resizeEvent()
 }
 
 // waker is a terminal whose wait for a key can be ended from another
@@ -404,17 +500,17 @@ type waker interface {
 // wake makes a read that waits for a key return with no key, so that the
 // edit loop looks at what RunAtPrompt asked for. It reports false when the
 // terminal cannot be woken, and is safe to call from any goroutine.
-func (t *keyDecoder) wake() bool {
-	w, ok := t.ctrl.(waker)
+func (kd *keyDecoder) wake() bool {
+	w, ok := kd.ctrl.(waker)
 	return ok && w.wake()
 }
 
 // asyncStop makes a read that is waiting for a key return.
-func (t *keyDecoder) asyncStop() bool {
-	if t.ctrl == nil {
+func (kd *keyDecoder) asyncStop() bool {
+	if kd.ctrl == nil {
 		return false
 	}
-	return t.ctrl.asyncStop()
+	return kd.ctrl.asyncStop()
 }
 
 // escDelayMax is the longest wait that setEscDelay accepts. The C code clamps
@@ -423,9 +519,9 @@ const escDelayMax = time.Second
 
 // setEscDelay sets how long the decoder waits for the byte after an escape,
 // and for each byte after that. Each is held between zero and one second.
-func (t *keyDecoder) setEscDelay(initial, follow time.Duration) {
-	t.escInitialTimeout = clampDelay(initial)
-	t.escTimeout = clampDelay(follow)
+func (kd *keyDecoder) setEscDelay(initial, follow time.Duration) {
+	kd.escInitialTimeout = clampDelay(initial)
+	kd.escTimeout = clampDelay(follow)
 }
 
 // clampDelay holds d between zero and escDelayMax.
@@ -453,17 +549,17 @@ func clampDelay(d time.Duration) time.Duration {
 // it goes and only writes the terminating zero once it succeeds, so a failure
 // leaves bytes there that are not a string and that no caller may read. This
 // returns an empty string instead.
-func (t *keyDecoder) readEscResponse(escStart byte, finalST bool, max int) (string, bool) {
-	c, ok := t.readByte(2 * t.escInitialTimeout)
+func (kd *keyDecoder) readEscResponse(escStart byte, finalST bool, max int) (string, bool) {
+	c, ok := kd.readByte(2 * kd.escInitialTimeout)
 	if !ok || c != '\x1B' {
 		return "", false
 	}
-	if c, ok = t.readByte(t.escTimeout); !ok || c != escStart {
+	if c, ok = kd.readByte(kd.escTimeout); !ok || c != escStart {
 		return "", false
 	}
 	buf := make([]byte, 0, max)
 	for len(buf) < max {
-		c, ok := t.readByte(t.escTimeout)
+		c, ok := kd.readByte(kd.escTimeout)
 		if !ok {
 			return "", false
 		}
@@ -474,14 +570,14 @@ func (t *keyDecoder) readEscResponse(escStart byte, finalST bool, max int) (stri
 				break
 			}
 			if c == '\x1B' {
-				c1, ok := t.readByte(t.escTimeout)
+				c1, ok := kd.readByte(kd.escTimeout)
 				if !ok {
 					return "", false
 				}
 				if c1 == '\\' {
 					break
 				}
-				t.pushByte(c1)
+				kd.pushByte(c1)
 			}
 		} else {
 			if c == '\x02' {
@@ -710,12 +806,12 @@ func decodeSS3(final byte) key.Code {
 // A digit only counts once the byte after it has arrived. So a sequence that
 // ends on a digit loses that digit, and "ESC [ 1" reads its number as 1
 // rather than as 1 from the digit.
-func (t *keyDecoder) readCSINum(peek byte, timeout time.Duration) (byte, uint32) {
+func (kd *keyDecoder) readCSINum(peek byte, timeout time.Duration) (byte, uint32) {
 	num := uint32(1)
 	count, value := 0, uint32(0)
 	for peek >= '0' && peek <= '9' && count < 16 {
 		digit := uint32(peek - '0')
-		next, ok := t.readByte(timeout)
+		next, ok := kd.seqByte(timeout)
 		if !ok {
 			break
 		}
@@ -732,11 +828,15 @@ func (t *keyDecoder) readCSINum(peek byte, timeout time.Duration) (byte, uint32)
 // readCSI reads the rest of a sequence after its start byte. c1 is '[' for a
 // CSI sequence and 'O' for an SS3 one, peek is the byte after that, and mods
 // holds the modifiers found so far.
-func (t *keyDecoder) readCSI(c1, peek byte, mods key.Code, timeout time.Duration) key.Code {
+func (kd *keyDecoder) readCSI(c1, peek byte, mods key.Code, timeout time.Duration) key.Code {
 	// Linux sometimes sends a second start byte, as in ESC [ [ 15 ~ for F5.
-	if c1 == '[' && text.CharSetHas("[Oo", peek) {
+	// The C also takes 'O' as one. rline does not, because ESC [ O is focus
+	// out, and the C then read the next key, which comes much later, as the
+	// end of the sequence: ESC [ O and a, typed apart, lost the a, as bash
+	// 5.3 does not. This is a departure, which docs/PORT.md lists.
+	if c1 == '[' && text.CharSetHas("[o", peek) {
 		start := peek
-		if next, ok := t.readByte(timeout); ok {
+		if next, ok := kd.seqByte(timeout); ok {
 			peek = next
 			c1 = start
 		}
@@ -745,9 +845,9 @@ func (t *keyDecoder) readCSI(c1, peek byte, mods key.Code, timeout time.Duration
 	// only so that it can be put back, because nothing else uses it.
 	if text.CharSetHas(":<=>?", peek) {
 		special := peek
-		next, ok := t.readByte(timeout)
+		next, ok := kd.seqByte(timeout)
 		if !ok {
-			t.pushByte(special)
+			kd.pushByte(special)
 			return key.Code(c1) | key.ModAlt
 		}
 		peek = next
@@ -756,13 +856,13 @@ func (t *keyDecoder) readCSI(c1, peek byte, mods key.Code, timeout time.Duration
 	// default for the first one, and the second stays 1 unless a ';' brings
 	// it.
 	num2 := uint32(1)
-	peek, num1 := t.readCSINum(peek, timeout)
+	peek, num1 := kd.readCSINum(peek, timeout)
 	if peek == ';' {
-		next, ok := t.readByte(timeout)
+		next, ok := kd.seqByte(timeout)
 		if !ok {
 			return key.None
 		}
-		peek, num2 = t.readCSINum(next, timeout)
+		peek, num2 = kd.readCSINum(next, timeout)
 	}
 	final := peek
 	modifiers := mods
@@ -901,8 +1001,8 @@ type paster interface {
 // setPaste says whether startRaw turns on bracketed paste mode, and reports
 // whether it will. It does nothing when the terminal has no such mode, as the
 // Windows console has none.
-func (t *keyDecoder) setPaste(on bool) bool {
-	p, ok := t.ctrl.(paster)
+func (kd *keyDecoder) setPaste(on bool) bool {
+	p, ok := kd.ctrl.(paster)
 	if !ok {
 		return false
 	}
@@ -914,10 +1014,10 @@ func (t *keyDecoder) setPaste(on bool) bool {
 // reads bytes and not keys, so that an escape sequence in the paste stays
 // text. It waits for as long as the paste takes, and returns what it has
 // when the input ends.
-func (t *keyDecoder) readPaste() string {
+func (kd *keyDecoder) readPaste() string {
 	var buf []byte
 	for !bytes.HasSuffix(buf, []byte(pasteEnd)) {
-		b, ok := t.readByte(-1)
+		b, ok := kd.readByte(-1)
 		if !ok {
 			return string(buf)
 		}
@@ -931,26 +1031,26 @@ func (t *keyDecoder) readPaste() string {
 // These arrive when a query that term.c sent is answered later than expected,
 // so the answer turns up in the middle of typing. It ends at a bell, at
 // ESC backslash, or at any byte below the bell, which is put back.
-func (t *keyDecoder) readOSC(peek byte, timeout time.Duration) key.Code {
+func (kd *keyDecoder) readOSC(peek byte, timeout time.Duration) key.Code {
 	for {
 		c := peek
 		if c <= '\x07' {
 			if c != '\x07' {
-				t.pushByte(c)
+				kd.pushByte(c)
 			}
 			break
 		}
 		if c == '\x1B' {
-			c1, ok := t.readByte(timeout)
+			c1, ok := kd.readByte(timeout)
 			if !ok {
 				break
 			}
 			if c1 == '\\' {
 				break
 			}
-			t.pushByte(c1)
+			kd.pushByte(c1)
 		}
-		next, ok := t.readByte(timeout)
+		next, ok := kd.readByte(timeout)
 		if !ok {
 			break
 		}
@@ -959,28 +1059,48 @@ func (t *keyDecoder) readOSC(peek byte, timeout time.Duration) key.Code {
 	return key.None
 }
 
-// readEsc reads a key that starts with an escape. initial is how long to wait
-// for the byte after the escape, and follow how long to wait for each byte
-// after that.
+// wait returns how long to wait for the next byte after the keys that an
+// escape started, as seqWait says.
+func (kd *keyDecoder) wait(keys ...key.Code) time.Duration {
+	if kd.seqWait == nil {
+		if len(keys) == 1 {
+			return defaultKeyseqTimeout
+		}
+		return untilKey
+	}
+	return kd.seqWait(keys...)
+}
+
+// readEsc reads a key that starts with an escape.
 //
-// Nothing arriving within initial means the user pressed the Escape key. An
-// escape before a byte that starts no sequence the decoder knows is the Escape
-// key as well, and the bytes after it are read again as keys of their own.
-// isocline reads ESC and a byte as alt and that byte. rline leaves that choice
-// to the keymap, where Esc is a prefix, as it is in readline (D46).
-func (t *keyDecoder) readEsc(initial, follow time.Duration) key.Code {
+// It waits for each byte as readline waits for the next key of a sequence
+// (D98). Where the keys so far do something on their own, as Esc does in vi
+// insert mode, it waits keyseq-timeout, and where they only start a longer
+// sequence, as ESC [ 3 starts Delete, it waits until the next byte comes.
+// Nothing arriving in time means the user pressed the Escape key. This is a
+// departure from the C, which waits 100 ms for the byte after the escape and
+// 10 ms for each byte after that, so that the Delete key with its bytes 30 ms
+// apart became other keys.
+//
+// An escape before a byte that starts no sequence the decoder knows is the
+// Escape key as well, and the bytes after it are read again as keys of their
+// own. isocline reads ESC and a byte as alt and that byte. rline leaves that
+// choice to the keymap, where Esc is a prefix, as it is in readline (D46).
+func (kd *keyDecoder) readEsc() key.Code {
 	var mods key.Code
-	peek, ok := t.readByte(initial)
+	peek, ok := kd.seqByte(kd.wait(key.Esc))
 	if !ok {
+		kd.waited = true
 		return key.Esc
 	}
 	// macOS sends ESC ESC [ A for alt and an arrow, so a second escape before
 	// a sequence is an alt modifier. Before anything else it is a second
-	// Escape key, which the switch below puts back.
+	// Escape key, which the switch below puts back. readline binds no such
+	// sequence, and the terminal sends it whole, so the wait is short.
 	if key.Code(peek) == key.Esc {
-		next, ok := t.readByte(follow)
+		next, ok := kd.readByte(kd.escTimeout)
 		if !ok {
-			return t.escThen(peek)
+			return kd.escThen(peek)
 		}
 		peek = next
 		mods |= key.ModAlt
@@ -992,39 +1112,37 @@ func (t *keyDecoder) readEsc(initial, follow time.Duration) key.Code {
 		read = []byte{'\x1B', peek}
 	}
 	switch peek {
-	case '[':
-		next, ok := t.readByte(follow)
-		if !ok {
-			return t.escThen(read...)
-		}
-		return t.readCSI('[', next, mods, follow)
-	case 'O':
+	case '[', 'O':
 		// isocline also starts SS3 at 'o' and '?', as Eterm sends them. rline
 		// reads both as readline does, as Escape and then the byte, so that
 		// M-? typed fast with the next key stays two keys (D59).
-		next, ok := t.readByte(follow)
+		next, ok := kd.seqByte(kd.wait(key.Esc, key.Code(peek)))
 		if !ok {
-			return t.escThen(read...)
+			return kd.escThen(read...)
 		}
-		return t.readCSI('O', next, mods, follow)
+		// The bytes after these only start a sequence, so each waits until
+		// it comes, as readline waits for the rest of \e[3~.
+		return kd.readCSI(peek, next, mods, untilKey)
 	case ']':
-		next, ok := t.readByte(follow)
+		// An operating system command is the answer to a query, which the
+		// terminal sends whole. readline binds no sequence that starts so.
+		next, ok := kd.readByte(kd.escTimeout)
 		if !ok {
-			return t.escThen(read...)
+			return kd.escThen(read...)
 		}
-		return t.readOSC(next, follow)
+		return kd.readOSC(next, kd.escTimeout)
 	}
-	return t.escThen(read...)
+	return kd.escThen(read...)
 }
 
 // escThen puts back the bytes that were read after an escape, in order, and
 // returns the Escape key. A zero byte is put back too, because here it is
 // the key ctrl+@ and not a byte of a broken character, which is what
 // pushByte drops.
-func (t *keyDecoder) escThen(read ...byte) key.Code {
+func (kd *keyDecoder) escThen(read ...byte) key.Code {
 	for i := len(read) - 1; i >= 0; i-- {
-		if len(t.pushedBytes) < ttyPushMax {
-			t.pushedBytes = append(t.pushedBytes, read[i])
+		if len(kd.pushedBytes) < ttyPushMax {
+			kd.pushedBytes = append(kd.pushedBytes, read[i])
 		}
 	}
 	return key.Esc
@@ -1069,13 +1187,13 @@ func csiMods(mods key.Code) uint32 {
 // The buffer is a stack, so the bytes go in backwards. A zero byte ends the
 // sequence and everything from it is dropped, because the C code measures
 // what it is given with strlen.
-func (t *keyDecoder) pushBytes(s string) {
+func (kd *keyDecoder) pushBytes(s string) {
 	n := text.LimitToLength(s)
-	if n <= 0 || len(t.pushedBytes)+n > ttyPushMax {
+	if n <= 0 || len(kd.pushedBytes)+n > ttyPushMax {
 		return
 	}
 	for i := n - 1; i >= 0; i-- {
-		t.pushedBytes = append(t.pushedBytes, s[i])
+		kd.pushedBytes = append(kd.pushedBytes, s[i])
 	}
 }
 
@@ -1112,16 +1230,16 @@ func csiUnicodeSequence(mods key.Code, code uint32) string {
 }
 
 // pushCSIVT pushes the sequence for a key named by number.
-func (t *keyDecoder) pushCSIVT(mods key.Code, vtcode uint32) {
-	t.pushBytes(csiVTSequence(mods, vtcode))
+func (kd *keyDecoder) pushCSIVT(mods key.Code, vtcode uint32) {
+	kd.pushBytes(csiVTSequence(mods, vtcode))
 }
 
 // pushCSIXterm pushes the sequence for a key named by a letter.
-func (t *keyDecoder) pushCSIXterm(mods key.Code, xcode byte) {
-	t.pushBytes(csiXtermSequence(mods, xcode))
+func (kd *keyDecoder) pushCSIXterm(mods key.Code, xcode byte) {
+	kd.pushBytes(csiXtermSequence(mods, xcode))
 }
 
 // pushCSIUnicode pushes a character.
-func (t *keyDecoder) pushCSIUnicode(mods key.Code, code uint32) {
-	t.pushBytes(csiUnicodeSequence(mods, code))
+func (kd *keyDecoder) pushCSIUnicode(mods key.Code, code uint32) {
+	kd.pushBytes(csiUnicodeSequence(mods, code))
 }

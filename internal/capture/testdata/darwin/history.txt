@@ -8,15 +8,7 @@ size: 80x24
 send:
 
 recv:
-\e]4;0;?\e\\
-
-
-## step 1
-send:
-alpha\r
-
-recv:
-\e[m\e[1mIsocline\e[22m sample program:\r
+\e]4;0;?\e\\\e[m\e[1mIsocline\e[22m sample program:\r
 \n
 - Type 'exit' to quit. (or use \e[38;5;244m\e[4mctrl-d\e[39m\e[24m).\r
 \n
@@ -31,6 +23,34 @@ recv:
 - Use \e[38;5;244m\e[4mctrl-r\e[39m\e[24m to search the history.\r
 \n
 \r
+\n
+\e[31misoclinε> \e[39m
+
+
+## step 1
+send:
+alpha\r
+
+recv:
+\r
+\e[31misoclinε> \e[39ma\e[K\r
+\e[11C\r
+\e[31misoclinε> \e[39mal\e[K\r
+\e[12C\r
+\e[31misoclinε> \e[39malp\e[K\r
+\e[13C\r
+\e[31misoclinε> \e[39malph\e[K\r
+\e[14C\r
+\e[31misoclinε> \e[39malpha\e[K\r
+\e[15C\r
+\e[31misoclinε> \e[39malpha\e[K\r
+\e[15C\r
+\n
+\e[38;5;244m-----\e[39m\r
+\n
+alpha\r
+\n
+\e[38;5;244m-----\e[39m\r
 \n
 \e[31misoclinε> \e[39m
 
@@ -76,7 +96,9 @@ send:
 \e[A
 
 recv:
-\x07
+\r
+\e[31misoclinε> \e[39malpha\e[K\r
+\e[15C
 
 
 ## step 5
@@ -85,8 +107,8 @@ send:
 
 recv:
 \r
-\e[31misoclinε> \e[39m\e[K\r
-\e[10C
+\e[31misoclinε> \e[39mbeta\e[K\r
+\e[14C
 
 
 ## step 6
@@ -95,12 +117,38 @@ send:
 
 recv:
 \r
-\e[31misoclinε> \e[39m\e[K\r
-\e[10C\r
+\e[31misoclinε> \e[39mbeta\e[K\r
+\e[14C\r
 \n
 \e[38;5;244m-----\e[39m\r
 \n
+beta\r
+\n
+\e[38;5;244m-----\e[39m\r
+\n
+\e[31misoclinε> \e[39m
+
+
+## step 7
+send:
+exit\r
+
+recv:
 \r
+\e[31misoclinε> \e[39me\e[K\r
+\e[11C\r
+\e[31misoclinε> \e[39mex\e[K\r
+\e[12C\r
+\e[31misoclinε> \e[39mexi\e[K\r
+\e[13C\r
+\e[31misoclinε> \e[39mexit\e[K\r
+\e[14C\r
+\e[31misoclinε> \e[39mexit\e[K\r
+\e[14C\r
+\n
+\e[38;5;244m-----\e[39m\r
+\n
+exit\r
 \n
 \e[38;5;244m-----\e[39m\r
 \n

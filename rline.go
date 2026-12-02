@@ -60,8 +60,10 @@ import (
 	"io/fs"
 	"log/slog"
 	"maps"
+	"math"
 	"os"
 	"os/signal"
+	"runtime"
 	"slices"
 	"strings"
 	"sync/atomic"
@@ -103,9 +105,11 @@ const (
 	// ErrClosed is returned by a Session that has been closed.
 	ErrClosed Error = "closed"
 
-	// ErrInterrupted is returned when the user abandoned what was being read,
-	// which is Ctrl-C or Ctrl-G, and which asks for the reading to be given
-	// up rather than for the input to end.
+	// ErrInterrupted is returned when the user abandoned what was being read
+	// with Ctrl-C, which asks for the reading to be given up rather than for
+	// the input to end. The line stays on the screen with ^C in it, as bash
+	// leaves it (D122). Ctrl-G is readline's abort, and gives nothing up
+	// (D45).
 	//
 	// The C has no way to say this. It clears the line and hands back an
 	// empty string, so a caller cannot tell an abandoned line from Enter on
@@ -189,6 +193,11 @@ const (
 	// DefaultHistoryEntries is how many lines are remembered: 500, which is
 	// what psql keeps. The C keeps 200 and cannot keep more (D67).
 	DefaultHistoryEntries = 500
+
+	// NoHistoryLimit is the limit of WithHistoryLimit and
+	// WithHistoryFileLimit that holds every entry, as a negative HISTSIZE
+	// or HISTFILESIZE does in bash.
+	NoHistoryLimit = math.MaxInt
 
 	// DefaultHistoryFileMode is the permission a history file is created
 	// with: readable and writable by its owner and by nobody else.
@@ -278,10 +287,24 @@ type config struct {
 	historyFileMode fs.FileMode
 	historyLimit    int
 
+	// historyFileLimit is the most entries that the history file holds
+	// (D99). NoHistoryLimit lets the file hold what the list holds.
+	historyFileLimit int
+
 	// historyDuplicates keeps every copy of a line, and manualHistory leaves
 	// the history to the program (D72).
 	historyDuplicates bool
 	manualHistory     bool
+
+	// historyControl and historyFilter decide which lines the history
+	// leaves out, as HISTCONTROL and HISTIGNORE do in bash (D99).
+	historyControl HistoryControl
+	historyFilter  func(line, previous string) bool
+
+	// historyControlGiven says that the program gave WithHistoryControl,
+	// with any value, and so ReadLine keeps every line that is not empty,
+	// as bash does (D103).
+	historyControlGiven bool
 
 	// What marks up a line, what completes a word, and what decides whether a
 	// line is finished.
@@ -305,7 +328,10 @@ type config struct {
 	multiline       bool
 	autoTab         bool
 	completionMenu  bool
-	keepInterrupted bool
+
+	// manualInterruptNewline leaves the newline after a line that Ctrl-C
+	// gave up to the program (D121).
+	manualInterruptNewline bool
 
 	hintDelay time.Duration
 
@@ -315,6 +341,10 @@ type config struct {
 	inputrcFile string
 	appName     string
 	viMode      bool
+
+	// inputrcLines are lines of an inputrc file that apply after the
+	// inputrc file (D100).
+	inputrcLines []string
 
 	// logger records everything read and written, and may be nil.
 	logger slog.Handler
@@ -343,6 +373,10 @@ type Option func(*config)
 // The name follows os/exec.Cmd, x/crypto/ssh.Session and chzyer/readline,
 // where Stdout names the stream acting as standard output rather than the
 // file descriptor: a bytes.Buffer or a pipe is a perfectly good one.
+//
+// When stdout is a Windows console, the console reads escape sequences from
+// New to Close, as it must for what rline writes. Close puts back the mode
+// that the console had.
 func WithStdout(stdout io.Writer) Option {
 	return func(c *config) { c.stdout = stdout }
 }
@@ -443,9 +477,50 @@ func WithHistoryFileMode(historyFileMode fs.FileMode) Option {
 
 // WithHistoryLimit holds at most n entries. A limit of zero or less turns the
 // history off, so nothing is remembered between lines and the arrow keys have
-// nothing to walk through.
+// nothing to walk through. NoHistoryLimit holds every entry, as a negative
+// HISTSIZE does in bash (D99).
 func WithHistoryLimit(historyLimit int) Option {
 	return func(c *config) { c.historyLimit = max(historyLimit, 0) }
+}
+
+// WithHistoryFileLimit writes at most the newest n entries to the history
+// file, as HISTFILESIZE does in bash. A limit of zero or less writes an empty
+// file. NoHistoryLimit, the default, writes every entry that the history
+// holds (D99).
+//
+// The file never holds more than the history, because rline writes the file
+// from the history. A limit above the one of WithHistoryLimit changes
+// nothing.
+func WithHistoryFileLimit(historyFileLimit int) Option {
+	return func(c *config) { c.historyFileLimit = max(historyFileLimit, 0) }
+}
+
+// WithHistoryControl leaves lines out of the history as HISTCONTROL does in
+// bash (D99). The zero value leaves out none. It applies to the lines that
+// ReadLine adds and to those of AddHistory, as bash applies HISTCONTROL to
+// history -s.
+//
+// With this option, at any value, ReadLine adds every line that is not
+// empty, as bash does: a line of one character, and a line of only spaces,
+// unless the control leaves it out. Without it, ReadLine adds only a line of
+// two characters or more, as isocline does (D103).
+//
+// HistoryEraseDups takes out each earlier copy of a line even with
+// WithHistoryDuplicates. A program that wants bash's behavior gives
+// WithHistoryDuplicates(true) too, so that a line that is already in the
+// history stays there unless the control says otherwise.
+func WithHistoryControl(historyControl HistoryControl) Option {
+	return func(c *config) { c.historyControl, c.historyControlGiven = historyControl, true }
+}
+
+// WithHistoryFilter asks historyFilter about each line before it goes into
+// the history, after WithHistoryControl has kept it, as bash tests
+// HISTIGNORE after HISTCONTROL (D99). previous is the newest entry, or ""
+// when the history is empty, which is what the "&" of HISTIGNORE matches.
+// The line goes in when historyFilter returns true. It applies where
+// WithHistoryControl applies.
+func WithHistoryFilter(historyFilter func(line, previous string) bool) Option {
+	return func(c *config) { c.historyFilter = historyFilter }
 }
 
 // WithHistoryDuplicates keeps every copy of a line in the history, as
@@ -459,7 +534,8 @@ func WithHistoryDuplicates(historyDuplicates bool) Option {
 // WithManualHistory leaves the history to the program, as readline does.
 // ReadLine then adds no line itself, and the program adds what it keeps with
 // AddHistory, as a shell does for HISTCONTROL and HISTIGNORE. By default,
-// ReadLine adds each line of two characters or more (D72).
+// ReadLine adds each line of two characters or more (D72), and with
+// WithHistoryControl each line that is not empty (D103).
 //
 // ReadLine still writes the history file after each line, so a line that the
 // program adds is in the file after the next line is read, or after
@@ -560,14 +636,31 @@ func WithBraceInsertion(autoPair bool) Option {
 // when that is missing. On Windows the file is ~/_inputrc, and there is no
 // /etc/inputrc. The key bindings, macros and variables of the file
 // change how the keys edit the line, and they override the program's own
-// (D41). Notices lists what in the file rline does not support.
+// (D41). Notices lists each line of the file, or of a file that it includes,
+// that rline cannot parse, and what in the file rline does not support
+// (D108).
 func WithUserInputrc(userInputrc bool) Option {
 	return func(c *config) { c.userInputrc = userInputrc }
 }
 
 // WithInputrcFile reads the named inputrc file in place of the user's.
+// Notices lists each line of it, or of a file that it includes, that rline
+// cannot parse, with the name of the file and the number of the line, and
+// what in it rline does not support (D104, D108).
 func WithInputrcFile(inputrcFile string) Option {
 	return func(c *config) { c.inputrcFile = inputrcFile }
+}
+
+// WithInputrcLines applies the lines of an inputrc file after the inputrc
+// file that WithUserInputrc or WithInputrcFile reads, as though they were
+// one more file (D100). So they win over the user's file. They start in the
+// keymap of the editing mode that the file left, as readline reads a file in
+// the keymap in use. Notices lists a line that rline cannot parse, with its
+// number in inputrcLines, counted from 1, in the form of a line of a file
+// (D104), and what in the lines rline does not support. C-x C-r applies them
+// again after the file.
+func WithInputrcLines(inputrcLines []string) Option {
+	return func(c *config) { c.inputrcLines = slices.Clone(inputrcLines) }
 }
 
 // WithViMode edits as vi does, starting each line in insert mode, as
@@ -601,27 +694,53 @@ func WithMultilineIndent(multilineIndent bool) Option {
 	return func(c *config) { c.multilineIndent = multilineIndent }
 }
 
-// WithKeepInterrupted leaves the line on the screen when Ctrl-C gives it up,
-// as GNU readline does under psql: the text stays, ^C follows it unless an
-// inputrc file turns echo-control-characters off, and the next prompt starts
-// below it. Without it, the line is erased, as isocline erases it. Either
-// way ReadLine returns ErrInterrupted, and the history does not keep the
-// line (D52).
-func WithKeepInterrupted(keepInterrupted bool) Option {
-	return func(c *config) { c.keepInterrupted = keepInterrupted }
+// WithKeepInterrupted changes nothing. A line that Ctrl-C gives up always
+// stays on the screen, as bash 5.3 leaves it: ^C goes where the cursor is,
+// unless an inputrc file turns echo-control-characters off, and the next
+// prompt starts below the line. ReadLine returns ErrInterrupted, and the
+// history does not keep the line (D122).
+//
+// Deprecated: rline keeps the line by default, and this option has no
+// effect.
+func WithKeepInterrupted(bool) Option {
+	return func(*config) {}
+}
+
+// WithManualInterruptNewline leaves the newline after a line that Ctrl-C
+// gave up to the program. The program owns that newline: after ReadLine
+// returns ErrInterrupted, the program must write it, or the next prompt
+// goes on the same row. A shell can then write the output of its SIGINT
+// trap before the newline, as bash does.
+//
+// ReadLine writes what bash writes before the trap runs. That is ^C, unless
+// an inputrc file turns echo-control-characters off. When the line goes on
+// below the cursor, the cursor then goes to the left edge of the last row
+// of the line. Then, when bracketed paste mode was on, ReadLine writes the
+// sequence that turns the mode off, which ends with a carriage return, so
+// the cursor is at the left edge of the row. On a terminal without
+// bracketed paste, such as a dumb terminal, nothing more follows, and the
+// cursor stays after ^C when the line ends on its row, as in bash.
+//
+// Without this option, ReadLine writes the newline itself, as before
+// (D121).
+func WithManualInterruptNewline(manualInterruptNewline bool) Option {
+	return func(c *config) { c.manualInterruptNewline = manualInterruptNewline }
 }
 
 // WithCompletionMenu binds Tab to rline-menu-complete, which completes as
 // isocline does: Tab fills in what the completions share, and then opens a
 // numbered menu of them below the line. The arrow keys, Tab and Shift-Tab
 // move through the menu, a digit or Enter takes an entry, and Esc closes it.
-// Without it, Tab completes as GNU readline's does. The user's inputrc, read
-// with WithUserInputrc, can bind Tab to something else (D51).
+// An entry taken at the end of the line gets its Suffix, as readline's
+// menu-complete puts a space after a word (D133). Without it, Tab completes
+// as GNU readline's does. The user's inputrc, read with WithUserInputrc, can
+// bind Tab to something else (D51).
 func WithCompletionMenu(completionMenu bool) Option {
 	return func(c *config) { c.completionMenu = completionMenu }
 }
 
-// WithAutoTab keeps completing while there is only one answer.
+// WithAutoTab keeps completing while there is only one answer. A completion
+// that its Suffix ended is not completed again (D133).
 func WithAutoTab(autoTab bool) Option {
 	return func(c *config) { c.autoTab = autoTab }
 }
@@ -683,22 +802,23 @@ func New(opts ...Option) (*Prompt, error) {
 	// only ever say what was asked for. The zero value of a bool is false,
 	// which would otherwise mean every feature arrives switched off.
 	c := &config{
-		inFd:            -1,
-		stdout:          os.Stdout,
-		stderr:          os.Stderr,
-		promptMarker:    DefaultPromptMarker,
-		cpromptMarker:   DefaultPromptMarker,
-		historyLimit:    DefaultHistoryEntries,
-		hintDelay:       DefaultHintDelay,
-		color:           true,
-		beep:            true,
-		multiline:       true,
-		multilineIndent: true,
-		braceMatching:   true,
-		hints:           true,
-		inlineHelp:      true,
-		wrapMark:        true,
-		appName:         DefaultAppName,
+		inFd:             -1,
+		stdout:           os.Stdout,
+		stderr:           os.Stderr,
+		promptMarker:     DefaultPromptMarker,
+		cpromptMarker:    DefaultPromptMarker,
+		historyLimit:     DefaultHistoryEntries,
+		historyFileLimit: NoHistoryLimit,
+		hintDelay:        DefaultHintDelay,
+		color:            true,
+		beep:             true,
+		multiline:        true,
+		multilineIndent:  true,
+		braceMatching:    true,
+		hints:            true,
+		inlineHelp:       true,
+		wrapMark:         true,
+		appName:          DefaultAppName,
 		opts: editor.EditOptions{
 			MatchPairs:   DefaultMatchPairs,
 			AutoPairs:    DefaultAutoPairs,
@@ -759,6 +879,13 @@ func New(opts ...Option) (*Prompt, error) {
 			t.src = logReader{src: t.src, logger: sl}
 		}
 	}
+	// How rline edits follows TERM, as in bash, unless the program gave
+	// the terminal (D119).
+	kind := termEdit
+	if c.terminal == nil {
+		kind = termKindOf(runtime.GOOS)
+	}
+	r.canEdit = ttyErr == nil && kind != termNoEdit
 	sz := outputSizer(c.stdout)
 	if c.terminal != nil {
 		sz = hostSizer{t: c.terminal}
@@ -773,6 +900,7 @@ func New(opts ...Option) (*Prompt, error) {
 		Sizer:  sz,
 		// A pipe or a file gets the program's bytes unchanged (D57).
 		PassThrough: !writesToTerminal(c.stdout),
+		Quiet:       !r.canEdit || kind == termDumb,
 	})
 	if c.terminal != nil && tm.color {
 		// The host says which colors it shows, and not $COLORTERM (D79).
@@ -785,6 +913,11 @@ func New(opts ...Option) (*Prompt, error) {
 	h := &history{}
 	h.mode = c.historyFileMode
 	h.allowDuplicates = c.historyDuplicates
+	if c.historyFileLimit != NoHistoryLimit {
+		h.fileLimited, h.fileMax = true, c.historyFileLimit
+	}
+	h.control, h.filter = c.historyControl, c.historyFilter
+	h.everyLine = c.historyControlGiven
 	// A history that cannot be read is not a reason to refuse to run: the
 	// file may not exist yet, or may belong to someone else, and a program
 	// that cannot prompt because of it is worse than one with no history.
@@ -813,16 +946,25 @@ func New(opts ...Option) (*Prompt, error) {
 		multiline:       c.multiline,
 		completeAutoTab: c.autoTab,
 		completionMenu:  c.completionMenu,
-		keepInterrupted: c.keepInterrupted,
-		manualHistory:   c.manualHistory,
-		noWrapMark:      !c.wrapMark,
-		commands:        c.commands,
-		appName:         c.appName,
-		beep:            c.beep,
-		completePreview: true,
-		hintDelay:       c.hintDelay,
+
+		manualInterruptNewline: c.manualInterruptNewline,
+		manualHistory:          c.manualHistory,
+		noWrapMark:             !c.wrapMark,
+		commands:               c.commands,
+		appName:                c.appName,
+		beep:                   c.beep,
+		completePreview:        true,
+		hintDelay:              c.hintDelay,
 	}
 	r.env.viMode = c.viMode
+	// A Windows console draws escape sequences as text until it is told to
+	// read them. rline tells it here, and not only when it reads a line,
+	// because a program writes markup before the first read and between
+	// reads. A console that refuses is reported by the first read.
+	if f, ok := c.stdout.(*os.File); ok && c.terminal == nil {
+		r.env.output = newOutputMode(f)
+		_ = r.env.output.ensure()
+	}
 	if writesToTerminal(c.stdout) && c.terminal == nil {
 		tm.ti = loadTerminfo(os.Getenv("TERM"))
 		r.env.termVars = terminfoVarsOf(tm.ti)
@@ -830,11 +972,15 @@ func New(opts ...Option) (*Prompt, error) {
 	if ttyErr == nil {
 		tm.baud = t.baud
 	}
-	if c.userInputrc || c.inputrcFile != "" {
+	if r.canEdit && kind == termDumb {
+		// Before the inputrc file, so that the keymaps it builds are those
+		// of a dumb terminal.
+		r.env.setDumb()
+	}
+	if c.userInputrc || c.inputrcFile != "" || len(c.inputrcLines) > 0 {
 		r.env.readInputrc(c)
 	}
 	r.logger = sl
-	r.canEdit = ttyErr == nil && (c.terminal != nil || isInteractive())
 	return &Prompt{Session: r, markup: &MarkupWriter{env: r.env}}, nil //nolint:nilerr // a missing keyboard is a mode, not a failure
 }
 
@@ -874,6 +1020,12 @@ func outputSizer(w io.Writer) sizer {
 // and \] in PS1, and the two bytes are not written. When the prompt has
 // newlines, the lines before the last one are written once, and only the last
 // line shares a row with the input. See D71 in docs/PLAN.md.
+//
+// The line holds the bytes that were typed. When the locale is not UTF-8,
+// as in Latin-1 or C, each byte is one character, and the line can hold
+// bytes that are not UTF-8 (D111). In the C and POSIX locales, and in no
+// locale at all, a byte above 0x7f that is typed is a key with Meta, as in
+// readline, unless an inputrc file turns convert-meta off (D112).
 //
 // It returns io.EOF when the user ended the input, which is Ctrl-D on an empty
 // line, and which is what the C answers with a null pointer. Where readline
@@ -1127,6 +1279,8 @@ func (s *Session) Close() error {
 		return nil
 	}
 	s.env.term.restore()
+	// After the last write, so that the console reads what restore wrote.
+	s.env.output.restore()
 	if s.env.keys == nil {
 		return nil
 	}
@@ -1324,6 +1478,13 @@ func (w *MarkupWriter) writeMarkup(s string) {
 // plain text that way. That is deliberate: fmt.Fprintln(p, s) writes what a
 // program has to say through the terminal that knows where the prompt is,
 // without reading a bracket in it as a tag.
+//
+// While a program reads lines with a Prompt, it must write all its output
+// through the Prompt or its Session, and not straight to os.Stdout. rline
+// counts the columns of the output that goes through it, so that the next
+// prompt starts where that output stopped. Output written straight to
+// os.Stdout is not counted, because neither rline nor GNU readline can see
+// it, and the next draw of the prompt can write over it.
 type Prompt struct {
 	*Session
 
@@ -1352,7 +1513,8 @@ func (s *Session) DefineStyle(name, spec string) {
 	s.env.bb.styleDef(name, spec)
 }
 
-// SetHighlighter changes the function that marks up the line.
+// SetHighlighter changes the function that marks up the line. The first
+// call of the new highlighter gets no Edit from LineStyle.Edit (D128).
 //
 // A nil highlighter draws the line plainly.
 func (s *Session) SetHighlighter(h Highlighter) {
@@ -1360,6 +1522,7 @@ func (s *Session) SetHighlighter(h Highlighter) {
 		return
 	}
 	s.env.highlighter = h
+	s.env.highlighted = highlighted{}
 }
 
 // LoadHistory reads the history back from its file, throwing away what is
@@ -1380,6 +1543,7 @@ func (s *Session) LoadHistory() error {
 	if s.env == nil || s.env.history == nil {
 		return nil
 	}
+	defer s.env.historyChanged()
 	return s.env.history.loadFrom(s.env.history.name, s.env.history.max)
 }
 
@@ -1407,12 +1571,20 @@ func (s *Session) History() []string {
 	return s.env.history.all()
 }
 
-// AddHistory adds an entry to the history.
+// AddHistory adds an entry to the history. WithHistoryControl and
+// WithHistoryFilter can leave it out, as bash leaves out a line of
+// history -s (D99).
+//
+// Called from the function of RunAtPrompt while a line is read, it adds the
+// entry before that line, as bash adds what history -s gives from a trap at
+// its prompt. Up then finds the entry, and the line goes in after it.
 func (s *Session) AddHistory(entry string) {
 	if s.env == nil {
 		return
 	}
-	s.env.history.push(entry)
+	if s.env.history.add(entry) {
+		s.env.historyChanged()
+	}
 }
 
 // RemoveLastHistory forgets the most recent entry.
@@ -1434,6 +1606,7 @@ func (s *Session) RemoveLastHistory() {
 		return
 	}
 	s.env.history.removeLast()
+	s.env.historyChanged()
 }
 
 // ClearHistory empties the history.
@@ -1442,6 +1615,7 @@ func (s *Session) ClearHistory() {
 		return
 	}
 	s.env.history.clear()
+	s.env.historyChanged()
 }
 
 // SaveHistory writes the history to the file it was given, if it was given one.
@@ -1471,8 +1645,18 @@ func (s *Session) HistoryErr() error {
 }
 
 // Notices returns what rline does not support in the inputrc file that the
-// Session read: a variable it does not know, a command it does not have, or a
-// keymap it does not have yet. Each one says which.
+// Session read: a variable of readline that it does not support, or a command
+// it does not have. Each one says which.
+//
+// Each line of the inputrc file, of a file that it includes, or of
+// WithInputrcLines, that cannot be parsed is a notice too, in the order of
+// the lines. It has the form and the words in which readline reports such a
+// line, without the "readline: " in front: the file, "line" and the number,
+// and what is wrong, such as "/home/me/.inputrc: line 3: editing-mode: could
+// not set value to `nothing'" (D104, D108). A variable that readline does not
+// have is such a line. A fault in the lines of WithInputrcLines names them in
+// the place of the file. A file that cannot be read is one notice. An
+// $include of a file that cannot be read gives none, as in readline (D109).
 func (s *Session) Notices() []string {
 	if s.env == nil {
 		return nil
@@ -1518,7 +1702,8 @@ func (s *Session) PushInput(input []byte) {
 // file that the Session writes to: os.Stdout, or the file given to
 // WithStdout. fn hands that file to the other program as its output. The
 // terminal is in its own mode between reads, so the other program gets it as
-// the shell would give it. A file that is not a terminal is handed over all
+// the shell would give it. On a Windows console, fn also gets the output in
+// the mode that it had before the Session turned on escape sequences. A file that is not a terminal is handed over all
 // the same, and the program that called Release decides what to do with it.
 // What the other program writes does not reach the log of WithLogger.
 //
@@ -1553,7 +1738,12 @@ func (s *Session) Release(fn func(tty *os.File) error) error {
 	ignore := make(chan os.Signal, 1)
 	signal.Notify(ignore, childSignals...)
 	defer signal.Stop(ignore)
+	// The child gets the console with the mode that it had before rline,
+	// as it gets the keyboard.
+	s.env.output.restore()
 	err := fn(s.out)
+	// A console that refuses the flag now is reported by the next read.
+	_ = s.env.output.ensure()
 	s.env.term.updateDim()
 	return err
 }
@@ -1825,10 +2015,9 @@ func (s *Session) readHidden() (string, error) {
 		case key.Backspace, key.Rubout:
 			// Take off the last character rather than the last byte, so that
 			// deleting works on text outside ASCII.
-			s := sb.String()
-			if s != "" {
-				b := []byte(s)
-				n, _ := text.PrevOfs(b, len(b))
+			if sb.Len() > 0 {
+				b := []byte(sb.String())
+				n, _ := s.env.encoding().PrevOfs(b, len(b))
 				sb.Reset()
 				sb.Write(b[:len(b)-n])
 			}
@@ -1840,7 +2029,8 @@ func (s *Session) readHidden() (string, error) {
 				continue
 			}
 			if ru, ok := c.Unicode(); ok {
-				sb.WriteRune(ru)
+				// A byte that is not UTF-8 goes in as the byte (D111).
+				sb.Write(text.AppendRune(nil, ru))
 			}
 			// Anything else is a key that has no place in a password.
 		}

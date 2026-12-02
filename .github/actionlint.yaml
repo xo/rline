@@ -1,0 +1,9 @@
+# The configuration of actionlint, which tools/lint.sh runs over the
+# workflows.
+#
+# actionlint v1.7.12, the newest release on 2026-11-30, does not know the
+# label ubuntu-26.04-arm, which GitHub's hosted runners have. The label is
+# named here, so that actionlint takes it as a runner it does not check.
+self-hosted-runner:
+  labels:
+    - ubuntu-26.04-arm

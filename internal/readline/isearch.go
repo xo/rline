@@ -97,14 +97,29 @@ func (l *Line) searchLine(pos int) string {
 }
 
 // searchKey reads one key during an incremental search.
+//
+// Esc is a terminator and the start of the sequences after Esc, such as M-f,
+// so it waits for the next key as any start of a sequence does, and the
+// reader calls Timeout when none comes within isearchEscWait (D98).
 func (l *Line) searchKey(c key.Code) {
 	seq := append(append([]key.Code(nil), l.pending...), c)
-	name, prefix := l.keymap.lookup(seq)
-	if prefix && c != key.Esc {
+	if _, prefix := l.keymap.find(seq); prefix {
 		l.pending = seq
 		return
 	}
 	l.pending = nil
+	l.searchSeq(seq, false)
+}
+
+// searchSeq runs the keys seq, a whole sequence, during an incremental
+// search. timedOut says that seq also starts a longer sequence, and that no
+// more keys came.
+func (l *Line) searchSeq(seq []key.Code, timedOut bool) {
+	var name string
+	if n := l.keymap.bound(seq); n != nil {
+		name = n.name
+	}
+	c := seq[len(seq)-1]
 	s := l.searching
 	switch {
 	case len(seq) == 1 && containsKey(l.vars.isearchTerminators, c):
@@ -139,27 +154,62 @@ func (l *Line) searchKey(c key.Code) {
 			l.ding()
 		} else {
 			_, n := utf8.DecodeLastRuneInString(s.query)
+			if l.singleByte() {
+				n = 1
+			}
 			s.query = s.query[:len(s.query)-n]
 		}
 		if s.query == "" {
 			l.ding()
 		}
 		l.runSearch()
+	case len(seq) == 1 && c == key.CtrlW || name == "unix-word-rubout":
+		// C-w adds the rest of the word after the match to the text searched
+		// for, and C-y the rest of the line. Each key does so even when it
+		// is bound to another command, and so does a key bound to
+		// unix-word-rubout or to yank, as readline 8.3 does.
+		l.searchYank(true)
+	case len(seq) == 1 && c == key.CtrlY || name == "yank":
+		l.searchYank(false)
 	case name == "abort" || c == key.Bell:
 		l.buf = []byte(s.origText)
 		l.point, l.mark = s.origPoint, s.origM
 		l.searching = nil
+		l.regionActive = false
 	case name == "self-insert" || name == "" && len(seq) == 1 && c >= 0x80 && c <= key.UnicodeMax:
 		s.query += string(rtextRune(c))
 		l.runSearch()
 	default:
 		// Any other key ends the search where it stands, and then runs as
-		// it would have.
+		// it would have. Keys that waited already run as they stand.
 		l.endSearch()
+		if timedOut {
+			l.runBound(seq)
+			return
+		}
 		for _, k := range seq {
 			l.Key(k)
 		}
 	}
+}
+
+// searchYank adds text of the line that the search shows to the text
+// searched for, and searches again. The text starts after the match, which
+// is as long as the text searched for, and runs to the end of the word, or
+// to the end of the line when word is false. A search with nothing to search
+// for fails, so this fails at the end of the line when nothing was typed.
+func (l *Line) searchYank(word bool) {
+	s := l.searching
+	start := min(l.point+len(s.query), len(l.buf))
+	end := len(l.buf)
+	if word {
+		end = start
+		for end < len(l.buf) && l.isWord(l.runeAt(end)) {
+			end = l.nextChar(end)
+		}
+	}
+	s.query += string(l.buf[start:end])
+	l.runSearch()
 }
 
 // rtextRune returns the character that typing c gives.
@@ -181,6 +231,9 @@ func containsKey(keys []key.Code, c key.Code) bool {
 func (l *Line) runSearch() {
 	s := l.searching
 	s.failed = false
+	// The match is the active region while the search shows it, and a
+	// search that fails shows none, as in bash 5.3 (D107).
+	l.regionActive = false
 	if s.query == "" {
 		s.failed = true
 		return
@@ -193,6 +246,7 @@ func (l *Line) runSearch() {
 			l.buf = []byte(line)
 			l.point = i
 			l.mark = i + len(s.query)
+			l.activateRegion(false)
 			return
 		}
 		// The next line, past lines too short to hold the query and past
@@ -246,10 +300,12 @@ func (s *isearch) match(line string) (int, bool) {
 
 // endSearch ends the search and leaves the line at the last match, as the
 // line of the history it came from, with the cursor where the match starts.
+// The match is no longer the active region.
 // A search that found nothing leaves the line as it was.
 func (l *Line) endSearch() {
 	s := l.searching
 	l.searching = nil
+	l.regionActive = false
 	if s.query != "" {
 		l.lastSearch = s.query
 	}

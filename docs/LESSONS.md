@@ -89,6 +89,10 @@ branch and not by the system, because keying it on the system would be finer
 than the thing it stands for and would demand a separate recording from every
 system that compiles the same branch. Windows and Linux share one set.
 
+D114 later removed this split. rline draws the left arrow on every system,
+and every system replays the redraws recorded on Linux. Only the help screen
+is still split by the branch, because it names other keys on macOS.
+
 `internal/capture/testdata/<goos>/` holds the recorded sessions, and that one
 is per system. The sessions come from running the C demo, so they hold whatever
 that system's C build does, and `term.c` differs by more than one glyph:
@@ -132,6 +136,29 @@ to each session that happens to show the problem.
 
 Nothing in the recorded sessions moved, because the C demo writes its banner
 at once and was never waiting on this.
+
+## Waiting for a program that waits for an answer
+
+The C demo on macOS asks the terminal for its color palette before it
+writes the banner, and waits 400ms for an answer that a pseudo-terminal
+never gives. The recorder heard the question, waited 200ms of quiet, and
+sent the first step. The demo read the first byte of the step as its
+answer, and threw the rest away when it turned raw mode on. Every session
+recorded on macOS since 2026-09-19 lost its first step in this way.
+
+Nothing failed for ten weeks. Each recording was stable, because the loss
+happened the same way on every run, and the recordings agreed with
+themselves. The comment beside `goldenDir` even named the query, and said
+only that it moved the banner one exchange later. Three sessions failed on
+a second Mac on 2026-12-02, because a lost word completes the empty word,
+and that lists the folders of the machine. Reading the recordings showed
+that `hello` was never typed.
+
+`Record` now waits after a query until the program writes again.
+hail-macos recorded the whole macOS set again with it on 2026-12-02. A stable
+recording proves only that the recorder does the same thing each time. Read
+the first steps of a new recording, and make sure that the program saw the
+keys.
 
 ## A probe that recorded its own fault
 
@@ -183,6 +210,39 @@ line, so accepting `second` again moved it to the end, and the position now
 named `second`. The Session now keeps the text of the line, and finds it in
 the new history. A test of a part cannot see what the whole does to its
 data. Test a command that spans two lines through the Session as well.
+
+## A harness that built the keymaps too early
+
+The first tests of isocline's menu with horizontal-scroll-mode found no
+menu: Tab listed the completions as readline does. `feedEnv` applies the
+lines of an inputrc file before it sets `completionMenu`, and the first line
+builds the keymaps, so Tab stayed bound to readline's complete. A program
+gives every option to `New` first, and never sees this. The tests now set
+the variable with `parseAndBind` after `feedEnv` returns. When a test of an
+option finds the option off, check the order in which the harness applies
+it before you look for the fault in the code.
+
+The same work found a second trap. bash wrote `line1\r\r\n` where rline
+wrote `line1\r\n`, because bash writes a carriage return before the
+newline and the terminal adds one more. The screens were the same. Compare
+the screen first, and the bytes only where the two programs write the same
+way.
+
+## A test that was shaped around the fault it should have found
+
+`TestAFocusNotificationRingsTheBell` put a pause after each focus
+notification. Its comment said why: without the pause, the byte after
+`ESC [ O` was read as part of a sequence. That was the fault, written down
+as a fact about the input. A real focus out comes long before the next key,
+and the decoder waited for that key and took it as the end of the sequence.
+So alt-tab away and back put `[I` into the line. The test passed from
+D68 on, because the pause gave the decoder the end of input that it needed.
+
+The consumer test of L5 found it, on 2026-11-30. It typed the
+notifications as a terminal sends them, one read at a time, and compared
+the line with a run of bash 5.3. If a test needs a pause or a special input
+to pass, find out why before you write the reason in a comment. The reason
+can be the defect.
 
 ## The blind spot a recorded corpus has
 
@@ -627,6 +687,11 @@ the longest shared start goes in before the menu opens.
 and taking the longest-prefix call out fails it, so the entry point is no
 longer untested. A recording would still be worth having, because a driven
 test says what the port does and a recording says what the C did.
+`TestTabMatchesC` now replays one, made by
+`tools/probe-generate-completions.c`. Its first recording found a fault
+that the driven test could not see, because nobody had typed a character
+of more than one byte into it: the shared start of "日本" and "日曜" put
+half a character into the line, in the C and in the port.
 
 What the shared start does once it is asked for is recorded, in the
 `prefixmixed` cases of `testdata/completions.txt`: entries that take away
@@ -1129,3 +1194,33 @@ after rline's own delay of no typing, so the log goes quiet *before* the hint
 appears and a step that waits only for quiet sends its next key into the gap.
 `hintSettle` is that wait, and it is tied by a comment to `DefaultHintDelay`
 so the two cannot drift apart silently.
+
+### A terminal chooses the working directory of its program
+
+The SQL example keeps its history in the working directory, and the
+terminal chooses that directory. kitty gave the program the directory that
+`uitest` ran in. So each run wrote `rline_example_history` into the root of
+the repository, which git ignores, and the next run read it back. The
+history of one session was then in the next one. The tmux server outlived
+each run, because the harness killed the terminal, and that ends only the
+tmux client. So the server and the program in it went on, and the next run
+opened its session on that server, with the working directory and the
+environment of the first run. That home directory was gone, and bash wrote
+"shell-init: error retrieving current directory" above its prompt. Nothing
+failed in either case.
+
+The harness now changes to the home directory of the run before it starts
+the program, and ends the tmux server after each run. The general rule is the one that the private message bus
+taught: the harness controls only what it sets itself. The environment, the
+working directory and the settings of a terminal all come from somewhere,
+and a value that the harness does not set comes from the machine.
+
+### The faults of bash that a test marks can depend on how the keys arrive
+
+`TestAPromptTallerThanTheTerminal` marks screens where bash 5.3 left rows
+empty, on a line taller than the terminal. Those screens came from tmux,
+with each group of keys sent in one write. `uitest` typed the same keys one
+at a time, as a person types them, into bash in kitty, ghostty, wezterm,
+gnome-terminal and tmux on 2026-12-02. bash drew every row each time, and
+its screens were the same as rline's. So a screen that a test records from
+bash holds for the way the keys came in that test, and not for every way.

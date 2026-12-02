@@ -8,15 +8,7 @@ size: 80x24
 send:
 
 recv:
-\e]4;0;?\e\\
-
-
-## step 1
-send:
-one two three
-
-recv:
-\e[m\e[1mIsocline\e[22m sample program:\r
+\e]4;0;?\e\\\e[m\e[1mIsocline\e[22m sample program:\r
 \n
 - Type 'exit' to quit. (or use \e[38;5;244m\e[4mctrl-d\e[39m\e[24m).\r
 \n
@@ -35,13 +27,47 @@ recv:
 \e[31misoclinε> \e[39m
 
 
+## step 1
+send:
+one two three
+
+recv:
+\r
+\e[31misoclinε> \e[39mo\e[K\r
+\e[11C\r
+\e[31misoclinε> \e[39mon\e[K\r
+\e[12C\r
+\e[31misoclinε> \e[39mone\e[K\r
+\e[13C\r
+\e[31misoclinε> \e[39mone \e[K\r
+\e[14C\r
+\e[31misoclinε> \e[39mone t\e[K\r
+\e[15C\r
+\e[31misoclinε> \e[39mone tw\e[K\r
+\e[16C\r
+\e[31misoclinε> \e[39mone two\e[K\r
+\e[17C\r
+\e[31misoclinε> \e[39mone two \e[K\r
+\e[18C\r
+\e[31misoclinε> \e[39mone two t\e[K\r
+\e[19C\r
+\e[31misoclinε> \e[39mone two th\e[K\r
+\e[20C\r
+\e[31misoclinε> \e[39mone two thr\e[K\r
+\e[21C\r
+\e[31misoclinε> \e[39mone two thre\e[K\r
+\e[22C\r
+\e[31misoclinε> \e[39mone two three\e[K\r
+\e[23C
+
+
 ## step 2
 send:
 \x01
 
 recv:
 \r
-\e[31misoclinε> \e[39m\e[K\r
+\e[31misoclinε> \e[39mone two three\e[K\r
 \e[10C
 
 
@@ -51,64 +77,12 @@ send:
 
 recv:
 \r
-\e[31misoclinε> \e[39m\e[K\r
-\n
-\e[90m 1 \e[39mgo/      \e[90m 4 \e[39mprint    \e[90m 7 \e[39mpodman/\e[K\r
-\n
-\e[90m 2 \e[39mbin/     \e[90m 5 \e[39mprompt   \e[90m 8 \e[39mprinter\e[K\r
-\n
-\e[90m 3 \e[39mlib/     \e[90m 6 \e[39mshare/   \e[90m 9 \e[39mprintln\e[K\r
-\n
-\e[90m(press page-down (or ctrl-j) to see all 12 completions)\e[39m\e[K\r
-\e[4A\e[10C\r
-\e[31misoclinε> \e[39m\e[K\r
-\n
-\r
-\e[K\r
-\n
-\r
-\e[K\r
-\n
-\r
-\e[K\r
-\n
-\r
-\e[K\r
-\e[4A\e[10C\r
-\e[31misoclinε> \e[39m\e[K\r
-\n
-\e[90m 1 \e[39mgo/      \e[90m 4 \e[39mprint    \e[90m 7 \e[39mpodman/\e[K\r
-\n
-\e[90m 2 \e[39mbin/     \e[90m 5 \e[39mprompt   \e[90m 8 \e[39mprinter\e[K\r
-\n
-\e[90m 3 \e[39mlib/     \e[90m 6 \e[39mshare/   \e[90m 9 \e[39mprintln\e[K\r
-\n
-\e[90m(press page-down (or ctrl-j) to see all 12 completions)\e[39m\e[K\r
-\e[4A\e[10C\r
-\e[31misoclinε> \e[39m\e[K\r
-\n
-\r
-\e[K\r
-\n
-\r
-\e[K\r
-\n
-\r
-\e[K\r
-\n
-\r
-\e[K\r
-\e[4A\e[10C\r
-\e[31misoclinε> \e[39m\e[K\r
-\n
-\e[90m 1 \e[39mgo/      \e[90m 4 \e[39mprint    \e[90m 7 \e[39mpodman/\e[K\r
-\n
-\e[90m 2 \e[39mbin/     \e[90m 5 \e[39mprompt   \e[90m 8 \e[39mprinter\e[K\r
-\n
-\e[90m 3 \e[39mlib/     \e[90m 6 \e[39mshare/   \e[90m 9 \e[39mprintln\e[K\r
-\n
-\e[90m(press page-down (or ctrl-j) to see all 12 completions)\e[39m\e[K\r
-\e[4A\e[10C
+\e[31misoclinε> \e[39mone two three\e[K\r
+\e[11C\r
+\e[31misoclinε> \e[39mone two three\e[K\r
+\e[12C\r
+\e[31misoclinε> \e[39mone two three\e[K\r
+\e[13C
 
 
 ## step 4
@@ -117,20 +91,8 @@ send:
 
 recv:
 \r
-\e[31misoclinε> \e[39m\e[K\r
-\n
-\r
-\e[K\r
-\n
-\r
-\e[K\r
-\n
-\r
-\e[K\r
-\n
-\r
-\e[K\r
-\e[4A\e[10C
+\e[31misoclinε> \e[39mon two three\e[K\r
+\e[12C
 
 
 ## step 5
@@ -139,8 +101,8 @@ send:
 
 recv:
 \r
-\e[31misoclinε> \e[39m\e[K\r
-\e[10C
+\e[31misoclinε> \e[39mon two three\e[K\r
+\e[22C
 
 
 ## step 6
@@ -149,8 +111,8 @@ send:
 
 recv:
 \r
-\e[31misoclinε> \e[39m\e[K\r
-\e[10C
+\e[31misoclinε> \e[39mon two \e[K\r
+\e[17C
 
 
 ## step 7
@@ -159,8 +121,8 @@ send:
 
 recv:
 \r
-\e[31misoclinε> \e[39m\e[K\r
-\e[10C
+\e[31misoclinε> \e[39mon two \e[K\r
+\e[17C
 
 
 ## step 8
@@ -169,12 +131,38 @@ send:
 
 recv:
 \r
-\e[31misoclinε> \e[39m\e[K\r
-\e[10C\r
+\e[31misoclinε> \e[39mon two \e[K\r
+\e[17C\r
 \n
 \e[38;5;244m-----\e[39m\r
 \n
+on two \r
+\n
+\e[38;5;244m-----\e[39m\r
+\n
+\e[31misoclinε> \e[39m
+
+
+## step 9
+send:
+exit\r
+
+recv:
 \r
+\e[31misoclinε> \e[39me\e[K\r
+\e[11C\r
+\e[31misoclinε> \e[39mex\e[K\r
+\e[12C\r
+\e[31misoclinε> \e[39mexi\e[K\r
+\e[13C\r
+\e[31misoclinε> \e[39mexit\e[K\r
+\e[14C\r
+\e[31misoclinε> \e[39mexit\e[K\r
+\e[14C\r
+\n
+\e[38;5;244m-----\e[39m\r
+\n
+exit\r
 \n
 \e[38;5;244m-----\e[39m\r
 \n

@@ -2,6 +2,7 @@ package readline
 
 import (
 	"fmt"
+	"io/fs"
 	"slices"
 	"strings"
 	"unicode/utf8"
@@ -21,9 +22,19 @@ type Candidate struct {
 	Display string
 
 	// Suffix goes after Text when this is the only completion and the cursor
-	// was at the end of the line, as readline adds a space.
+	// was at the end of the line, as readline adds a space. A directory has
+	// no Suffix.
 	Suffix string
+
+	// Mode is the mode of the file that Text names. With fs.ModeDir, Text
+	// names a directory, and readline's mark-directories puts a slash after
+	// it. With fs.ModeSymlink too, Text is a symbolic link to a directory,
+	// and mark-symlinked-directories decides (D127).
+	Mode fs.FileMode
 }
+
+// dirMark is the mark that readline puts after a directory.
+const dirMark = "/"
 
 // A Completer returns the completions of the text before point in line, and
 // whether they keep the order it gives them, as bash's complete -o nosort
@@ -81,8 +92,8 @@ func (l *Line) candidates() []Candidate {
 }
 
 // complete completes the word before the cursor. One completion goes in with
-// its suffix. Several put in what they all start with. When that adds nothing,
-// the bell rings, and a second complete straight after lists them.
+// its suffix. Several put in what they all start with, and the bell rings.
+// When that adds nothing, a second complete straight after lists them.
 // show-all-if-ambiguous lists them at once, and show-all-if-unmodified lists
 // them at once when nothing went in. With disable-completion the key is typed
 // instead.
@@ -104,7 +115,7 @@ func complete(l *Line, c call) {
 		l.insertCandidate(cands[0], cands[0].Text, true)
 		l.compChanged = true
 	default:
-		prefix, ok := sharedPrefix(cands)
+		prefix, ok := l.sharedPrefix(cands)
 		modified := ok && prefix != string(l.buf[cands[0].Start:cands[0].End])
 		if modified {
 			l.insertCandidate(cands[0], prefix, false)
@@ -113,7 +124,10 @@ func complete(l *Line, c call) {
 		switch {
 		case l.vars.showAllIfAmbiguous, l.vars.showAllIfUnmodified && !modified:
 			l.list(cands)
-		case !modified:
+		default:
+			// The bell rings when what went in leaves several
+			// completions, as bash 5.3 rang it for "ls f/al", which put
+			// in p from alpha and alps (D119).
 			l.ding()
 		}
 	}
@@ -195,7 +209,10 @@ func (l *Line) fillMenu() {
 	if m.index < len(m.cands) {
 		c := m.cands[m.index]
 		text = c.Text
-		if m.suffix {
+		switch {
+		case c.Mode.IsDir():
+			text += l.markAfter(c, m.end, false)
+		case m.suffix:
 			text += c.Suffix
 		}
 	}
@@ -205,14 +222,50 @@ func (l *Line) fillMenu() {
 }
 
 // insertCandidate puts text in place of the stretch that c replaces, and
-// leaves the cursor after it. With suffix, c's suffix follows when the
-// stretch reached the end of the line.
+// leaves the cursor after it. With suffix, c is the only completion: the
+// mark of a directory follows it, and the suffix of anything else follows it
+// when the stretch reached the end of the line. A link to a directory gets
+// its mark once its name is already in the line, as a second Tab in bash 5.3
+// put it in (D127).
 func (l *Line) insertCandidate(c Candidate, text string, suffix bool) {
-	if suffix && c.End == len(l.buf) {
+	switch {
+	case !suffix:
+	case c.Mode.IsDir():
+		text += l.markAfter(c, c.End, string(l.buf[c.Start:c.End]) == c.Text)
+	case c.End == len(l.buf):
 		text += c.Suffix
 	}
 	l.replace(c.Start, c.End, []byte(text))
 	l.point = c.Start + len(text)
+}
+
+// markAfter returns the mark that goes after the directory c, which ends at
+// end. It is empty when mark-directories is off, and for a link to a
+// directory while mark-symlinked-directories is off, unless typed says that
+// the line already holds its name. It is empty when the line goes on with
+// the mark at end, and then the cursor stays before that mark (D127).
+func (l *Line) markAfter(c Candidate, end int, typed bool) string {
+	if !l.vars.markDirectories {
+		return ""
+	}
+	if c.Mode&fs.ModeSymlink != 0 && !l.vars.markSymlinkedDirectories && !typed {
+		return ""
+	}
+	if strings.HasPrefix(string(l.buf[end:]), dirMark) {
+		return ""
+	}
+	return dirMark
+}
+
+// ListMark returns the mark that a list of completions shows after c, and
+// that export-completions prints after it. It is the slash after a
+// directory, or a link to one, while mark-directories is on, as bash 5.3
+// showed them. A list measures its columns without the mark (D127).
+func (l *Line) ListMark(c Candidate) string {
+	if c.Mode.IsDir() && l.vars.markDirectories {
+		return dirMark
+	}
+	return ""
 }
 
 // list asks for the completions to be shown. A list as long as queryItems
@@ -241,7 +294,7 @@ func (l *Line) list(cands []Candidate) {
 
 // sharedPrefix returns what the texts of the completions start with, and
 // reports false when they do not all replace the same stretch.
-func sharedPrefix(cands []Candidate) (string, bool) {
+func (l *Line) sharedPrefix(cands []Candidate) (string, bool) {
 	prefix := cands[0].Text
 	for _, c := range cands[1:] {
 		if c.Start != cands[0].Start || c.End != cands[0].End {
@@ -252,8 +305,9 @@ func sharedPrefix(cands []Candidate) (string, bool) {
 			n++
 		}
 		// The texts can differ inside a character of several bytes, and
-		// only whole characters are shared.
-		for n > 0 && n < len(prefix) && !utf8.RuneStart(prefix[n]) {
+		// only whole characters are shared. When each byte is one
+		// character, every byte is a whole one (D111).
+		for !l.singleByte() && n > 0 && n < len(prefix) && !utf8.RuneStart(prefix[n]) {
 			n--
 		}
 		prefix = prefix[:n]

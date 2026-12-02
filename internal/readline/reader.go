@@ -188,20 +188,24 @@ func (l *Line) searchAgain(dir int) {
 }
 
 // searchHistory moves to the first history line in the direction dir that
-// holds text anywhere, with the cursor at its start. emacs puts the mark at
-// the length of the text, and vi at the end of the line. When no line holds
-// it, the line stays and the bell rings.
+// holds text anywhere. emacs puts the cursor where the text starts and the
+// mark where it ends, and makes that the active region (D107). vi puts the
+// cursor at the start of the line and the mark at its end. When no line
+// holds it, the line stays and the bell rings.
 func (l *Line) searchHistory(text string, dir int) {
 	h := l.history
 	for pos := h.pos + dir; pos >= 0 && pos < len(h.entries); pos += dir {
-		if !strings.Contains(h.line(pos), text) {
+		i := strings.Index(h.line(pos), text)
+		if i < 0 {
 			continue
 		}
 		l.moveTo(pos)
-		l.point, l.mark = 0, len(text)
 		if l.mode != modeEmacs {
-			l.mark = len(l.buf)
+			l.point, l.mark = 0, len(l.buf)
+			return
 		}
+		l.point, l.mark = i, i+len(text)
+		l.activateRegion(false)
 		return
 	}
 	l.ding()

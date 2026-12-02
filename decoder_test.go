@@ -868,7 +868,8 @@ func rlineKey(c key.Code) key.Code {
 
 // focusOrLock reports whether the input holds ESC [ and then I or O, which
 // may be a focus notification that rline reads as a key of its own and the C
-// as PageUp or F3, or an escape and then a number of 65 or more, which may carry Caps
+// as PageUp or F3, or as the start of a sequence that takes the byte after the
+// O, or an escape and then a number of 65 or more, which may carry Caps
 // Lock or Num Lock in the modifiers of a sequence (D68). isoclineKeys cannot
 // map either answer onto the C's.
 func focusOrLock(in []byte) bool {
@@ -1045,6 +1046,28 @@ func TestEscapeIsAKeyOfItsOwn(t *testing.T) {
 	}
 }
 
+// TestAFocusNotificationEndsAtItsLastByte checks that ESC [ O, focus out,
+// ends at the O, and does not take the key after it as the end of a longer
+// sequence. bash 5.3.20 on Linux amd64 read "ab", ESC [ O and "Acd" as
+// "abAcd" on 2026-11-30, and "ab", ESC [ O, ESC [ I and "cd" as "abcd". The
+// corpus of the C holds the second start byte of Linux, ESC [ [.
+func TestAFocusNotificationEndsAtItsLastByte(t *testing.T) {
+	t.Parallel()
+	for _, tc := range []struct {
+		in   string
+		want []key.Code
+	}{
+		{"\x1b[OA", []key.Code{keyFocusOut, 'A'}},
+		{"\x1b[Oa", []key.Code{keyFocusOut, 'a'}},
+		{"\x1b[O\x1b[I", []key.Code{keyFocusOut, keyFocusIn}},
+		{"\x1b[IA", []key.Code{keyFocusIn, 'A'}},
+	} {
+		if got := decodeKeys([]byte(tc.in), true); !slices.Equal(got, tc.want) {
+			t.Errorf("%q decodes to %s, want %s", tc.in, showCodes(got), showCodes(tc.want))
+		}
+	}
+}
+
 // endedReader is a byteReader whose input ended, as a terminal that was
 // closed reports it.
 type endedReader struct{}
@@ -1188,5 +1211,50 @@ func TestDecoderReadsCtrlAndALetterAsCSIu(t *testing.T) {
 		if len(got) != 1 || got[0] != tc.want {
 			t.Errorf("%q decoded to %s, want %08x", tc.in, showCodes(got), tc.want)
 		}
+	}
+}
+
+// TestLocaleOf checks how the locale decides whether the input is UTF-8, and
+// whether it is the C locale. setlocale reads these variables in this order.
+// bash 5.3 read C, POSIX and no locale at all as locales of ASCII on
+// 2026-11-30, with convert-meta on (D112).
+//
+// The bare name UTF-8 is C on every system, macOS too (D114). On this Linux host
+// with glibc 2.44 on 2026-11-30, "LANG=UTF-8 locale charmap" printed
+// ANSI_X3.4-1968, as it does for LANG=C. Under a pseudo-terminal, bash 5.3
+// with LANG=UTF-8 put nothing in the line when é was typed alone, as with
+// LANG=C, because convert-meta made its two bytes keys with Meta. With
+// LANG=C.UTF-8 it put é in the line.
+func TestLocaleOf(t *testing.T) {
+	t.Parallel()
+	for _, test := range []struct {
+		name      string
+		env       map[string]string
+		utf8, isC bool
+	}{
+		{"nothing set means the C locale", map[string]string{}, false, true},
+		{"a UTF-8 locale", map[string]string{"LC_ALL": "en_US.UTF-8"}, true, false},
+		{"spelled without the hyphen", map[string]string{"LC_ALL": "en_US.utf8"}, true, false},
+		{"case does not matter", map[string]string{"LC_ALL": "en_US.Utf-8"}, true, false},
+		{"C with UTF-8 is UTF-8", map[string]string{"LC_ALL": "C.UTF-8"}, true, false},
+		{"the C locale", map[string]string{"LC_ALL": "C"}, false, true},
+		{"POSIX is the C locale", map[string]string{"LC_ALL": "POSIX"}, false, true},
+		{"a single byte locale", map[string]string{"LC_ALL": "en_US.ISO-8859-1"}, false, false},
+		{"LC_ALL wins over LC_CTYPE", map[string]string{
+			"LC_ALL": "en_US.ISO-8859-1", "LC_CTYPE": "en_US.UTF-8"}, false, false},
+		{"LC_CTYPE wins over LANG", map[string]string{
+			"LC_CTYPE": "en_US.UTF-8", "LANG": "C"}, true, false},
+		{"LANG is used last", map[string]string{"LANG": "POSIX"}, false, true},
+		{"the bare name UTF-8 is C", map[string]string{"LANG": "UTF-8"}, false, true},
+		{"the bare name utf8 is C", map[string]string{"LC_ALL": "utf8"}, false, true},
+		{"the bare name in LC_CTYPE is C", map[string]string{"LC_CTYPE": "UTF-8"}, false, true},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			t.Parallel()
+			utf8, isC := localeOf(func(name string) string { return test.env[name] })
+			if utf8 != test.utf8 || isC != test.isC {
+				t.Errorf("localeOf = %v, %v, want %v, %v", utf8, isC, test.utf8, test.isC)
+			}
+		})
 	}
 }

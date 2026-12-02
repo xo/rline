@@ -104,6 +104,12 @@ the line was given up, the other says there is no more input.
 This is the only place where the port departs from the C over a behaviour
 rather than a fault, and it is listed under the departures in PORT.md as well.
 
+usql users now see the text of an entry that Ctrl-C gave up stay on the
+screen, as in bash and psql (D122). `^C` goes where the cursor is, over the
+text after it, and no longer at the end of the entry. Ctrl-C at `--More--`
+gives the entry up too. usql gives `WithKeepInterrupted(true)` in `run.go`.
+That option changes nothing now and is deprecated, so usql can drop it.
+
 ### What the count is now
 
 Five need nothing, three are renames usql makes, `Cygwin` is dropped,
@@ -124,6 +130,36 @@ document goes wrong, and it is why the file and line matter more than the
 sentence — ken-mba found it by opening `usql/rline/rline.go` rather than by
 re-reading this.
 
+## The history and editor stanzas of config.yaml
+
+The usql session asked on 2026-11-30 that usql read the `history` and
+`editor` stanzas of its `config.yaml` as hail reads them, from one package,
+and Ken approved the request on that day. The module
+`github.com/xo/rline/config` is that package (D101). It is in `config/`,
+with a `go.mod` of its own, and it is tagged `config/vX.Y.Z`.
+
+usql does these things to use it:
+
+1. Decode the two stanzas with goccy/go-yaml into a value that starts as
+   `config.Default()`, so that `editor.color` stays on when the file does
+   not set it.
+2. Give `config.Program` the directory of `config.yaml`, `styles.Get` as
+   `Lookup`, the capture names of its highlight queries as `Captures`, and
+   its history file as `HistoryFile`: `$XDG_STATE_HOME/usql/history`, or
+   `USQL_HISTORY` when it is set. If `USQL_HISTORY` wins over
+   `history.file`, set `History.File` to it before the call.
+3. Put `Result.Options` after its own options, and print
+   `Result.Warnings`. When `Result.Styles` is not nil, call its `Define` on
+   the Prompt after `rline.New`, or read `Styles.Spec` of each capture in
+   the highlighter of usql, which defines its styles as it goes.
+
+With no `history.control`, usql keeps every line from now on, as bash does
+with `HISTCONTROL` unset, and no longer moves a repeated line to the end
+(D72). Ken decided this on 2026-11-30. A line of one character goes in too,
+because the config module always gives `WithHistoryControl` (D103).
+`history.ignore` leaves out the lines that its patterns match, as
+`HISTIGNORE` does in bash, with the matcher of hail (D106).
+
 ## What usql needs, and who moves first
 
 usql carries a `readline` label, and what wears it is the queue this package
@@ -134,7 +170,18 @@ plans against:
 The arrangement is that usql attacks them as they come in and this package
 plans for them. So the job here is to know, for each one, whether rline has to
 offer something before usql can do anything at all — and to have measured that
-rather than assumed it. Thirteen are open today, and they sort into six kinds.
+rather than assumed it. Thirteen were open when this section was written, and
+they sort into six kinds.
+
+On 2026-11-30 none is open, and the list cannot be counted again. usql takes
+no issues since 2026-11-04, and issues are switched off on `xo/usql`, so the
+link above shows nothing. Before that, the sweep of 2026-11-04 (W4k in the
+`docs/BACKLOG.md` of usql) closed 72, 93, 122, 236, 320, 472, 508, 528 and
+552, and usql dropped 546 on 2026-11-29. The state of the others cannot be
+read. Reports now go to the Discussions of usql, and the `docs/BACKLOG.md` of
+usql is its roadmap. D97 makes [BACKLOG.md](BACKLOG.md) the queue for rline
+in place of the label, and the usql session sends its requests there. The
+sections below keep each issue as it was.
 
 ### rline must offer something new, or the issue cannot be fixed at all
 
@@ -156,7 +203,8 @@ same pseudo-terminal, it reads none. The split belongs to the other reader —
 which is why the report describes alternation. What is missing is a contract
 for handing the terminal over for the length of a child and taking it back.
 The reporter's asymmetry, that the first pager after startup behaves,
-constrains any answer and is not yet explained.
+constrains any answer. The check of 2026-11-30, at the end of "Two programs
+reading one terminal" below, did not see it.
 
 **478's invariant, which is about what can be observed.** `SetCompleter` and
 `SetHighlighter` are write-only, so nothing can ask a Session what it holds
@@ -188,8 +236,8 @@ with `show-mode-in-prompt` on.
 **414**, a history file with entries concatenated and no newlines. Every entry
 is escaped before writing, so an embedded newline becomes two characters, and
 each entry is followed by a real one. The file is renamed over rather than
-truncated, and one that was not read in full is refused. Keep it as a
-regression test rather than as work.
+truncated, and one that was not read in full is refused.
+`TestConsumerHistory` holds it as a regression test.
 
 The refusal made a fault of its own, which usql found on 2026-11-04. A
 history file that the old line editor of usql wrote holds lines such as
@@ -215,19 +263,29 @@ reporter described it is not here; that is narrower than "not ours".
 **528** is evidence rather than a proposal — it predates the decision to use
 this package.
 
-### Not examined
+### Answered by readline's commands
 
 **72**, prefix filtering on up-arrow, and **320**, walking history by query
-rather than by line. Both read as requirements rather than defects and both
-want the model layer.
+rather than by line. Both read as requirements rather than defects. rline
+answers both with readline's commands, which are in `internal/readline`:
+`history-search-backward` finds an earlier line that starts with the text
+before the cursor, and `history-substring-search-backward` finds one that
+holds that text anywhere. A program binds Up to one of them with
+`Session.Bind`, and an inputrc file can do the same.
 
 ### What is not guarded
 
-None of the above has a test. 508 and the focus mis-decode were measured by
-probes that were then removed, and 414 is answered by design rather than by
-anything that would fail if the design changed. They are findings, not
-behaviour anyone is holding in place, and the layer that would hold them —
-the consumer contract — is the one TESTING.md records as absent.
+None of the above had a test until 2026-11-30. 508 and the focus mis-decode
+were measured by probes that were then removed, and 414 was answered by
+design rather than by anything that would fail if the design changed.
+
+The consumer contract layer, L5 in [TESTING.md](TESTING.md), now holds 215,
+414, 478, 508 and the focus mis-decode. A fake of usql in
+`consumer_test.go` uses rline as usql's handler does, and each issue is a
+test that fails when rline breaks what usql depends on. 478 is held by the
+names that Tab completes, because `SetCompleter` is still write-only. The
+focus test found that a focus out ate the key after it, and that was fixed
+on the same day.
 
 ## A focus notification is read as a keystroke
 
@@ -289,8 +347,13 @@ incomplete.
 D48 gives usql the contract: `Session.Release` hands the terminal to a child
 and takes it back, and `Session.Size` gives the size of the terminal. rline
 reads keys only inside `ReadLine` and `Password`, so it does not read while
-the child runs. usql/pager uses Release. The asymmetry is still not
-explained.
+the child runs. usql/pager uses Release.
+
+The usql session checked 508 again on 2026-11-30, with rline v0.15.2, under
+a Linux pseudo-terminal. It ran four pagers with the keys 150 ms apart, and
+ten pagers with no pause between the keys. The first pager behaved as the
+later ones did, so the asymmetry did not show. The limit of the check is
+that it did not run in the terminal of the reporter.
 
 ## A password reaches the session log on the systems without no-echo
 

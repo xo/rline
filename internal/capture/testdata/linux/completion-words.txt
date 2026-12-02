@@ -1,6 +1,6 @@
 # rline capture transcript v1
-session: completion
-about: complete a prefix with the Tab key
+session: completion-words
+about: complete a word from the list of the demo with the Tab key
 term: xterm-256color
 size: 80x24
 
@@ -29,12 +29,32 @@ recv:
 
 ## step 1
 send:
-p
+/dev/null/p
 
 recv:
 \r
-\e[31misoclinε> \e[39mp\e[K\r
-\e[11C
+\e[31misoclinε> \e[39m/\e[K\r
+\e[11C\r
+\e[31misoclinε> \e[39m/d\e[K\r
+\e[12C\r
+\e[31misoclinε> \e[39m/de\e[K\r
+\e[13C\r
+\e[31misoclinε> \e[39m/dev\e[K\r
+\e[14C\r
+\e[31misoclinε> \e[39m/dev/\e[K\r
+\e[15C\r
+\e[31misoclinε> \e[39m/dev/n\e[K\r
+\e[16C\r
+\e[31misoclinε> \e[39m/dev/nu\e[K\r
+\e[17C\r
+\e[31misoclinε> \e[39m/dev/nul\e[K\r
+\e[18C\r
+\e[31misoclinε> \e[39m/dev/null\e[K\r
+\e[19C\r
+\e[31misoclinε> \e[39m/dev/null/\e[K\r
+\e[20C\r
+\e[31misoclinε> \e[39m/dev/null/p\e[K\r
+\e[21C
 
 
 ## step 2
@@ -43,14 +63,14 @@ send:
 
 recv:
 \r
-\e[31misoclinε> \e[39mpr\e[K\r
+\e[31misoclinε> \e[39m/dev/null/pr\e[K\r
 \n
 \e[90m 1 \e[39mprint     \e[90m 4 \e[39mprintln   \e[K\r
 \n
 \e[90m 2 \e[39mprompt    \e[90m 5 \e[39mprintsln  \e[K\r
 \n
 \e[90m 3 \e[39mprinter     \e[K\r
-\e[3A\e[12C
+\e[3A\e[22C
 
 
 ## step 3
@@ -59,7 +79,7 @@ send:
 
 recv:
 \r
-\e[31misoclinε> \e[39mpr\e[K\r
+\e[31misoclinε> \e[39m/dev/null/pr\e[K\r
 \n
 \r
 \e[K\r
@@ -69,13 +89,13 @@ recv:
 \n
 \r
 \e[K\r
-\e[3A\e[12C\r
-\e[31misoclinε> \e[39mpr\e[K\r
-\e[12C\r
+\e[3A\e[22C\r
+\e[31misoclinε> \e[39m/dev/null/pr\e[K\r
+\e[22C\r
 \n
 \e[38;5;244m-----\e[39m\r
 \n
-pr\r
+/dev/null/pr\r
 \n
 \e[38;5;244m-----\e[39m\r
 \n

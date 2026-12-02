@@ -8,15 +8,7 @@ size: 80x24
 send:
 
 recv:
-\e]4;0;?\e\\
-
-
-## step 1
-send:
-αβγ
-
-recv:
-\e[m\e[1mIsocline\e[22m sample program:\r
+\e]4;0;?\e\\\e[m\e[1mIsocline\e[22m sample program:\r
 \n
 - Type 'exit' to quit. (or use \e[38;5;244m\e[4mctrl-d\e[39m\e[24m).\r
 \n
@@ -35,20 +27,34 @@ recv:
 \e[31misoclinε> \e[39m
 
 
+## step 1
+send:
+αβγ
+
+recv:
+\r
+\e[31misoclinε> \e[39mα\e[K\r
+\e[11C\r
+\e[31misoclinε> \e[39mαβ\e[K\r
+\e[12C\r
+\e[31misoclinε> \e[39mαβγ\e[K\r
+\e[13C
+
+
 ## step 2
 send:
  日本語
 
 recv:
 \r
-\e[31misoclinε> \e[39m \e[K\r
-\e[11C\r
-\e[31misoclinε> \e[39m 日\e[K\r
-\e[13C\r
-\e[31misoclinε> \e[39m 日本\e[K\r
-\e[15C\r
-\e[31misoclinε> \e[39m 日本語\e[K\r
-\e[17C
+\e[31misoclinε> \e[39mαβγ \e[K\r
+\e[14C\r
+\e[31misoclinε> \e[39mαβγ 日\e[K\r
+\e[16C\r
+\e[31misoclinε> \e[39mαβγ 日本\e[K\r
+\e[18C\r
+\e[31misoclinε> \e[39mαβγ 日本語\e[K\r
+\e[20C
 
 
 ## step 3
@@ -57,8 +63,8 @@ send:
 
 recv:
 \r
-\e[31misoclinε> \e[39m 日本\e[K\r
-\e[15C
+\e[31misoclinε> \e[39mαβγ 日本\e[K\r
+\e[18C
 
 
 ## step 4
@@ -67,12 +73,12 @@ send:
 
 recv:
 \r
-\e[31misoclinε> \e[39m 日本\e[K\r
-\e[15C\r
+\e[31misoclinε> \e[39mαβγ 日本\e[K\r
+\e[18C\r
 \n
 \e[38;5;244m-----\e[39m\r
 \n
- 日本\r
+αβγ 日本\r
 \n
 \e[38;5;244m-----\e[39m\r
 \n

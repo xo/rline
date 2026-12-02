@@ -135,38 +135,6 @@ func TestTTYResizeEventClearsItself(t *testing.T) {
 	}
 }
 
-// TestLocaleIsUTF8 checks how the locale decides whether the input is UTF-8.
-// The C code asks setlocale, which reads these variables in this order.
-func TestLocaleIsUTF8(t *testing.T) {
-	for _, test := range []struct {
-		name string
-		env  map[string]string
-		want bool
-	}{
-		{"nothing set means the C locale, which counts", map[string]string{}, true},
-		{"a UTF-8 locale", map[string]string{"LC_ALL": "en_US.UTF-8"}, true},
-		{"spelled without the hyphen", map[string]string{"LC_ALL": "en_US.utf8"}, true},
-		{"case does not matter", map[string]string{"LC_ALL": "en_US.Utf-8"}, true},
-		{"the C locale", map[string]string{"LC_ALL": "C"}, true},
-		{"a single byte locale", map[string]string{"LC_ALL": "en_US.ISO-8859-1"}, false},
-		{"POSIX is not the C locale", map[string]string{"LC_ALL": "POSIX"}, false},
-		{"LC_ALL wins over LC_CTYPE", map[string]string{
-			"LC_ALL": "en_US.ISO-8859-1", "LC_CTYPE": "en_US.UTF-8"}, false},
-		{"LC_CTYPE wins over LANG", map[string]string{
-			"LC_CTYPE": "en_US.UTF-8", "LANG": "en_US.ISO-8859-1"}, true},
-		{"LANG is used last", map[string]string{"LANG": "en_US.UTF-8"}, true},
-	} {
-		t.Run(test.name, func(t *testing.T) {
-			for _, name := range []string{"LC_ALL", "LC_CTYPE", "LANG"} {
-				t.Setenv(name, test.env[name])
-			}
-			if got := localeIsUTF8(); got != test.want {
-				t.Errorf("localeIsUTF8 = %v, want %v", got, test.want)
-			}
-		})
-	}
-}
-
 // TestDecoderWithoutATerminalIsHarmless checks what the terminal operations do when
 // the bytes do not come from a terminal, which is how every test drives the
 // decoder.

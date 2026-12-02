@@ -3,6 +3,8 @@ package capture
 import (
 	"bytes"
 	"errors"
+	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 )
@@ -99,4 +101,75 @@ func FuzzEscapeRoundTrip(f *testing.F) {
 			t.Errorf("round trip of %q gave %q", in, back)
 		}
 	})
+}
+
+// TestParseTranscriptReadsEveryRecording checks that ParseTranscript reads
+// each recording of bytes back into the transcript that Encode wrote it
+// from.
+func TestParseTranscriptReadsEveryRecording(t *testing.T) {
+	t.Parallel()
+	for _, dir := range []string{"linux", "darwin"} {
+		for _, s := range Sessions {
+			if !s.RecordedOn(dir) {
+				continue
+			}
+			text, err := os.ReadFile(filepath.Join("testdata", dir, s.Name+".txt"))
+			if err != nil {
+				t.Fatal(err)
+			}
+			tr, err := ParseTranscript(string(text))
+			if err != nil {
+				t.Errorf("%s/%s: %v", dir, s.Name, err)
+				continue
+			}
+			if got := tr.Encode(); got != string(text) {
+				line, a, b := firstDiff(got, string(text))
+				t.Errorf("%s/%s does not come back the same, line %d\n got: %s\nwant: %s", dir, s.Name, line, a, b)
+			}
+		}
+	}
+}
+
+// TestParseTranscriptKeepsAResize checks that a step that changed the size
+// of the terminal keeps the size through Encode and ParseTranscript, and
+// that a step that did not change it has none.
+func TestParseTranscriptKeepsAResize(t *testing.T) {
+	t.Parallel()
+	want := &Transcript{
+		Session: "resize", Term: "xterm", Cols: 80, Rows: 24,
+		Exchanges: []Exchange{
+			{Recv: []byte("> ")},
+			{Send: []byte("abc"), Recv: []byte("abc")},
+			{Cols: 40, Rows: 10, Recv: []byte("\r\x1b[K> abc")},
+			{Send: []byte("\r"), Recv: []byte("\r\n")},
+		},
+	}
+	text := want.Encode()
+	if !strings.Contains(text, "## step 2\nsize: 40x10\nsend:\n") {
+		t.Errorf("the size of step 2 is not after its heading:\n%s", text)
+	}
+	got, err := ParseTranscript(text)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got.Encode() != text || len(got.Exchanges) != len(want.Exchanges) {
+		t.Fatalf("ParseTranscript gave\n%s\nwant\n%s", got.Encode(), text)
+	}
+	for i, e := range got.Exchanges {
+		if w := want.Exchanges[i]; e.Cols != w.Cols || e.Rows != w.Rows ||
+			!bytes.Equal(e.Send, w.Send) || !bytes.Equal(e.Recv, w.Recv) {
+			t.Errorf("exchange %d came back as %+v, want %+v", i, e, w)
+		}
+	}
+	for _, bad := range []string{
+		"",
+		strings.Replace(text, "v1", "v9", 1),
+		strings.Replace(text, "size: 40x10", "size: wide", 1),
+		strings.Replace(text, "## step 2", "## step 7", 1),
+		strings.TrimSuffix(text, "\n\n"),
+	} {
+		if _, err := ParseTranscript(bad); !errors.Is(err, ErrBadRecording) {
+			t.Errorf("ParseTranscript of a bad text returned %v, want %v:\n%s", err, ErrBadRecording, bad)
+		}
+	}
 }

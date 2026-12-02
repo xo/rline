@@ -151,9 +151,9 @@ func (k *Keymap) node(seq []key.Code) *node {
 // it, or reports that seq is the start of a longer sequence. A sequence that
 // is neither is not bound.
 //
-// A sequence that is bound and also starts a longer one waits for the next
-// key. readline decides between the two after keyseq-timeout, which comes
-// with the keymaps in phase 2 of D43.
+// A sequence that is bound and also starts a longer one is the start of a
+// longer one here. The reader waits keyseq-timeout for the next key, and
+// Line.Timeout runs the shorter sequence when none comes (D98).
 func (k *Keymap) lookup(seq []key.Code) (name string, prefix bool) {
 	n, prefix := k.find(seq)
 	if n == nil {
@@ -177,6 +177,23 @@ func (k *Keymap) boundPrefix(seq []key.Code) (int, *node) {
 		}
 	}
 	return best, bestNode
+}
+
+// bound returns the node of seq when seq is bound to a command or a macro,
+// whether or not it also starts a longer sequence, and nil when it is not.
+func (k *Keymap) bound(seq []key.Code) *node {
+	n := &k.root
+	for _, c := range seq {
+		child, ok := n.next[c]
+		if !ok {
+			return nil
+		}
+		n = child
+	}
+	if n.name == "" && n.macro == nil {
+		return nil
+	}
+	return n
 }
 
 // find returns the node of seq when seq is bound, or reports that it is the

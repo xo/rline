@@ -3,6 +3,7 @@ package text
 import (
 	"encoding/hex"
 	"fmt"
+	"math/rand/v2"
 	"os"
 	"os/exec"
 	"slices"
@@ -934,4 +935,238 @@ func lineAt(lines []string, i int) string {
 		return "<end of text>"
 	}
 	return lines[i]
+}
+
+// TestSingleByteEncoding checks that SingleByte reads each byte as one
+// character, also two bytes that form a character of UTF-8, and that
+// OctalMeta gives a byte above 0x7f four columns (D111, D112).
+func TestSingleByteEncoding(t *testing.T) {
+	t.Parallel()
+	s := []byte("a\xc3\xa9x\xe9\x1b[31m\x01")
+	for _, test := range []struct {
+		name      string
+		enc       Encoding
+		next      []int // the length of each character from the start
+		width     int
+		prevOfLen int // the length of the character before the C3 A9 end
+	}{
+		// A lone E9 is one character of one column in
+		// UTF-8, as the C measures it, and of four in octal.
+		{"UTF-8", UTF8, []int{1, 2, 1, 1, 5, 1}, 4, 2},
+		{"single byte", SingleByte, []int{1, 1, 1, 1, 1, 5, 1}, 5, 1},
+		{"single byte in octal", SingleByte | OctalMeta, []int{1, 1, 1, 1, 1, 5, 1}, 14, 1},
+		{"UTF-8 in octal", UTF8 | OctalMeta, []int{1, 2, 1, 1, 5, 1}, 7, 2},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			t.Parallel()
+			var got []int
+			for pos := 0; pos < len(s); {
+				n, _ := test.enc.NextOfs(s, pos)
+				if n <= 0 {
+					break
+				}
+				got = append(got, n)
+				pos += n
+			}
+			if !slices.Equal(got, test.next) {
+				t.Errorf("the characters are %v bytes long, want %v", got, test.next)
+			}
+			if w := test.enc.StrWidth(s); w != test.width {
+				t.Errorf("the width is %d, want %d", w, test.width)
+			}
+			if n, _ := test.enc.PrevOfs(s, 3); n != test.prevOfLen {
+				t.Errorf("the character before position 3 is %d bytes long, want %d", n, test.prevOfLen)
+			}
+			var b Buffer
+			b.SetEncoding(test.enc)
+			b.Replace(string(s[:3]))
+			if pos := b.DeleteCharBefore(3); pos != 3-test.prevOfLen {
+				t.Errorf("a backspace at the end leaves the cursor at %d, want %d", pos, 3-test.prevOfLen)
+			}
+		})
+	}
+}
+
+// TestStepsAgreeWithTheWidth holds that the columns of a line add up the
+// same way whichever way the cursor walks it, over text with combining
+// marks, joiners and wide characters. The redraw puts the cursor at the
+// width of the text before it, and a move by one character changes that by
+// the width of the character, so the three have to agree, or the cursor and
+// the text are drawn in different columns:
+//
+//   - stepping forward with NextOfs and back with PrevOfs stops at the same
+//     places;
+//   - the widths of the steps, either way, add up to StrWidth;
+//   - StrWidth of the text up to each stop is the sum of the steps to it.
+func TestStepsAgreeWithTheWidth(t *testing.T) {
+	t.Parallel()
+	// The pieces are written as code points, so that a joiner or a mark,
+	// which shows as nothing, can be read.
+	cp := func(cs ...rune) string { return string(cs) }
+	pieces := []string{
+		"a", " ", cp(0xe9), cp('e', 0x301), cp(0x301), cp(0x200d), cp(0x200b), cp(0x65e5), cp(0xd55c),
+		cp(0x1f468, 0x200d, 0x1f469, 0x200d, 0x1f467), cp(0x1f1ef, 0x1f1f5), cp(0x2764, 0xfe0f),
+		"\t", "\x01", cp(0xff71), cp(0xff21),
+	}
+	for seed := range uint64(500) {
+		r := rand.New(rand.NewPCG(seed, 14))
+		var sb strings.Builder
+		for range r.IntN(12) {
+			sb.WriteString(pieces[r.IntN(len(pieces))])
+		}
+		s := []byte(sb.String())
+		for _, enc := range []Encoding{UTF8, SingleByte} {
+			var forward []int
+			width := 0
+			for pos := 0; pos < len(s); {
+				ofs, w := enc.NextOfs(s, pos)
+				if ofs <= 0 {
+					t.Fatalf("%q in %v: NextOfs stopped at %d", s, enc, pos)
+				}
+				width += w
+				pos += ofs
+				forward = append(forward, pos)
+				if got := enc.StrWidth(s[:pos]); got != width {
+					t.Errorf("%q in %v: the steps to %d are %d columns, and StrWidth says %d", s, enc, pos, width, got)
+				}
+			}
+			if got := enc.StrWidth(s); got != width {
+				t.Errorf("%q in %v: the steps forward are %d columns, and StrWidth says %d", s, enc, width, got)
+			}
+			var backward []int
+			width = 0
+			for pos := len(s); pos > 0; {
+				backward = append(backward, pos)
+				ofs, w := enc.PrevOfs(s, pos)
+				if ofs <= 0 {
+					t.Fatalf("%q in %v: PrevOfs stopped at %d", s, enc, pos)
+				}
+				width += w
+				pos -= ofs
+			}
+			slices.Reverse(backward)
+			if !slices.Equal(forward, backward) {
+				t.Errorf("%q in %v: forward stops at %v, and back at %v", s, enc, forward, backward)
+			}
+			if got := enc.StrWidth(s); got != width {
+				t.Errorf("%q in %v: the steps back are %d columns, and StrWidth says %d", s, enc, width, got)
+			}
+		}
+	}
+}
+
+// TestBraceMatchesOnlyItsKind checks that a closing brace goes with the
+// nearest open brace of its own kind, and that braces of other kinds do not
+// count, as readline's blink-matching-paren does (D117). bash 5.3.20 ran under
+// a pseudo-terminal on 2026-11-30 with "set blink-matching-paren on" in its
+// inputrc. Each line here, less its last byte, was typed, and then the last
+// byte. Where bash moved the cursor back to an open brace, the match is just
+// after that brace. Where it did not move the cursor, there is no match.
+// bash says nothing of balance, so balanced is from the intent: each kind is
+// balanced on its own.
+func TestBraceMatchesOnlyItsKind(t *testing.T) {
+	t.Parallel()
+	for _, tc := range []struct {
+		s        string
+		match    int
+		balanced bool
+	}{
+		{"([)", 1, false},
+		{"([)]", 2, true},
+		{"[(])", 2, true},
+		{"(])", 1, false},
+		{"{[(])", 3, false},
+		{"{[(])}", 1, true},
+		{")()", 2, false},
+		{"([)]]", -1, false},
+		{"a(b[c)", 2, false},
+	} {
+		match, balanced := FindMatchingBrace(tc.s, len(tc.s), "()[]{}")
+		if match != tc.match || balanced != tc.balanced {
+			t.Errorf("%q with the cursor at the end matches at %d, balanced %v, want %d and %v",
+				tc.s, match, balanced, tc.match, tc.balanced)
+		}
+	}
+	// The jump goes the other way from an open brace: from the "(" of
+	// "([)]" to the ")".
+	if match, _ := FindMatchingBrace("([)]", 1, "()[]{}"); match != 3 {
+		t.Errorf(`from the "(" of "([)]" the match is at %d, want 3`, match)
+	}
+}
+
+// TestBraceInQuotesDoesNotCount checks that a brace inside quotes does not
+// count, as readline's blink-matching-paren does not count it (D116). bash
+// 5.3.20 ran under a pseudo-terminal on 2026-11-30 with
+// "set blink-matching-paren on" in its inputrc. Each line here, less its last
+// ")", was typed, and then ")". Where bash moved the cursor back to an open
+// paren, the match is just after that paren. Where it did not move the
+// cursor, there is no match.
+func TestBraceInQuotesDoesNotCount(t *testing.T) {
+	t.Parallel()
+	for _, tc := range []struct {
+		s         string
+		match     int
+		balanced  bool
+		describes string
+	}{
+		{"(a b)", 1, true, "no quotes"},
+		{"(a ')' b)", 1, true, "a close paren in single quotes"},
+		{`(a ")" b)`, 1, true, "a close paren in double quotes"},
+		{"(a '(' b)", 1, true, "an open paren in single quotes"},
+		{`(a "(" b)`, 1, true, "an open paren in double quotes"},
+		{"x(a 'b' c)", 2, true, "a string between the parens"},
+		{"'(' b)", -1, false, "the only open paren in single quotes"},
+		{`"(" b)`, -1, false, "the only open paren in double quotes"},
+		{`(a ")")`, 1, true, "a string next to the paren"},
+		{`(a \) b)`, -1, false, "a backslash before a close paren"},
+		{`\( b)`, 2, true, "a backslash before an open paren"},
+		{`(a\')')`, 1, true, "a backslash before a quote"},
+		{`(a 'b\'c' d)`, -1, false, "a backslash in single quotes"},
+		{`(a "b\"c" d)`, -1, false, "a backslash in double quotes"},
+		{`(a "'" b)`, -1, false, "a single quote in double quotes"},
+		{`(a '"' b)`, -1, false, "a double quote in single quotes"},
+		{`(a "''" b)`, -1, false, "two single quotes in double quotes"},
+		{`(a 'b"c"' d)`, -1, false, "two double quotes in single quotes"},
+	} {
+		match, balanced := FindMatchingBrace(tc.s, len(tc.s), "()[]{}")
+		if match != tc.match || balanced != tc.balanced {
+			t.Errorf("%s: %q with the cursor at the end matches at %d, balanced %v, want %d and %v",
+				tc.describes, tc.s, match, balanced, tc.match, tc.balanced)
+		}
+	}
+	// A quote that is one of the braces is a brace and not a quote, as in
+	// the pairs of brace insertion.
+	if got, want := Quoted(`('`, "()"), []bool{true, false}; !slices.Equal(got, want) {
+		t.Errorf("%q is quoted at %v, want %v", `('`, got, want)
+	}
+	if got := Quoted(`('`, `()''`); slices.Contains(got, true) {
+		t.Errorf("with the quote among the braces, %q is quoted at %v, want nowhere", `('`, got)
+	}
+}
+
+// TestBraceMatchingIgnoresQuotes holds that a quote is not a brace, so that
+// an apostrophe in a string of SQL, or one in a word, does not stop the brace
+// after it from matching (docs/TESTING.md). A brace inside the quotes does
+// not count, which TestBraceInQuotesDoesNotCount holds.
+func TestBraceMatchingIgnoresQuotes(t *testing.T) {
+	t.Parallel()
+	for _, tc := range []struct {
+		s         string
+		cursor    int
+		match     int
+		balanced  bool
+		describes string
+	}{
+		{"select 'it''s' from t where (a)", 31, 29, true, "a closing paren after a string"},
+		{"select (a) from t where b = 'it''s'", 8, 10, true, "an opening paren before a string"},
+		{"it's (x)", 8, 6, true, "an apostrophe in a word"},
+		{`say "don't" [1]`, 15, 13, true, "an apostrophe inside double quotes"},
+		{"'(", 2, -1, false, "an open paren that nothing closes"},
+	} {
+		match, balanced := FindMatchingBrace(tc.s, tc.cursor, "()[]{}")
+		if match != tc.match || balanced != tc.balanced {
+			t.Errorf("%s: %q with the cursor at %d matches at %d, balanced %v, want %d and %v",
+				tc.describes, tc.s, tc.cursor, match, balanced, tc.match, tc.balanced)
+		}
+	}
 }

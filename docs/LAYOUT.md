@@ -145,7 +145,14 @@ one function over a corpus that lives in `testdata`.
 
 ## Where things live
 
-Four packages, and only one of them is public.
+The module holds three public packages: `rline`, `key` and `ansi` (D8,
+D23). It also holds four internal packages, `internal/text`,
+`internal/editor`, `internal/readline` and `internal/capture`, and the
+program `uitest`, which drives real terminals and does not run in CI.
+
+`key` holds the key codes that rline reads from a terminal, so that a
+program that binds keys or reads them can name them. It needs nothing else
+from rline.
 
 `ansi` holds what a terminal understands. `ansi.go` has colors, the palette,
 and the reduction that finds the nearest color a terminal can show; `attr.go`
@@ -185,6 +192,20 @@ belongs until the fields become methods. If that refactor ever happens and the
 count falls under about fifteen, the package can be promoted without moving a
 line.
 
+`internal/readline` holds GNU readline's commands over one line: the kill
+ring, the undo list, the numeric argument, the history, the keymaps,
+completion, incremental search and vi's modes. It is written from readline's
+manual and from recordings of readline 8.3, never from readline's C (D47).
+
+`internal/capture` records a program under a pseudo-terminal, and holds the
+sessions recorded from the C demo in `testdata/<goos>/`. On Windows it
+records the screen of a console after each step instead (D135):
+`record_windows.go` holds the recorder, and `record_nowindows.go` the stub
+of every other system. `screen.go`, the format of a recording of screens,
+`keys.go`, the key events that the bytes of a step become, and
+`terminal.go`, a model of a terminal that reads the bytes of a recording as
+a screen, have no build tag, so every system tests them.
+
 `rline` is everything else. The layout follows what a reader is looking for
 rather than what the C file it came from was called, so several C files land
 in one Go file and the header of each says which.
@@ -195,25 +216,77 @@ in one Go file and the header of each says which.
   bind.go        the keymaps, rline's own commands, a program's commands,
                  the list of completions
   comp.go        completions and completers
-  history.go     the history list, its file, walking and searching
+  menu.go        isocline's numbered completion menu (D51)
+  history.go     the history list and its file. readline's commands in
+                 internal/readline walk and search it
   bbcode.go      markup and the highlighting built on it
-  term.go        writing to a terminal
-  tty.go         reading keys, decoding escape sequences into them, and
+  term.go        writing to a terminal, and how TERM decides to edit
+  dumb.go        drawing the line in one row that scrolls sideways, as
+                 readline does on a dumb terminal (D119) and with
+                 horizontal-scroll-mode (D126)
+  decoder.go     reading keys, decoding escape sequences into them, and
                  turning Windows key events into sequences: that last part
                  carries no build tag on purpose, so it is compiled and
                  tested on every system rather than only on Windows
+  host.go        a terminal that the program gives with WithTerminal, such
+                 as xterm.js in a web page (D79). It has no build tag
 
 Per system, one file each where the tags allow it. `sys_darwin.go`,
 `sys_nondarwin.go`, `sys_unix.go` and `sys_windows.go` each hold everything
-that shares their tag. Four files keep their own tags because no other file
-shares them: `tty_posix.go` is `unix && !aix && !wasip2`, `tty_sysv.go` is
-`(linux && !wasip2) || solaris`, `tty_bsd.go` is the five BSDs including
-darwin, and `tty_other.go` and `termsize_other.go` are both
-`(!unix || aix || wasip2) && !windows`, which is the fallback.
+that shares their tag. `sys_darwin.go` and `sys_nondarwin.go` hold only
+the key names of the help screen and the name of its recording.
+`sys_nowindows.go` is `!windows`, and holds the empty half of `outputMode`,
+which turns on escape sequences for a Windows console. The wrap
+mark is the same on every system and is in `prompt.go` (D114). Other files keep their own tags. `tty_posix.go` is
+`unix && !aix && !wasip2`, the same tag as `sys_unix.go`, and holds the
+terminal device. `tty_sysv.go` is `(linux && !wasip2) || solaris`, and
+`tty_bsd.go` is the five BSDs including darwin. `tty_sti.go` holds the
+systems that have the `TIOCSTI` ioctl, and `tty_nosti.go` is
+`openbsd || solaris`, where rline has no such ioctl. `tty_other.go` and
+`termsize_other.go` are both `(!unix || aix || wasip2) && !windows`, which is
+the fallback.
 
 Test files follow the source files rather than the old one-to-one pairing,
 with one exception: `driven_test.go` holds the keystroke harness and the tests
 built on it, because those are one thing and neither half is useful alone.
+
+## The config module
+
+`config/` holds the module `github.com/xo/rline/config` (D101). It reads
+the `history` and `editor` stanzas of `config.yaml`, as usql and hail both
+read them, and turns them into the options of rline. It has a `go.mod` of
+its own, because it needs `github.com/xo/transit/styles`, and the module of
+rline takes no new dependency (D7).
+
+- `config.go` holds the stanzas, `Program`, `Options` and the warnings.
+- `history.go` turns the history stanza into options, with the meanings of
+  the history variables of bash.
+- `style.go` turns the editor stanza into options, and a style of transit
+  into the styles of rline.
+
+`./...` from the root leaves the module out. Run its checks inside it:
+
+```sh
+cd config
+go vet ./...
+go test ./...
+```
+
+While the module is developed, its `go.mod` requires rline and replaces it
+with `../`, so that it builds against the code beside it. A release has no
+replace directive (D38). Release the two modules in this order:
+
+1. Tag the release of rline that has what the config module uses, such as
+   `v0.16.0`, and push the tag. The module requires
+   `github.com/xo/hail/pattern` at a pseudo-version, and Ken decides first
+   whether hail tags it (D106).
+2. In `config/go.mod`, require that version of rline, and remove the line
+   `replace github.com/xo/rline => ../`. Run `go mod tidy` in `config/`.
+3. Run the checks in `config/`, and commit the change.
+4. Tag that commit `config/v0.1.0`, and push the tag. The tag of a module
+   in a folder starts with the name of the folder.
+5. If the work after the tag needs the rline beside it, put the replace
+   directive back in `config/go.mod`.
 
 ## The terminal types are named for what they are
 

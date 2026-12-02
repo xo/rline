@@ -9,7 +9,8 @@ The module is `github.com/xo/rline`, and `go.mod` asks for Go 1.25.0. It
 depends on `github.com/mattn/go-runewidth` and `golang.org/x/sys` (D7), and
 D39 adds `github.com/xo/inputrc` for reading inputrc files. D55 adds
 `github.com/xo/terminfo` for the capabilities of the terminal. Add no other
-dependency without a decision.
+dependency without a decision. The config module in `config/` is a module of
+its own, and it also needs `github.com/xo/transit/styles` (D101).
 
 ## Standing rules
 
@@ -67,7 +68,10 @@ files (D15):
 - `history.go`: the history list and its file. Walking and searching it are
   readline's commands, in `internal/readline`.
 - `bbcode.go`: markup and the highlighting built on it.
-- `term.go`: writing to a terminal.
+- `term.go`: writing to a terminal, and how `TERM` decides to edit.
+- `dumb.go`: drawing the line in one row that scrolls sideways, as readline
+  does on a dumb terminal (D119) and with horizontal-scroll-mode (D126). It
+  has no build tag.
 - `decoder.go`: decoding bytes and escape sequences into keys, and turning
   Windows key events into sequences. It has no build tag, so every system
   tests it.
@@ -97,9 +101,12 @@ The other folders:
   and vi's modes (D44 to D46). It is written from readline's manual and recordings of
   readline 8.3, and never from readline's C, which is under the GPL (D47).
 - `internal/capture/`: records a program under a pseudo-terminal, and holds
-  the sessions recorded from the C demo in `testdata/<goos>/`.
-- `testdata/`: the corpora recorded from the C. `testdata/default/` and
-  `testdata/darwin/` split on the mark at the end of a wrapped row.
+  the sessions recorded from the C demo in `testdata/<goos>/`. On Windows
+  it records the screen of a console after each step (D135).
+- `testdata/`: the corpora recorded from the C. Every system replays the
+  redraws and the menus in `testdata/default/`, which are recorded on Linux.
+  The help screen names other keys on macOS, so `testdata/darwin/` holds
+  the help of macOS and `testdata/default/` the help of the others (D114).
   `testdata/readline-emacs.txt` and `testdata/readline-binds.txt` are
   recorded from GNU readline 8.3.
 - `tools/`: the C probes (`probe-*.c`), the scripts that build them
@@ -113,12 +120,21 @@ The other folders:
   - `_examples/bash/`: a prompt that highlights bash, prints each line
     back and keeps it in the history, and runs nothing. Its tests run
     through `TestBashExampleTests` in `rline_test.go`.
+  - `_examples/isocline/`: isocline's sample program, written with rline.
+    `TestExampleMatchesTheC` in `internal/capture` compares its screens
+    with those of the C demo on Windows (D135).
   - `_examples/transit/`: a prompt that highlights and completes code with
     transit. It is a module of its own, so that rline gets no new dependency
     (D7). Its `go.mod` requires a published transit, and replaces rline
     with this checkout, so that the example always builds against the code
     beside it. Ken chose to keep the replace on 2026-10-30. D38 removed it
     for v0.1.0 only. Run `go test ./...` inside it.
+- `config/`: the module `github.com/xo/rline/config`, with a `go.mod` of
+  its own (D101). It reads the `history` and `editor` stanzas of
+  `config.yaml`, which usql and hail share, and turns them into options of
+  rline. Its `go.mod` replaces rline with `../` while it is developed, and
+  it is tagged `config/vX.Y.Z`. "The config module" in
+  [docs/LAYOUT.md](docs/LAYOUT.md) gives the steps of a release.
 - `uitest/`: drives real terminal emulators. It does not run in CI.
 - `contrib/`: installers for what `uitest` drives, and the script that makes
   the demonstration GIF.
@@ -134,14 +150,24 @@ Windows (D20).
 ```sh
 gofmt -l .                  # must print nothing
 go build ./...
-go vet ./...
-go test ./...               # on Windows: go test -skip TestGoldenSetIsPresent ./...
+go vet ./... ./_examples/sql ./_examples/bash ./_examples/isocline
+go test ./...
 go test -race . ./key       # on Windows this needs a C compiler
 tools/lint.sh               # on Windows: pwsh -File tools/lint.ps1
 ```
 
+`./...` leaves out the config module, which has a `go.mod` of its own. Run
+`go vet ./...` and `go test ./...` inside `config/` too. `tools/lint.sh`
+lints it.
+
 `tools/lint.sh` builds the pinned golangci-lint from `tools/lint` and runs
-it for linux, darwin and windows, with the settings in `.golangci.yml`.
+it for linux, darwin and windows, with the settings in `.golangci.yml`. It
+then runs actionlint v1.7.12 over the workflows in `.github/workflows`,
+with the settings in `.github/actionlint.yaml`.
+
+The pattern `./...` leaves out a folder whose name starts with an
+underscore. So `go vet` and both lint scripts name `_examples/sql`,
+`_examples/bash` and `_examples/isocline`, which are in this module (D37).
 
 `go vet` also runs for each GOOS/GOARCH pair in `tools/systems.txt`,
 because a file tagged for another system is invisible to a build on this
@@ -151,8 +177,11 @@ them. The loop is in `.github/workflows/test.yml`. Run it after any change
 that touches more than one file, and always after a rename (D31):
 
 ```sh
-for pair in $(grep -v '^#' tools/systems.txt); do GOOS=${pair%/*} GOARCH=${pair#*/} go vet ./... || break; done
+(for pair in $(grep -v '^#' tools/systems.txt); do GOOS=${pair%/*} GOARCH=${pair#*/} go vet ./... ./_examples/sql ./_examples/bash ./_examples/isocline || exit 1; done)
 ```
+
+The loop stops at the first system that fails, and exits with status 1. The
+parentheses run it in a subshell, so that `exit 1` does not close your shell.
 
 A corpus is regenerated from its C probe with `go test -update` in its
 package. That needs a C compiler and `isocline/`. `go test ./internal/capture
@@ -172,9 +201,21 @@ records what each key does to the line, the cursor and the mark. A new
 behaviour of readline gets a case in the probe first, and the Go code is
 written to match the recording.
 
+How long readline waits for the rest of a key sequence comes from
+`tools/probe-waits.c`, which reads one line with readline from a
+pseudo-terminal. The test types the keys of each case with pauses between
+them, in real time, and records the line in `testdata/readline-waits.txt`.
+Record it on Linux:
+
+```sh
+tools/build-probe-waits.sh
+go test . -run TestWaitsMatchReadline -update
+```
+
 `tools/mutate.sh <file> <find> <replace> [test pattern]` breaks the code on
 purpose and says whether a test caught it. It tells "caught", "NOT CAUGHT"
-and "DID NOT COMPILE" apart.
+and "DID NOT COMPILE" apart. It runs the tests of the module that holds the
+file, so a file in `config/` is tested by the tests of `config/`.
 
 ## Go conventions the code follows
 
@@ -207,9 +248,13 @@ The code:
   is the reference for what rline does. A departure from a corpus of the C
   says so in the test that replays the corpus, carries a comment where the
   code makes it, and is listed in [docs/PORT.md](docs/PORT.md).
+- bash 5.3 on Linux amd64 is the primary oracle, and rline behaves the same
+  on every Unix system (D113). When bash on macOS or a BSD does something
+  else, rline still does what bash does on Linux. D113 does not settle
+  Windows.
 - A receiver is one or two letters from its type name, the same on every
-  method. Two types break this, and [docs/BACKLOG.md](docs/BACKLOG.md) holds
-  them.
+  method. Use two letters when one letter is already the receiver of another
+  type in the package: `term` takes `t`, so `tty` takes `ty`.
 - A file is named for the axis it splits on, not for one system. Logic that
   is specific to a system and makes no system call has no build tag, so that
   every system compiles and tests it. [docs/LAYOUT.md](docs/LAYOUT.md) gives

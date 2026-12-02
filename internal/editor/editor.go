@@ -5,7 +5,10 @@
 // C redraws at the end of each one; the port leaves that to the caller, so
 // that what an operation does can be checked without a terminal.
 //
-// Ported from isocline/src/editline.c and undo.c.
+// Ported from isocline/src/editline.c and undo.c. isocline is a readline
+// replacement written in C by Daan Leijen, under the MIT license:
+//
+//	Copyright (c) 2021, Daan Leijen
 package editor
 
 import (
@@ -82,9 +85,11 @@ type Editor struct {
 	Hint     strings.Builder
 	HintHelp strings.Builder
 
-	// Where the line sits on screen.
+	// Where the line sits on screen. TopRow is the first row of the line
+	// that the screen shows, when the line is taller than the terminal.
 	CurRows int
 	CurRow  int
+	TopRow  int
 	TermW   int
 
 	// Modified says the line changed since it was last put back.

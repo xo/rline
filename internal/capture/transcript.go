@@ -113,7 +113,9 @@ func Unescape(s string) ([]byte, error) {
 // Encode renders the transcript as the text of a golden file.
 //
 // The layout names the session, then each exchange in order. A blank line ends
-// every block, which is safe because Escape never writes an empty line.
+// every block, which is safe because Escape never writes an empty line. An
+// exchange that changed the size of the terminal says so in a size line
+// after its heading.
 func (t *Transcript) Encode() string {
 	var sb strings.Builder
 	fmt.Fprintf(&sb, "# rline capture transcript v%d\n", transcriptVersion)
@@ -125,6 +127,9 @@ func (t *Transcript) Encode() string {
 	fmt.Fprintf(&sb, "size: %dx%d\n", t.Cols, t.Rows)
 	for i, e := range t.Exchanges {
 		fmt.Fprintf(&sb, "\n## step %d\n", i)
+		if e.Cols != 0 || e.Rows != 0 {
+			fmt.Fprintf(&sb, "size: %dx%d\n", e.Cols, e.Rows)
+		}
 		writeBlock(&sb, "send", e.Send)
 		writeBlock(&sb, "recv", e.Recv)
 	}
@@ -143,4 +148,63 @@ func writeBlock(sb *strings.Builder, name string, b []byte) {
 		}
 	}
 	sb.WriteByte('\n')
+}
+
+// ParseTranscript reads the text that Encode wrote.
+func ParseTranscript(text string) (*Transcript, error) {
+	p := &screenParser{lines: strings.Split(text, "\n")}
+	t, err := parseTranscript(p)
+	if err != nil {
+		return nil, fmt.Errorf("reading a transcript, line %d: %w", p.at, err)
+	}
+	return t, nil
+}
+
+// parseTranscript reads the whole transcript.
+func parseTranscript(p *screenParser) (*Transcript, error) {
+	if line, _ := p.next(); line != fmt.Sprintf("# rline capture transcript v%d", transcriptVersion) {
+		return nil, fmt.Errorf("the first line is %q, not the mark of version %d: %w", line, transcriptVersion, ErrBadRecording)
+	}
+	t := &Transcript{}
+	var err error
+	if t.Session, err = p.field("session"); err != nil {
+		return nil, err
+	}
+	if p.peek("about:") {
+		if t.About, err = p.field("about"); err != nil {
+			return nil, err
+		}
+	}
+	if t.Term, err = p.field("term"); err != nil {
+		return nil, err
+	}
+	if t.Cols, t.Rows, err = p.size(); err != nil {
+		return nil, err
+	}
+	for {
+		line, ok := p.next()
+		if !ok || line == "" && p.at == len(p.lines) {
+			return t, nil
+		}
+		if line != "" {
+			return nil, fmt.Errorf("want a blank line before a step, have %q: %w", line, ErrBadRecording)
+		}
+		i := len(t.Exchanges)
+		if line, _ := p.next(); line != fmt.Sprintf("## step %d", i) {
+			return nil, fmt.Errorf("want step %d, have %q: %w", i, line, ErrBadRecording)
+		}
+		var e Exchange
+		if p.peek("size:") {
+			if e.Cols, e.Rows, err = p.size(); err != nil {
+				return nil, err
+			}
+		}
+		if e.Send, err = p.block("send"); err != nil {
+			return nil, err
+		}
+		if e.Recv, err = p.block("recv"); err != nil {
+			return nil, err
+		}
+		t.Exchanges = append(t.Exchanges, e)
+	}
 }

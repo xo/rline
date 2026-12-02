@@ -5,10 +5,14 @@ package rline
 import (
 	"errors"
 	"fmt"
+	"io"
 	"os"
 	"path/filepath"
+	"slices"
+	"strings"
 	"testing"
 	"time"
+	"unicode/utf16"
 	"unsafe"
 
 	"github.com/xo/rline/key"
@@ -31,19 +35,13 @@ import (
 //	go test -c -o rline.test.exe .
 //	rline.test.exe -test.run TestConsoleKeysRoundTrip -test.v > out.txt 2>&1
 //
-// They differ in what they want of the standard output, and it matters.
-// TestConsoleKeysRoundTrip does not care, so redirect it and read the file.
-// TestConsoleReadsEscapeSequences needs the output attached to the console,
-// because redirecting it is the one case where the flag it checks makes no
-// difference: the sequences go to the file and the console is not involved.
-// Redirecting that one makes it skip, so run it with nothing redirected and
-// read what it says on the console:
+// TestConsoleKeysRoundTrip does not care where the standard output goes, so
+// redirect it and read the file. TestConsoleWritesToTerminalOnAConsole says
+// beside itself what it wants, and is worth running both ways.
 //
-//	rline.test.exe -test.run TestConsoleReadsEscapeSequences -test.v
-//
-// TestConsoleEscapesFromOff and TestConsoleWritesToTerminalOnAConsole say
-// beside themselves what they want, and the second is worth running both
-// ways.
+// The tests further down, from openTestConsole on, need none of this. They
+// make a console of their own with AllocConsole when the process has none,
+// so they run over SSH with the output sent to a file.
 //
 // A skip here means nothing was checked against a real console. That is worth
 // knowing rather than reading as a pass.
@@ -127,84 +125,6 @@ func TestConsoleKeysRoundTrip(t *testing.T) {
 	}
 }
 
-// TestConsoleReadsEscapeSequences checks what the port promises: that after
-// startRaw the console reads the escape sequences written to it, and that
-// endRaw puts the console back as it was found.
-//
-// It deliberately does not assert anything about the state before startRaw.
-// An earlier version did, and it was wrong twice over. It asserted that the
-// console already read sequences, which was true of the port before it asked
-// for the flag and is not true now. And it read that state from a freshly
-// opened CONOUT$ rather than from the handle the port uses, so with the
-// output redirected it read a console that the port was not writing to, and
-// passed while the port's own handle was not a console at all. The state
-// before anything asks is a fact about the machine, so it is logged rather
-// than asserted.
-//
-// This one needs the standard output attached to the console as well as the
-// standard input, because that is the only configuration in which the flag
-// matters: with the output redirected the sequences go to the file and the
-// console is not involved. So it cannot be run with the output redirected to
-// capture it, and what it finds appears on the console itself.
-func TestConsoleReadsEscapeSequences(t *testing.T) {
-	if !isTerminal(0) {
-		t.Skip("no console on standard input: see the comment above for how to run this")
-	}
-	h, before, ok := consoleOutput()
-	if !ok {
-		t.Skip("the standard output is not a console, so the flag would not matter: " +
-			"run this with the output attached rather than redirected")
-	}
-	// What the machine does before anything asks. Not an assertion: it
-	// varies with what else has written to the console, and the port no
-	// longer depends on it.
-	t.Logf("before startRaw the console output mode is %#06x and escape sequences are %v",
-		before, before&enableVirtualTerminalProcessing != 0)
-	t.Logf("WT_SESSION=%q TERM=%q TERM_PROGRAM=%q",
-		os.Getenv("WT_SESSION"), os.Getenv("TERM"), os.Getenv("TERM_PROGRAM"))
-
-	_, d := openConsoleForTest(t)
-	if err := d.startRaw(); err != nil {
-		t.Fatalf("starting raw mode: %v", err)
-	}
-
-	if _, during, ok := consoleOutput(); ok {
-		t.Logf("after startRaw the console output mode is %#06x", during)
-		if during&enableVirtualTerminalProcessing == 0 {
-			t.Error("startRaw left escape sequences off, so the editor would draw them as text")
-		}
-	}
-
-	// The flag being set is not proof that the console acts on it, so move
-	// the cursor with a sequence and ask where it went. Row 5 and column 10
-	// count from one, so the answer is X=9 Y=4.
-	var info windows.ConsoleScreenBufferInfo
-	if err := windows.GetConsoleScreenBufferInfo(h, &info); err != nil {
-		t.Fatalf("reading where the cursor is: %v", err)
-	}
-	at := info.CursorPosition
-	defer func() { _ = windows.SetConsoleCursorPosition(h, at) }()
-
-	var written uint32
-	if err := windows.WriteFile(h, []byte("\x1b[5;10H"), &written, nil); err != nil {
-		t.Fatalf("writing the sequence: %v", err)
-	}
-	if err := windows.GetConsoleScreenBufferInfo(h, &info); err != nil {
-		t.Fatalf("reading where the cursor went: %v", err)
-	}
-	if got := info.CursorPosition; got.X != 9 || got.Y != 4 {
-		t.Errorf("after startRaw the console printed the escape sequence instead of reading it: "+
-			"the cursor went to X=%d Y=%d rather than X=9 Y=4", got.X, got.Y)
-	}
-
-	// And the console has to be left as it was found, including when the
-	// flag had to be turned on.
-	d.endRaw()
-	if _, after, ok := consoleOutput(); ok && after != before {
-		t.Errorf("after endRaw the console output mode is %#06x, want %#06x", after, before)
-	}
-}
-
 // openConsoleForTest opens the console and returns both the decoder and the
 // device behind it. The tests need the device as well, because writing
 // events into the console needs its handle, and the decoder only keeps it as an
@@ -220,90 +140,6 @@ func openConsoleForTest(t *testing.T) (*keyDecoder, *tty) {
 	term.ctrl = d
 	term.isUTF8 = localeIsUTF8()
 	return term, d
-}
-
-// TestConsoleEscapesFromOff runs the one path nothing else reaches: a console
-// that starts with escape sequences turned off, so that startRaw has to turn
-// them on rather than finding them on already.
-//
-// Written by the windows-vm session, which found that a console can start
-// either way. Its findings go to a file rather than to the standard output,
-// and that is not tidiness: startOutputEscapes looks at the standard output
-// handle and does nothing at all when it is redirected, so sending the
-// findings there would redirect the very thing being measured. windows-vm
-// lost a run to exactly that and reported a silent failure that was its own
-// harness.
-//
-// The original mode is put back first thing, so that a failure part way
-// through does not leave the console changed.
-//
-// On the console that refuses the flag, which nobody has found: startRaw
-// returning an error is the port working as promised, so that is reported
-// rather than failed. What is a failure is startRaw saying yes and the flag
-// still being off, because that is the port breaking silently.
-func TestConsoleEscapesFromOff(t *testing.T) {
-	if !isTerminal(0) {
-		t.Skip("no console on standard input: see the comment at the top of this file")
-	}
-	h, ambient, ok := consoleOutput()
-	if !ok {
-		t.Skip("the standard output is not a console, so the flag cannot be reached: " +
-			"run this with the output attached rather than redirected")
-	}
-	report, err := os.Create(filepath.Join(t.TempDir(), "escapes-from-off.txt"))
-	if err != nil {
-		t.Fatalf("making the report: %v", err)
-	}
-	// Written out rather than deferred bare: this one was opened for writing,
-	// so its close error is the one that could matter, and dropping it is a
-	// decision rather than the read-only case the lint config excludes.
-	defer func() { _ = report.Close() }()
-	say := func(format string, a ...any) {
-		_, _ = fmt.Fprintf(report, format+"\n", a...)
-		t.Logf(format, a...)
-	}
-	defer func() { _ = windows.SetConsoleMode(h, ambient) }()
-
-	say("the console started at %#06x with escape sequences %v",
-		ambient, ambient&enableVirtualTerminalProcessing != 0)
-	if err := windows.SetConsoleMode(h, ambient&^enableVirtualTerminalProcessing); err != nil {
-		t.Skipf("this console will not have the flag cleared, so the path cannot be reached: %v", err)
-	}
-	var off uint32
-	if err := windows.GetConsoleMode(h, &off); err != nil {
-		t.Fatalf("reading the mode back: %v", err)
-	}
-	if off&enableVirtualTerminalProcessing != 0 {
-		t.Skip("this console refused to have the flag cleared, so the path cannot be reached")
-	}
-	say("with the flag cleared the mode is %#06x", off)
-
-	_, d := openConsoleForTest(t)
-	if err := d.startRaw(); err != nil {
-		// This is the host the C emulation would have been for, and failing
-		// here is what the port promises to do on it.
-		say("startRaw refused the flag: %v", err)
-		t.Skipf("this console refuses the flag, which is the loud failure the port promises: %v", err)
-	}
-	var on uint32
-	if err := windows.GetConsoleMode(h, &on); err != nil {
-		t.Fatalf("reading the mode after raw mode: %v", err)
-	}
-	say("after startRaw the mode is %#06x", on)
-	if on&enableVirtualTerminalProcessing == 0 {
-		t.Error("startRaw reported success and left escape sequences off, " +
-			"so the editor would draw them as text with nothing to say so")
-	}
-
-	d.endRaw()
-	var back uint32
-	if err := windows.GetConsoleMode(h, &back); err != nil {
-		t.Fatalf("reading the mode after leaving raw mode: %v", err)
-	}
-	say("after endRaw the mode is %#06x", back)
-	if back != off {
-		t.Errorf("endRaw left the console at %#06x, want the %#06x it found", back, off)
-	}
 }
 
 // TestConsoleWritesToTerminalOnAConsole is the check that
@@ -323,9 +159,8 @@ func TestConsoleEscapesFromOff(t *testing.T) {
 //	rline.test.exe -test.run TestConsoleWritesToTerminalOnAConsole -test.v
 //	rline.test.exe -test.run TestConsoleWritesToTerminalOnAConsole -test.v > out.txt 2>&1
 //
-// The attached run gives an exit code and nothing a reader can capture, the
-// same as TestConsoleReadsEscapeSequences: what it says appears on the
-// console itself, for a human to read. So the log line below can only ever be
+// The attached run gives an exit code and nothing a reader can capture: what
+// it says appears on the console itself, for a human to read. So the log line below can only ever be
 // captured saying false, because capturing it is what makes it false. That is
 // the null standard input again in miniature — observing changes the thing
 // observed — and it is why the assertion asks the console what the answer
@@ -351,7 +186,8 @@ func TestConsoleWritesToTerminalOnAConsole(t *testing.T) {
 	// And the writer a program actually passes. Whether this one is a console
 	// depends on how the binary was started, so the answer is checked against
 	// the console rather than fixed.
-	_, _, isConsole := consoleOutput()
+	var mode uint32
+	isConsole := windows.GetConsoleMode(windows.Handle(os.Stdout.Fd()), &mode) == nil
 	t.Logf("the standard output is a console: %v", isConsole)
 	if got := writesToTerminal(os.Stdout); got != isConsole {
 		t.Errorf("writesToTerminal(os.Stdout) is %v, want %v", got, isConsole)
@@ -699,5 +535,534 @@ func TestConsoleDoesNotOfferNoEcho(t *testing.T) {
 		t.Error("the console now offers no-echo, so Password no longer takes the " +
 			"logged path: the Windows part of the password entry in docs/USQL.md " +
 			"is stale")
+	}
+}
+
+// --------------------------------------------------------------------------
+// The wake of D87 and Release, on a console that the test opens or makes.
+
+// These tests do not need the standard input to be a console, unlike the
+// tests above. They open the console of the process by name, and when the
+// process has none, which is how a program started over SSH runs, they make
+// one with AllocConsole. So they run from a pwsh window and over SSH alike,
+// with the output redirected to a file:
+//
+//	rline.test.exe -test.run "TestConsoleRunAtPrompt|TestConsoleRelease" -test.v > out.txt 2>&1
+//
+// Each test logs which console it ran on. A test skips only when the process
+// has no console and cannot make one, and its message then says what went
+// unchecked.
+
+// The console calls that golang.org/x/sys/windows does not carry.
+var (
+	procAllocConsole                = kernel32.NewProc("AllocConsole")
+	procFreeConsole                 = kernel32.NewProc("FreeConsole")
+	procReadConsoleOutputCharacterW = kernel32.NewProc("ReadConsoleOutputCharacterW")
+)
+
+// testConsole is a console that a test types into and reads the screen of.
+type testConsole struct {
+	// in is the input of the console, and out its screen.
+	in  *os.File
+	out *os.File
+}
+
+// openTestConsole returns the console of this process. When the process has
+// none, it makes one with AllocConsole, and frees it when the test ends. what
+// names the check, for the log and for the message of a skip.
+//
+// The modes of the input and of the screen are put back when the test ends.
+// The test does not turn on escape sequences for the screen: a Session that
+// writes to it does that, and TestConsoleOutputReadsEscapeSequences holds it.
+func openTestConsole(t *testing.T, what string) *testConsole {
+	t.Helper()
+	how := "the console of this process"
+	in, err := openConsoleFile("CONIN$")
+	if err != nil {
+		allocConsole(t, what, err)
+		how = "a console that the test made with AllocConsole"
+		if in, err = openConsoleFile("CONIN$"); err != nil {
+			t.Fatalf("opening the input of the console that AllocConsole made: %v", err)
+		}
+	}
+	t.Cleanup(func() { _ = in.Close() })
+	// A test that fails leaves the input as rline left it, so it is put
+	// back here, for whoever reads the console next.
+	var inMode uint32
+	if err := windows.GetConsoleMode(windows.Handle(in.Fd()), &inMode); err != nil {
+		t.Fatalf("reading the mode of the input: %v", err)
+	}
+	t.Cleanup(func() { _ = windows.SetConsoleMode(windows.Handle(in.Fd()), inMode) })
+	out, err := openConsoleFile("CONOUT$")
+	if err != nil {
+		t.Fatalf("opening the screen of the console: %v", err)
+	}
+	t.Cleanup(func() { _ = out.Close() })
+	h := windows.Handle(out.Fd())
+	var mode uint32
+	if err := windows.GetConsoleMode(h, &mode); err != nil {
+		t.Fatalf("reading the mode of the screen: %v", err)
+	}
+	t.Cleanup(func() { _ = windows.SetConsoleMode(h, mode) })
+	t.Logf("%s runs on %s", what, how)
+	return &testConsole{in: in, out: out}
+}
+
+// allocConsole makes a console for a process that has none, and skips the
+// test when it cannot. It puts the standard handles back as they were, so
+// that the rest of the run sees no change, and frees the console when the
+// test ends. why is the error that said the process has no console.
+func allocConsole(t *testing.T, what string, why error) {
+	t.Helper()
+	std := []uint32{windows.STD_INPUT_HANDLE, windows.STD_OUTPUT_HANDLE, windows.STD_ERROR_HANDLE}
+	saved := make([]windows.Handle, len(std))
+	for i, n := range std {
+		saved[i], _ = windows.GetStdHandle(n)
+	}
+	if r, _, err := procAllocConsole.Call(); r == 0 {
+		t.Skipf("SKIPPED, NOT CHECKED: %s was not checked on a Windows console. "+
+			"This process has no console (%v), and AllocConsole failed: %v", what, why, err)
+	}
+	for i, n := range std {
+		_ = windows.SetStdHandle(n, saved[i])
+	}
+	t.Cleanup(func() { _, _, _ = procFreeConsole.Call() })
+}
+
+// openConsoleFile opens CONIN$ or CONOUT$, the input or the screen of the
+// console of this process, whatever the standard handles are.
+func openConsoleFile(name string) (*os.File, error) {
+	p, err := windows.UTF16PtrFromString(name)
+	if err != nil {
+		return nil, fmt.Errorf("naming %s: %w", name, err)
+	}
+	h, err := windows.CreateFile(p, windows.GENERIC_READ|windows.GENERIC_WRITE,
+		windows.FILE_SHARE_READ|windows.FILE_SHARE_WRITE, nil, windows.OPEN_EXISTING, 0, 0)
+	if err != nil {
+		return nil, fmt.Errorf("opening %s: %w", name, err)
+	}
+	return os.NewFile(uintptr(h), name), nil
+}
+
+// typeKeys puts keys into the input of the console as a keyboard does: each
+// key goes down and comes up. A carriage return is the Enter key, and a
+// control character is its letter with Ctrl held.
+func (c *testConsole) typeKeys(t *testing.T, keys string) {
+	t.Helper()
+	records := make([]inputRecord, 0, 2*len(keys))
+	for _, r := range keys {
+		var virt uint16
+		var state uint32
+		switch {
+		case r == '\r':
+			virt = vkReturn
+		case r < ' ':
+			virt, state = uint16('A'+r-1), leftCtrlPressed
+		}
+		records = append(records, keyRecord(true, virt, r, state), keyRecord(false, virt, r, state))
+	}
+	var written uint32
+	if err := writeConsoleInput(c.handle(), &records[0], uint32(len(records)), &written); err != nil {
+		t.Fatalf("typing %q: %v", keys, err)
+	}
+	if int(written) != len(records) {
+		t.Fatalf("typing %q put %d of %d events into the console", keys, written, len(records))
+	}
+}
+
+// handle returns the handle of the input of the console.
+func (c *testConsole) handle() windows.Handle {
+	return windows.Handle(c.in.Fd())
+}
+
+// pending returns how many events wait in the input of the console.
+func (c *testConsole) pending(t *testing.T) uint32 {
+	t.Helper()
+	n, err := pendingConsoleEvents(c.handle())
+	if err != nil {
+		t.Fatalf("counting the events in the console: %v", err)
+	}
+	return n
+}
+
+// screen returns the rows of the screen of the console, from the top to the
+// row of the cursor, with the spaces at their ends taken off.
+func (c *testConsole) screen(t *testing.T) []string {
+	t.Helper()
+	h := windows.Handle(c.out.Fd())
+	var info windows.ConsoleScreenBufferInfo
+	if err := windows.GetConsoleScreenBufferInfo(h, &info); err != nil {
+		t.Fatalf("reading the size of the screen: %v", err)
+	}
+	width, rows := int(info.Size.X), int(info.CursorPosition.Y)+1
+	buf := make([]uint16, width*rows)
+	var read uint32
+	// The fourth argument is a COORD passed by value. The screen is read
+	// from its first cell, X=0 and Y=0, which packs to 0.
+	r, _, err := procReadConsoleOutputCharacterW.Call(uintptr(h),
+		uintptr(unsafe.Pointer(&buf[0])), uintptr(len(buf)), 0, uintptr(unsafe.Pointer(&read)))
+	if r == 0 {
+		t.Fatalf("reading the screen: %v", err)
+	}
+	screen := make([]string, rows)
+	for i := range screen {
+		row := string(utf16.Decode(buf[i*width : (i+1)*width]))
+		screen[i] = strings.TrimRight(row, " ")
+	}
+	return screen
+}
+
+// waitFor reports whether text shows on the screen within timeout.
+func (c *testConsole) waitFor(t *testing.T, text string, timeout time.Duration) bool {
+	t.Helper()
+	for end := time.Now().Add(timeout); ; time.Sleep(20 * time.Millisecond) {
+		if strings.Contains(strings.Join(c.screen(t), "\n"), text) {
+			return true
+		}
+		if time.Now().After(end) {
+			return false
+		}
+	}
+}
+
+// TestConsoleOutputReadsEscapeSequences holds that the console that a Session
+// writes to reads escape sequences from New to Close, and that Close puts
+// back the mode that the console had (backlog item 141). The console is the
+// file given to WithStdout. The standard output of the test is another file,
+// so a Session that turns on escape sequences only for the standard output
+// fails here. The screen starts with escape sequences off, as the console of
+// _examples/isocline did when the recorder of D135 ran it.
+//
+// Markup goes to the screen three times: before the first read, as the
+// banner of _examples/isocline does, after a read, and after Release. Each
+// time, a row of the screen must hold the text of the markup and nothing
+// else. A console that does not read escape sequences shows them as text in
+// that row, such as "←[1m".
+func TestConsoleOutputReadsEscapeSequences(t *testing.T) {
+	t.Setenv("TERM", "")
+	if err := os.Unsetenv("TERM"); err != nil {
+		t.Fatal(err)
+	}
+	c := openTestConsole(t, "escape sequences on the output of WithStdout")
+	h := windows.Handle(c.out.Fd())
+	mode := func() uint32 {
+		t.Helper()
+		var m uint32
+		if err := windows.GetConsoleMode(h, &m); err != nil {
+			t.Fatalf("reading the mode of the screen: %v", err)
+		}
+		return m
+	}
+	off := mode() &^ enableVirtualTerminalProcessing
+	if err := windows.SetConsoleMode(h, off); err != nil {
+		t.Fatalf("turning escape sequences off for the screen: %v", err)
+	}
+	if mode()&enableVirtualTerminalProcessing != 0 {
+		t.Fatal("the screen still reads escape sequences after the test turned them off, " +
+			"so the test cannot tell whether rline turns them on")
+	}
+	p, err := New(WithStdin(c.in), WithStdout(c.out))
+	if err != nil {
+		t.Fatal(err)
+	}
+	done := make(chan string, 1)
+	reading, closed := false, false
+	t.Cleanup(func() {
+		// End a read that a failure left waiting, before the Session closes.
+		if reading {
+			c.typeKeys(t, "\r")
+			select {
+			case <-done:
+			case <-time.After(2 * time.Second):
+			}
+		}
+		if !closed {
+			_ = p.Close()
+		}
+	})
+	if !p.Interactive() {
+		t.Fatal("rline does not edit on the console, so this checks nothing")
+	}
+	// shows writes text in bold, and holds that a row of the screen shows the
+	// text alone.
+	shows := func(when, text string) {
+		t.Helper()
+		if mode()&enableVirtualTerminalProcessing == 0 {
+			t.Errorf("%s, the screen does not read escape sequences: its mode is %#x", when, mode())
+		}
+		if _, err := io.WriteString(p.Markup(), "[b]"+text+"[/b]\n"); err != nil {
+			t.Fatalf("%s, writing markup: %v", when, err)
+		}
+		if !c.waitFor(t, text, 2*time.Second) {
+			t.Fatalf("%s, the markup did not show, and the screen is %q", when, c.screen(t))
+		}
+		if screen := c.screen(t); !slices.Contains(screen, text) {
+			t.Errorf("%s, no row shows %q alone, so the escape sequences show as text: the screen is %q",
+				when, text, screen)
+		}
+	}
+	shows("after New", "before-the-read")
+
+	reading = true
+	go func() {
+		line, err := p.ReadLine("$ ")
+		if err != nil {
+			line = "error: " + err.Error()
+		}
+		done <- line
+	}()
+	// The prompt is the text "$ " and the default marker "> ".
+	if !c.waitFor(t, "$ >", 2*time.Second) {
+		t.Fatalf("no prompt was drawn, and the screen is %q", c.screen(t))
+	}
+	c.typeKeys(t, "x\r")
+	select {
+	case line := <-done:
+		reading = false
+		if line != "x" {
+			t.Errorf("the line is %q, want %q", line, "x")
+		}
+	case <-time.After(5 * time.Second):
+		t.Fatalf("the line never came back, and the screen is %q", c.screen(t))
+	}
+	shows("after a read", "after-the-read")
+
+	var during uint32
+	if err := p.Release(func(*os.File) error {
+		during = mode()
+		return nil
+	}); err != nil {
+		t.Fatalf("releasing the console: %v", err)
+	}
+	if during != off {
+		t.Errorf("Release gave the screen in mode %#x, want the mode from before rline, %#x", during, off)
+	}
+	shows("after Release", "after-release")
+
+	closed = true
+	if err := p.Close(); err != nil {
+		t.Fatalf("closing: %v", err)
+	}
+	if got := mode(); got != off {
+		t.Errorf("after Close the mode of the screen is %#x, want the mode from before rline, %#x", got, off)
+	}
+}
+
+// TestConsoleRunAtPromptWakesTheRead checks on a Windows console what
+// TestRunAtPromptWakesTheTerminal checks on a pseudo-terminal: RunAtPrompt
+// wakes a ReadLine that waits for a key, through the event that the read
+// waits on beside the console (D87), and a key typed after the wake still
+// arrives. Nothing is typed before the wake, so the function runs only if the
+// wait ends with no key. A terminal that cannot be woken runs the function
+// after the next key, and then it does not run here at all.
+func TestConsoleRunAtPromptWakesTheRead(t *testing.T) {
+	// A console has no TERM, and rline edits on it with escape sequences.
+	t.Setenv("TERM", "")
+	if err := os.Unsetenv("TERM"); err != nil {
+		t.Fatal(err)
+	}
+	c := openTestConsole(t, "the wake of D87")
+	s, err := New(WithStdin(c.in), WithStdout(c.out))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !s.Interactive() {
+		t.Fatal("rline does not edit on the console, so there is no wait to wake")
+	}
+	done := make(chan string, 1)
+	go func() {
+		line, err := s.ReadLine("$ ")
+		if err != nil {
+			line = "error: " + err.Error()
+		}
+		done <- line
+	}()
+	finished := false
+	t.Cleanup(func() {
+		// End a read that a failure left waiting, before the Session closes.
+		if !finished {
+			c.typeKeys(t, "\r")
+			select {
+			case <-done:
+			case <-time.After(2 * time.Second):
+			}
+		}
+		_ = s.Close()
+	})
+	if !c.waitFor(t, "$ ", 2*time.Second) {
+		t.Fatalf("no prompt was drawn, and the screen is %q", c.screen(t))
+	}
+	// Give the read time to reach its wait for a key.
+	time.Sleep(200 * time.Millisecond)
+	if n := c.pending(t); n != 0 {
+		t.Fatalf("the console holds %d events that the test did not type, so a wake cannot be told from a key", n)
+	}
+	ran := make(chan uint32, 1)
+	s.RunAtPrompt(func(w io.Writer) error {
+		// The events in the console when the function runs. A key that
+		// woke the read would have been read already, so this cannot show
+		// one: the check that no key was typed is the one above.
+		n, _ := pendingConsoleEvents(c.handle())
+		ran <- n
+		return writeAtPrompt("woken\n", nil)(w)
+	})
+	select {
+	case n := <-ran:
+		if n != 0 {
+			t.Errorf("the function ran with %d events in the console, want none", n)
+		}
+	case <-time.After(2 * time.Second):
+		t.Fatalf("RunAtPrompt did not wake the read, so the wait does not watch the event of D87; the screen is %q",
+			c.screen(t))
+	}
+	if !c.waitFor(t, "woken", 2*time.Second) {
+		t.Fatalf("the function ran, and what it wrote did not show; the screen is %q", c.screen(t))
+	}
+	c.typeKeys(t, "x\r")
+	select {
+	case line := <-done:
+		finished = true
+		if line != "x" {
+			t.Errorf("the line is %q, want %q, so the key after the wake did not arrive", line, "x")
+		}
+	case <-time.After(5 * time.Second):
+		t.Fatalf("the line never came back after the wake, and the screen is %q", c.screen(t))
+	}
+	// The line is drawn again below what the function wrote, with the key
+	// typed after the wake on it. The prompt is the text "$ " and the
+	// default marker "> ".
+	screen := c.screen(t)
+	at := slices.Index(screen, "woken")
+	if at < 0 || at+1 >= len(screen) || screen[at+1] != "$ > x" {
+		t.Errorf("the screen is %q, want a row %q with %q below it", screen, "woken", "$ > x")
+	}
+}
+
+// TestConsoleReleasesTheConsole holds usql issue 508 on a Windows console,
+// as TestConsumerReleasesTheTerminal holds it on a pseudo-terminal. While
+// usql runs a pager through Release, rline reads no key, so the pager gets
+// every key that is typed, and it gets the console in the mode that the
+// console had before rline, not in raw mode. The child runs three times,
+// because the reporter saw the first pager behave and the later ones not.
+// After each, the next entry is read as typed.
+//
+// The child reads key events from the console, as a pager does on Windows.
+// It reads the input of the console, not the file that Release gives it,
+// because on Windows a program reads keys from the console input and writes
+// to the screen. So the test also holds that Release gives the file that the
+// Session writes to.
+func TestConsoleReleasesTheConsole(t *testing.T) {
+	t.Setenv("TERM", "")
+	if err := os.Unsetenv("TERM"); err != nil {
+		t.Fatal(err)
+	}
+	c := openTestConsole(t, "Release for usql issue 508")
+	var before uint32
+	if err := windows.GetConsoleMode(c.handle(), &before); err != nil {
+		t.Fatalf("reading the mode of the console: %v", err)
+	}
+	history := filepath.Join(t.TempDir(), "history")
+	cons := newConsumer(t, history, []Option{WithStdin(c.in), WithStdout(c.out)})
+	if !cons.p.Interactive() {
+		t.Fatal("rline does not edit on the console, so it takes no key that a child could miss")
+	}
+	type childStart struct {
+		mode uint32
+		same bool
+	}
+	started, got := make(chan childStart, 1), make(chan string, 1)
+	cons.child = func(tty *os.File) error {
+		var mode uint32
+		err := windows.GetConsoleMode(c.handle(), &mode)
+		started <- childStart{mode: mode, same: tty == c.out}
+		if err != nil {
+			got <- ""
+			return fmt.Errorf("reading the mode of the console: %w", err)
+		}
+		var line []rune
+		for {
+			var record inputRecord
+			var n uint32
+			if err := readConsoleInput(c.handle(), &record, 1, &n); err != nil {
+				got <- string(line)
+				return err
+			}
+			if record.eventType != keyEvent {
+				continue
+			}
+			// A key that comes up is not read, as a pager does not read it.
+			// The Enter that ran \! comes up after rline has read it.
+			ev := record.asKeyEvent()
+			if ev.keyDown == 0 || ev.unicodeChar == 0 {
+				continue
+			}
+			line = append(line, rune(ev.unicodeChar))
+			if ev.virtualKeyCode == vkReturn {
+				break
+			}
+		}
+		got <- string(line)
+		return nil
+	}
+	cons.start()
+	t.Cleanup(func() {
+		// Ctrl-D on an empty line ends the input, and with it the loop.
+		c.typeKeys(t, "\x04")
+		select {
+		case <-cons.done:
+		case <-time.After(5 * time.Second):
+			t.Error("the read loop did not end at Ctrl-D")
+		}
+		_ = cons.p.Close()
+	})
+	next := func() consumerEvent {
+		t.Helper()
+		select {
+		case ev := <-cons.events:
+			return ev
+		case <-time.After(5 * time.Second):
+			t.Fatalf("no entry came back, and the screen is %q", c.screen(t))
+		}
+		return consumerEvent{}
+	}
+	// The rows of the screen are read without their trailing spaces, so
+	// the prompt "(nc)=> " is looked for without its space.
+	if !c.waitFor(t, "=>", 2*time.Second) {
+		t.Fatalf("no prompt was drawn, and the screen is %q", c.screen(t))
+	}
+	const keys = "0123456789\r"
+	for run := 1; run <= 3; run++ {
+		c.typeKeys(t, `\!`+"\r")
+		select {
+		case st := <-started:
+			if st.mode != before {
+				t.Errorf("run %d: the child got the console in mode %#x, want the mode from before rline, %#x",
+					run, st.mode, before)
+			}
+			if !st.same {
+				t.Errorf("run %d: Release gave the child another file than the one the Session writes to", run)
+			}
+		case <-time.After(5 * time.Second):
+			t.Fatalf("run %d: the child did not start, and the screen is %q", run, c.screen(t))
+		}
+		c.typeKeys(t, keys)
+		select {
+		case line := <-got:
+			if line != keys {
+				t.Errorf("run %d: the child read %q, want every key, %q", run, line, keys)
+			}
+		case <-time.After(5 * time.Second):
+			t.Fatalf("run %d: the child read none of %q, so something else took the keys", run, keys)
+		}
+		if ev := next(); ev.err != nil {
+			t.Fatalf(`run %d: \! gave %v`, run, ev.err)
+		}
+		c.typeKeys(t, "select 1;\r")
+		if ev := next(); ev.err != nil || ev.entry != "select 1;" {
+			t.Errorf("run %d: after the child the entry is %q, %v, want %q", run, ev.entry, ev.err, "select 1;")
+		}
+	}
+	if cons.released != 3 {
+		t.Errorf("Release ran the child %d times, want 3", cons.released)
 	}
 }

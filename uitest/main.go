@@ -72,7 +72,7 @@ func run(termName, sessName, outDir string, update, keep, visible, video, vnc bo
 	if err := platformReady(); err != nil {
 		return err
 	}
-	bin, err := buildDemo()
+	bins, err := buildDemo()
 	if err != nil {
 		return err
 	}
@@ -110,8 +110,11 @@ func run(termName, sessName, outDir string, update, keep, visible, video, vnc bo
 			if sessName != "" && s.Name != sessName {
 				continue
 			}
+			if s.Terminal != "" && s.Terminal != t.Name {
+				continue
+			}
 			fmt.Printf("== %s / %s\n", t.Name, s.Name)
-			res, err := runOne(bin, t, s, outDir, keep)
+			res, err := runOne(bins, t, s, outDir, keep)
 			if err != nil {
 				fmt.Printf("   failed: %v\n", err)
 				failed = append(failed, t.Name+"/"+s.Name)
@@ -142,28 +145,45 @@ type result struct {
 	errPath  string
 }
 
-// buildDemo builds the example program, which is what gets driven. It is
-// built rather than go run so that the terminal's child is the demo itself
-// and not a toolchain that compiles for a second and then execs.
-func buildDemo() (string, error) {
+// programs are the paths of the example programs that the sessions type
+// into, built for this run.
+type programs struct {
+	sql, bash string
+}
+
+// buildDemo builds the example programs, which are what gets driven. They
+// are built rather than go run so that the terminal's child is the program
+// itself and not a toolchain that compiles for a second and then execs.
+func buildDemo() (programs, error) {
+	var p programs
 	dir, err := os.MkdirTemp("", "uitest-bin")
 	if err != nil {
-		return "", fmt.Errorf("making a directory for the demo: %w", err)
+		return p, fmt.Errorf("making a directory for the demo: %w", err)
 	}
-	bin := filepath.Join(dir, "rline-demo")
-	if isWindows {
-		bin += ".exe"
+	for _, b := range []struct {
+		path *string
+		name string
+		pkg  string
+	}{
+		{&p.sql, "rline-demo", "./_examples/sql"},
+		{&p.bash, "rline-bash", "./_examples/bash"},
+	} {
+		bin := filepath.Join(dir, b.name)
+		if isWindows {
+			bin += ".exe"
+		}
+		cmd := exec.Command("go", "build", "-o", bin, b.pkg)
+		cmd.Stderr = os.Stderr
+		if err := cmd.Run(); err != nil {
+			return p, fmt.Errorf("building %s: %w", b.pkg, err)
+		}
+		*b.path = bin
 	}
-	cmd := exec.Command("go", "build", "-o", bin, "./_examples/sql")
-	cmd.Stderr = os.Stderr
-	if err := cmd.Run(); err != nil {
-		return "", fmt.Errorf("building the demo: %w", err)
-	}
-	return bin, nil
+	return p, nil
 }
 
 // runOne opens the terminal, types the session into it, and photographs it.
-func runOne(bin string, t Terminal, s Session, outDir string, keep bool) (result, error) {
+func runOne(bins programs, t Terminal, s Session, outDir string, keep bool) (result, error) {
 	var res result
 	dir := filepath.Join(outDir, t.Name)
 	if err := os.MkdirAll(dir, 0o755); err != nil {
@@ -203,14 +223,34 @@ func runOne(bin string, t Terminal, s Session, outDir string, keep bool) (result
 	// has to be unique, since matching a shared app id like
 	// "org.gnome.Terminal" would find the person's own windows and type into
 	// one of them.
+	cols, rows := s.Cols, s.Rows
+	if cols == 0 || rows == 0 {
+		cols, rows = Cols, Rows
+	}
+	winCols, winRows = cols, rows
+	prog, err := programArgs(bins, s, absLog, home)
+	if err != nil {
+		return res, err
+	}
+	// The program starts in the home of the run. A terminal picks the
+	// working directory of its child itself. kitty gave the directory that
+	// uitest ran in, so the SQL example kept its history file in the root
+	// of the repository, and the next run read it back.
 	inner := []string{"/bin/sh", "-c",
-		fmt.Sprintf("printf '\033]0;%s\007'; exec %q -log %q", appID, bin, absLog)}
-	argv := t.Args(Cols, Rows, inner)
+		fmt.Sprintf("printf '\033]0;%s\007'; cd %s && exec %s", appID, shellJoinWords([]string{home}), shellJoinWords(prog))}
+	argv := t.Args(cols, rows, inner)
 	cmd := exec.Command(argv[0], argv[1:]...)
 	// Copied rather than appended to. current.env is shared by every run,
 	// and append would write into its backing array when it has room, so the
 	// second terminal could inherit the first one's HOME.
 	cmd.Env = append(append([]string(nil), current.env...), "HOME="+home, "TERM=xterm-256color")
+	if t.Setup != nil {
+		env, err := t.Setup(home)
+		if err != nil {
+			return res, fmt.Errorf("preparing %s: %w", t.Name, err)
+		}
+		cmd.Env = append(cmd.Env, env...)
+	}
 
 	// Whatever the terminal itself says is kept. It goes to a window that
 	// closes when the run ends, so without this a complaint from the
@@ -224,6 +264,9 @@ func runOne(bin string, t Terminal, s Session, outDir string, keep bool) (result
 	defer errFile.Close()
 	cmd.Stdout, cmd.Stderr = errFile, errFile
 
+	if t.Stop != nil {
+		t.Stop()
+	}
 	if err := cmd.Start(); err != nil {
 		return res, fmt.Errorf("starting %s: %w", t.Name, err)
 	}
@@ -231,6 +274,9 @@ func runOne(bin string, t Terminal, s Session, outDir string, keep bool) (result
 		if cmd.Process != nil {
 			_ = cmd.Process.Kill()
 			_, _ = cmd.Process.Wait()
+		}
+		if t.Stop != nil {
+			t.Stop()
 		}
 	}()
 
@@ -240,6 +286,12 @@ func runOne(bin string, t Terminal, s Session, outDir string, keep bool) (result
 	// going still means it has stopped. That needs nothing from the emulator,
 	// which is what lets the same rule work for all of them.
 	if err := waitForFirstByte(res.logPath, DefaultStart); err != nil {
+		return res, err
+	}
+	// The first byte is not the whole first draw. script(1) writes a line
+	// of its own before bash starts, and a key typed before bash reads the
+	// terminal is echoed by the terminal driver.
+	if err := waitForQuiet(res.logPath, 300*time.Millisecond); err != nil {
 		return res, err
 	}
 	if err := focusWindow(t); err != nil {
@@ -257,6 +309,11 @@ func runOne(bin string, t Terminal, s Session, outDir string, keep bool) (result
 	// is corrected by the next leaves no trace in the final frame. The steps
 	// are numbered so they sort, and they are what -video is for as well.
 	steps := filepath.Join(dir, s.Name)
+	// The pictures of an earlier run go, so that none of them is taken for
+	// a step of this one.
+	if err := os.RemoveAll(steps); err != nil {
+		return res, fmt.Errorf("removing the steps of an earlier run: %w", err)
+	}
 	if err := os.MkdirAll(steps, 0o755); err != nil {
 		return res, fmt.Errorf("making the step directory: %w", err)
 	}
@@ -294,7 +351,11 @@ func runOne(bin string, t Terminal, s Session, outDir string, keep bool) (result
 func sendStep(s Step) error {
 	switch {
 	case s.Cols != 0 && s.Rows != 0:
-		return resizeWindow(s.Cols, s.Rows)
+		if err := resizeWindow(s.Cols, s.Rows); err != nil {
+			return err
+		}
+		winCols, winRows = s.Cols, s.Rows
+		return nil
 	case s.Key != "":
 		return typeKey(s.Key)
 	case s.Text != "":

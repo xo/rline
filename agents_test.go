@@ -337,7 +337,7 @@ var decisionRef = regexp.MustCompile(`(?:([A-Za-z0-9]+)\s+|(U\+))?\bD([1-9][0-9]
 // name. A reference to one of those names the repository first.
 var otherRepositories = map[string]bool{
 	"dbmeta": true, "dbimp": true, "usql": true, "dburl": true, "tblfmt": true,
-	"transit": true,
+	"transit": true, "hail": true,
 }
 
 // TestEveryDecisionReferenceExists makes sure that a bare decision number in a
@@ -538,7 +538,8 @@ func matchesAny(t *testing.T, ctxts []build.Context, path string) bool {
 }
 
 // TestNoSystemCallsUnderWASIP2 checks that rline compiles for WASI preview 2
-// with TinyGo, which CI cannot build (D95). TinyGo builds that target as
+// with TinyGo (D95). Only the job tinygo in CI has TinyGo (D115), and this
+// test names the file at fault on every system. TinyGo builds that target as
 // GOOS=linux and GOARCH=arm, with the build tag wasip2, and
 // golang.org/x/sys/unix does not compile there. So no file that the target
 // takes can import it, and the files for a system with no terminal must

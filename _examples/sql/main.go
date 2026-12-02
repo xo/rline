@@ -19,10 +19,14 @@
 // The arrow keys and Tab move through the menu, a digit or Enter takes a word,
 // and Esc closes it.
 //
-// Pass -vi to edit with vi's keys, and -log to record everything read and
-// written, which is the way to see what was drawn without watching it happen.
-// The log is a log/slog handler, and byteLog below writes it in the form that
-// uitest compares.
+// Pass -vi to edit with vi's keys, -inputrc to read an inputrc file, and -log
+// to record everything read and written, which is the way to see what was
+// drawn without watching it happen. The log is a log/slog handler, and byteLog
+// below writes it in the form that uitest compares.
+//
+// \color prints a row with a background color that the markup leaves open.
+// The color must stop at the end of the text, and the rows below it must have
+// no background. uitest types it, and a person looks at the screen.
 package main
 
 import (
@@ -57,6 +61,7 @@ func main() {
 func run() error {
 	logPath := flag.String("log", "", "record the session to this file")
 	vi := flag.Bool("vi", false, "edit with vi keys, as set -o vi does in bash")
+	inputrcFile := flag.String("inputrc", "", "read this inputrc file")
 	flag.Parse()
 
 	opts := []rline.Option{
@@ -71,6 +76,9 @@ func run() error {
 		// run from. The name is in .gitignore for the same reason.
 		rline.WithHistoryFile(historyFile),
 		rline.WithHistoryLimit(rline.DefaultHistoryEntries),
+	}
+	if *inputrcFile != "" {
+		opts = append(opts, rline.WithInputrcFile(*inputrcFile))
 	}
 	if *logPath != "" {
 		f, err := os.Create(*logPath)
@@ -164,6 +172,15 @@ func run() error {
 			// Echoed on purpose, so that what Password collected can be
 			// checked against what was typed. A real program would not.
 			_, _ = fmt.Fprintf(p, "password was %q (%d bytes)\n", pw, len(pw))
+			continue
+		}
+		if last == `\color` {
+			// The tag is not closed, so the background is still on when the
+			// line ends. The markup writer must turn it off before the
+			// newline, or a terminal fills the next row with it when the
+			// screen scrolls (backlog item 20).
+			_, _ = fmt.Fprintln(out, "[on ansi-blue]This background is left open, and stops here.")
+			_, _ = fmt.Fprintln(out, "This row has no background.")
 			continue
 		}
 		if text == "" || isQuit(last) {

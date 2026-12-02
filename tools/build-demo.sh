@@ -18,13 +18,20 @@ if [ ! -f "$src/src/isocline.c" ]; then
   exit 1
 fi
 
+# With CC=x86_64-w64-mingw32-gcc the demo is built for Windows, and gcc adds
+# .exe to the name. The recordings on Windows are made from it (D135).
+name=example
+case "${CC:-gcc}" in
+*mingw*) name=example.exe ;;
+esac
+
 mkdir -p "$out"
 # No -Wall. The unity build reports every unused static function, which is
 # inherent to including all sources into one translation unit.
 ${CC:-gcc} -std=c99 -O2 \
   -I"$src/include" \
-  -o "$out/example" \
+  -o "$out/$name" \
   "$src/src/isocline.c" \
   "$src/test/example.c"
 
-echo "built $out/example"
+echo "built $out/$name"

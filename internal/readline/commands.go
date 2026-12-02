@@ -47,8 +47,8 @@ func init() {
 		"delete-char":             deleteChar,
 		"backward-delete-char":    backwardDeleteChar,
 		"kill-line":               killLine,
-		"backward-kill-line":      func(l *Line, _ call) { l.kill(0, l.point) },
-		"unix-line-discard":       func(l *Line, _ call) { l.kill(0, l.point) },
+		"backward-kill-line":      killToStart,
+		"unix-line-discard":       killToStart,
 		"kill-whole-line":         func(l *Line, _ call) { l.point = 0; l.kill(0, len(l.buf)) },
 		"kill-word":               killWord,
 		"backward-kill-word":      func(l *Line, c call) { killWord(l, call{count: -c.count}) },
@@ -64,9 +64,9 @@ func init() {
 		// Changing text.
 		"transpose-chars": transposeChars,
 		"transpose-words": transposeWords,
-		"upcase-word":     func(l *Line, c call) { l.caseWords(c.count, upcase) },
-		"downcase-word":   func(l *Line, c call) { l.caseWords(c.count, downcase) },
-		"capitalize-word": func(l *Line, c call) { l.caseWords(c.count, capitalize) },
+		"upcase-word":     func(l *Line, c call) { l.caseWords(c.count, (*Line).upcase) },
+		"downcase-word":   func(l *Line, c call) { l.caseWords(c.count, (*Line).downcase) },
+		"capitalize-word": func(l *Line, c call) { l.caseWords(c.count, (*Line).capitalize) },
 
 		// The numeric argument.
 		"digit-argument": func(l *Line, c call) {
@@ -99,6 +99,7 @@ func init() {
 		},
 		"exchange-point-and-mark": func(l *Line, _ call) {
 			l.point, l.mark = min(l.mark, len(l.buf)), l.point
+			l.activateRegion(true)
 		},
 
 		// History.
@@ -127,8 +128,14 @@ func init() {
 
 		// Commands that act on keys rather than text.
 		"abort": func(l *Line, _ call) { l.ding() },
+		// readline runs what the key in lower case is bound to after the
+		// same prefix, so M-C runs M-c (D112). The probe recorded it.
 		"do-lowercase-version": func(l *Line, c call) {
-			l.Key(key.Code(unicode.ToLower(rune(c.key))))
+			prefix := l.seqKeys[:max(len(l.seqKeys)-1, 0)]
+			for _, k := range prefix {
+				l.dispatch(k)
+			}
+			l.dispatch(key.Code(unicode.ToLower(rune(c.key))))
 		},
 		// Drawing is the renderer's, so these change nothing in the line.
 		"clear-screen":          func(*Line, call) {},
@@ -168,7 +175,8 @@ func bracketedPasteBegin(l *Line, _ call) {
 // Paste puts text into the line at the cursor, as readline puts a bracketed
 // paste: as text, whatever the keys in it are bound to. A carriage return
 // becomes a line feed. The mark goes to the start of the text and the cursor
-// to its end, and undo takes the whole paste back in one step.
+// to its end, and undo takes the whole paste back in one step. The text is
+// the active region until the next command (D107).
 func (l *Line) Paste(text string) {
 	if l.undo.open == nil {
 		l.undo.begin()
@@ -178,6 +186,7 @@ func (l *Line) Paste(text string) {
 	start := l.point
 	l.insert(start, b)
 	l.mark, l.point = start, start+len(b)
+	l.activateRegion(false)
 }
 
 // moveChars moves the cursor n characters, forward when n is positive. It
@@ -296,7 +305,7 @@ func backwardDeleteChar(l *Line, c call) {
 	// In overwrite mode the characters become spaces, and the cursor moves
 	// back over them.
 	if l.overwrite {
-		l.replace(start, l.point, bytes.Repeat([]byte(" "), utf8.RuneCount(l.buf[start:l.point])))
+		l.replace(start, l.point, bytes.Repeat([]byte(" "), l.charCount(start, l.point)))
 		l.point = start
 		return
 	}
@@ -337,6 +346,17 @@ func unixWordRubout(l *Line, c call) {
 		return
 	}
 	l.kill(start, l.point)
+}
+
+// killToStart kills from the start of the line to the cursor, as
+// backward-kill-line and unix-line-discard do. At the start of the line it
+// rings the bell, as bash 5.3 rang it.
+func killToStart(l *Line, _ call) {
+	if l.point == 0 {
+		l.ding()
+		return
+	}
+	l.kill(0, l.point)
 }
 
 // deleteHorizontalSpace deletes the spaces and tabs around the cursor.
@@ -380,36 +400,29 @@ func yankPop(l *Line, _ call) {
 	l.mark, l.point = start, start+len(text)
 }
 
-// yankLastArg inserts the last word of the previous history line. Run again
-// at once, it replaces that word with the last word of the line before.
+// yankLastArg inserts the last word of the previous history line, or the
+// word that an argument picks, as yank-nth-arg picks it. Run again at once,
+// it replaces that word with the same word of the line before. A negative
+// argument to a run that follows turns the walk around, toward newer lines,
+// and the walk stops at the newest line. These follow the recordings of
+// readline 8.3.
 func yankLastArg(l *Line, c call) {
-	back := 1
-	if l.last == "yank-last-arg" {
-		back = l.lastArgBack + 1
-		l.remove(l.lastArgStart, l.lastArgEnd)
-		l.point = l.lastArgStart
+	if l.last != "yank-last-arg" {
+		l.lastArgBack, l.lastArgDir = 0, 1
+		l.lastArgWord, l.lastArgPicked = c.count, c.explicit
+		l.lastArgStart, l.lastArgEnd = l.point, l.point
+	} else if c.explicit && c.count < 0 {
+		l.lastArgDir = -l.lastArgDir
 	}
-	ws, ok := l.previousWords(back)
-	if !ok || len(ws) == 0 {
-		l.ding()
-		return
+	l.remove(l.lastArgStart, l.lastArgEnd)
+	l.point = l.lastArgStart
+	l.lastArgEnd = l.lastArgStart
+	l.lastArgBack = max(1, l.lastArgBack+l.lastArgDir)
+	ws, ok := l.previousWords(l.lastArgBack)
+	n := len(ws) - 1
+	if l.lastArgPicked {
+		n = wordIndex(l.lastArgWord, len(ws))
 	}
-	word := ws[len(ws)-1]
-	if c.explicit && c.count >= 0 && c.count < len(ws) {
-		word = ws[c.count]
-	}
-	start := l.point
-	l.insert(start, []byte(word))
-	l.point = start + len(word)
-	l.mark = start
-	l.lastArgStart, l.lastArgEnd, l.lastArgBack = start, l.point, back
-}
-
-// yankNthArg inserts word n of the previous history line, counting from 0,
-// where n is the argument and 1 without one.
-func yankNthArg(l *Line, c call) {
-	ws, ok := l.previousWords(1)
-	n := c.count
 	if !ok || n < 0 || n >= len(ws) {
 		l.ding()
 		return
@@ -417,36 +430,69 @@ func yankNthArg(l *Line, c call) {
 	start := l.point
 	l.insert(start, []byte(ws[n]))
 	l.point = start + len(ws[n])
+	l.mark = start
+	l.lastArgEnd = l.point
 }
 
-// transposeChars drags the character before the cursor forward over the one
-// at the cursor, and moves the cursor past both. At the end of the line it
-// swaps the two characters before the cursor.
-func transposeChars(l *Line, _ call) {
-	if l.point >= len(l.buf) {
-		if l.point == 0 {
-			l.ding()
-			return
-		}
-		mid := l.prevChar(l.point)
-		start := l.prevChar(mid)
-		if start == mid {
-			l.ding()
-			return
-		}
-		a := l.remove(start, mid)
-		l.insert(start+(l.point-mid), a)
+// yankNthArg inserts word n of the previous history line, counting from 0,
+// where n is the argument and 1 without one. A negative n counts back from
+// the last word, so that -1 is the word before it, as readline 8.3 does.
+func yankNthArg(l *Line, c call) {
+	ws, ok := l.previousWords(1)
+	n := wordIndex(c.count, len(ws))
+	if !ok || n < 0 || n >= len(ws) {
+		l.ding()
 		return
+	}
+	start := l.point
+	l.insert(start, []byte(ws[n]))
+	l.point = start + len(ws[n])
+	l.mark = start
+}
+
+// wordIndex turns the argument of yank-nth-arg into the index of a word of
+// a line of count words.
+func wordIndex(arg, count int) int {
+	if arg < 0 {
+		return count - 1 + arg
+	}
+	return arg
+}
+
+// transposeChars drags the character before the cursor forward over the
+// next count characters, or to the end of the line when fewer are left, and
+// moves the cursor past it. At the end of the line it swaps the two
+// characters before the cursor, whatever the count but zero. Away from the
+// end, a count of zero or less changes nothing, as readline's manual says
+// and readline 8.3 does.
+func transposeChars(l *Line, c call) {
+	n := c.count
+	if n == 0 {
+		return
+	}
+	if l.point >= len(l.buf) {
+		if l.point == 0 || l.prevChar(l.point) == 0 {
+			l.ding()
+			return
+		}
+		l.point = l.prevChar(l.point)
+		n = 1
 	}
 	if l.point == 0 {
 		l.ding()
 		return
 	}
+	// A negative count takes the character out and puts it back where it
+	// was, so the line does not change, and undo has a step for it, as in
+	// readline 8.3.
 	start := l.prevChar(l.point)
-	end := l.nextChar(l.point)
-	a := l.remove(start, l.point)
-	l.insert(start+(end-l.point), a)
-	l.point = end
+	ch := l.remove(start, l.point)
+	pos := start
+	for ; n > 0 && pos < len(l.buf); n-- {
+		pos = l.nextChar(pos)
+	}
+	l.insert(pos, ch)
+	l.point = pos + len(ch)
 }
 
 // transposeWords swaps the word before the cursor with the word after it,
@@ -472,7 +518,7 @@ func transposeWords(l *Line, _ call) {
 // caseWords rewrites the next n words with fn and moves past them. With a
 // negative count it rewrites the words before the cursor and leaves the
 // cursor where it is.
-func (l *Line) caseWords(n int, fn func([]byte) []byte) {
+func (l *Line) caseWords(n int, fn func(*Line, []byte) []byte) {
 	if n < 0 {
 		start := l.wordsFrom(l.point, n)
 		l.changeCase(start, l.point, fn)
@@ -488,26 +534,79 @@ func (l *Line) caseWords(n int, fn func([]byte) []byte) {
 }
 
 // upcase returns text in upper case.
-func upcase(text []byte) []byte { return bytes.ToUpper(text) }
+func (l *Line) upcase(text []byte) []byte {
+	if l.singleByte() {
+		return asciiCase(text, unicode.ToUpper)
+	}
+	return utf8Case(text, unicode.ToUpper)
+}
 
 // downcase returns text in lower case.
-func downcase(text []byte) []byte { return bytes.ToLower(text) }
+func (l *Line) downcase(text []byte) []byte {
+	if l.singleByte() {
+		return asciiCase(text, unicode.ToLower)
+	}
+	return utf8Case(text, unicode.ToLower)
+}
+
+// utf8Case maps each character of UTF-8 in text with fn. A byte that is not
+// part of a character stays as it is, as readline 8.3 keeps it. Go's
+// bytes.ToUpper reads such a byte as U+FFFD and writes the three bytes of
+// U+FFFD in its place.
+func utf8Case(text []byte, fn func(rune) rune) []byte {
+	out := make([]byte, 0, len(text))
+	for i := 0; i < len(text); {
+		r, n := utf8.DecodeRune(text[i:])
+		if r == utf8.RuneError && n == 1 {
+			out = append(out, text[i])
+		} else {
+			out = utf8.AppendRune(out, fn(r))
+		}
+		i += n
+	}
+	return out
+}
+
+// asciiCase maps each ASCII byte of text with fn, and keeps every other byte
+// as it is. When each byte is one character, rline cannot read the case of a
+// byte above 0x7f, which belongs to the locale (D111).
+func asciiCase(text []byte, fn func(rune) rune) []byte {
+	out := make([]byte, len(text))
+	for i, b := range text {
+		if b < utf8.RuneSelf {
+			b = byte(fn(rune(b)))
+		}
+		out[i] = b
+	}
+	return out
+}
 
 // capitalize returns text with the first letter or digit of its word in
 // upper case and the rest of the word in lower case.
-func capitalize(text []byte) []byte {
+func (l *Line) capitalize(text []byte) []byte {
 	var out []byte
 	first := true
-	for _, r := range string(text) {
+	for i := 0; i < len(text); {
+		r, n := utf8.DecodeRune(text[i:])
+		if l.singleByte() {
+			r, n = byteRune(text[i]), 1
+		}
 		switch {
-		case !isWord(r):
+		case !l.isWord(r):
 		case first:
 			r = unicode.ToUpper(r)
 			first = false
 		default:
 			r = unicode.ToLower(r)
 		}
-		out = utf8.AppendRune(out, r)
+		// A byte that is not part of a character of UTF-8 stays, as
+		// readline keeps it.
+		if (r > unicode.MaxASCII && l.singleByte()) || (r == utf8.RuneError && n == 1) {
+			out = append(out, text[i])
+		} else {
+			out = utf8.AppendRune(out, r)
+		}
+		i += n
 	}
 	return out
 }

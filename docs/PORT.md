@@ -238,7 +238,11 @@ It also reaches one layer up, calling `editLine` rather than
 the key loop, because what the caller is told apart from the text — the line
 ended, the input ended — is a mapping of its own and was not covered.
 
-The markup parser has no fuzz test yet.
+`FuzzMarkup` fuzzes the markup parser. It has no C to compare with, so it
+holds what is true of any markup: no panic, no tag left open, one attribute
+for each byte of text, and escaped text read back as the text. Its first run
+found that a zero byte put every attribute after it one byte out. The C ends
+its string at a zero byte, and the port now ends the markup there too.
 
 Pin the Unicode version that the width tables use. The golden files change when
 that version changes.
@@ -259,14 +263,47 @@ the C has it. The corpora stay as tests, and this list records each place
 where rline now does something else. Each departure carries a comment where
 the code makes it.
 
+A brace inside quotes does not count when braces are matched, as in
+readline's blink-matching-paren (D116). The C counts it, so in
+`select ')' from t where (a)` it drew the `)` in the string as an error.
+The corpus of the C holds no quote, so it still matches.
+`text.FindMatchingBrace` and `highlightMatchBraces` carry the comment.
+
+A closing brace goes with the nearest open brace of its own kind when braces
+are matched, and braces of other kinds do not count, as in readline's
+blink-matching-paren (D117). The C matches the braces of every kind on one
+stack. So in `( [ )` the C finds no match and draws the `[` as an error, and
+rline matches the `)` with the `(`. In the corpus of the C, the lines `([)]`
+and `{[(])}` depart, for the sets of braces that hold more than one kind.
+`TestHighlightMatchesC` leaves those lines out and counts them.
+`text.FindMatchingBrace` and `highlightMatchBraces` carry the comment.
+
+rline draws the line again as soon as the size of the terminal changes, as
+bash 5.3 draws its line on SIGWINCH. The C only notes the change in its
+handler of SIGWINCH. Its read starts again after the signal, because the
+handler is installed with `SA_RESTART`, so the C draws at the next key. The
+session `resize` of `internal/capture` records the C, and
+`TestExampleFollowsTheCOnAResize` compares rline's example with it. The
+screen after each change of size departs, and the screen after the next key
+is the same as the C's. The edit loop in `prompt.go` carries the comment.
+
+A resize while the question before a list waits draws the line again over
+the question, as bash 5.3 does (D136). After y, bash writes the list from
+the cursor in the line, so on a line of several rows the list goes over the
+rows below the cursor. rline goes down to the last row of the line first,
+as Ken chose on 2026-12-02, so the line stays whole. This is a departure
+from bash, not from the C, which has no such question.
+`TestAResizeAtTheQuestionDrawsTheLineAsBash` adds the move down to the
+bytes of bash in the one case that shows it, and the answered case of the
+edit loop in `prompt.go` carries the comment.
+
 One departure is over a behaviour rather than a fault, and is the only one.
 `ReadLine` answers `ErrInterrupted` when the user presses Ctrl-C or Ctrl-G,
 where the C clears the line and hands back an empty string that no caller can
 tell from Enter on an empty line. usql cannot work without that distinction.
 Ken decided for the program over the C. See "What rline offers usql" in USQL.md.
-`WithKeepInterrupted(true)` departs further, and only when a program asks:
-the line stays on the screen with `^C` after it, where the C erases it
-(D52).
+rline departs further, and follows bash: the line stays on the screen with
+`^C` where the cursor is, where the C erases it (D122).
 
 The QUTF-8 decoder refuses the byte pair `0xED 0x80`, which encodes U+D000 to
 U+D03F. Those are ordinary characters. The test that refuses UTF-16 surrogate
@@ -300,6 +337,13 @@ more keys wait, as readline skips its redisplay while typeahead is pending
 (D67). The highlighter runs in the draw, so a paste without bracketed paste
 calls it once, not once for each character. The recorded sessions send one
 key at a time, so none of them changes.
+
+bash 5.3 draws the steps of some commands even while keys wait. Esc 1 5
+shows `(arg: 1)` before `(arg: 15)`, and a search typed ahead shows its
+prompt after each character. rline draws once, when no more keys wait,
+because the highlighter runs in each draw (D125). The screen ends the
+same, and only the bytes differ. This departs from bash, and the C draws
+after every key.
 
 isocline goes back to the left edge of the row for each draw, so a prompt
 drawn after output that did not end its row draws over that output at the
@@ -354,6 +398,12 @@ The decoder departs from `tty.c` in seven places, and
    when its window gets and loses the focus, once a program asked for focus
    reports and did not turn them off. isocline reads them as PageUp and F3,
    so a switch of windows ran a command (D68). An inputrc file can bind them.
+   `ESC [ O` ends at the O. isocline takes that O as a second start byte,
+   as Linux sends `ESC [ [`, and waits for one more byte. That byte is the
+   next key, which comes much later, so a focus out ate the key after it,
+   and `ESC [ I` after it put `[I` into the line. bash 5.3 reads each
+   notification and each key after it apart. The L5 test
+   `TestConsumerReadsFocusAsNoKey` found it.
 6. Ctrl and a letter is the control character, without Shift. A terminal
    that reports keys as CSI u sends `ESC [ 97 ; 5 u` for Ctrl-A, which
    isocline reads as `a` with ctrl, which nothing binds (D68).
@@ -374,10 +424,23 @@ buffer as it goes and writes the terminating zero only once it succeeds, so a
 failure leaves bytes there that are not a string. No caller may read them, and
 `term.c` does not.
 
-There is no `setlocale` in Go, so `localeIsUTF8` reads `LC_ALL`, `LC_CTYPE`
+There is no `setlocale` in Go, so `localeOf` reads `LC_ALL`, `LC_CTYPE`
 and `LANG` in the order that `setlocale` reads them, and applies the same
-test. An environment that sets none of them leaves the locale at `C`, which
-the C code counts as UTF-8.
+test for UTF-8. An environment that sets none of them leaves the locale at
+`C`. The C code counts `C` as UTF-8. rline counts `C` and `POSIX` as
+locales of ASCII, as readline does, where a byte above 0x7f is a key with
+Meta and is shown in octal (D112). `TestLocaleOf` holds this.
+
+On a terminal that does not send UTF-8, each byte is one character of the
+line: every walker of the line, the redraw and the word commands read it
+so (D111). The C reads such bytes as UTF-8, so two of them that form a
+character of UTF-8 are one character there. `ReadLine` returns the line as
+it was typed. The C returns what `fromutf8` gives, which drops such a
+character. No corpus of the C replays a terminal that does not send UTF-8
+through the editor, so no corpus changed. The functions of `internal/text`
+that the corpora call read UTF-8 as before.
+`TestEachByteIsACharacterWithoutUTF8` and
+`TestALineWithoutUTF8ComesBackAsTyped` hold this.
 
 A completion with an empty display shows its replacement. The C code keeps an
 absent display apart from an empty one, and shows the empty one, which draws a
@@ -400,6 +463,31 @@ completion wraps is handed the word, and the wrapper takes the word away, so
 `Add` takes nothing more there. `AddCandidate` with no `DeleteBefore` and no
 `Suffix` is `ic_add_completion`, and the tests that compare with the C use
 it.
+
+The decoder waits for the rest of a key sequence as readline waits (D98).
+The C waits 100 ms, 200 ms on macOS, for the byte after an escape, and 10 ms
+for each byte after that, so the Delete key with its bytes 30 ms apart
+became other keys. rline asks the line how long to wait: in emacs mode a
+lone escape waits for the next byte, in vi insert mode it waits
+`keyseq-timeout`, and each byte after `ESC [` or `ESC O` waits until it
+comes. No corpus records a wait, because the cases are fed with nothing
+waiting, so every corpus still matches. A wake from `RunAtPrompt` or a
+change of size ends a wait of `keyseq-timeout` as though it ran out, and a
+wait until the next byte goes on after it, as bash 5.3 does with SIGWINCH.
+
+`ReadLine` adds the line to the history if it keeps it (D99). The C
+replaces the entry that stands for the line with the line, which takes out
+every earlier copy of the line, and then removes the line when it is
+shorter than two bytes or Ctrl-C gave it up. So a line of
+one character that was in the history, from the file, went out of it when
+it was typed again. A line keeps its text on Ctrl-C (D52, D122), and the
+same took an earlier copy of it out. The history
+corpus calls `update` and not `ReadLine`, so it still matches.
+
+With `WithHistoryControl`, `ReadLine` adds a line of one character too, as
+bash does, where the C adds only a line of two bytes or more (D103).
+Without the option, the rule of the C holds. No corpus gives
+`WithHistoryControl`, so every corpus still matches.
 
 The Windows function keys F11 and F12 are sent as vt codes 23 and 24, where
 the C sends 13 and 14. This is the one place the port cannot be faithful,
@@ -445,6 +533,102 @@ difference. The port keeps the signed order.
 The cause is the ABI, not the architecture. Apple's arm64 ABI specifies signed
 `char`. The Linux AArch64 ABI makes it unsigned. So a Linux arm64 host would
 produce a different corpus, and that case is untested.
+
+A prompt that is as wide as the terminal or wider wraps onto rows of its own.
+The C counts only the rows of the text, so each draw starts one row lower
+than the last one and leaves its rows on the screen. rline counts the rows of
+the prompt as readline does: in the draw, in the move to the end of a
+finished line, in a resize and in the list of every completion. A prompt
+that ends at the edge has a space and a carriage return after it, as bash 5.3
+writes, so that the cursor goes to the row below it.
+`TestAPromptWiderThanTheTerminal` holds the screens that bash showed. The
+list of every completion also starts on the first row of the line, where the
+C starts it on the row of the cursor, and the line below the list has its
+prompt again (D90). No corpus has a prompt that wide, or that list from a
+line of more than one row (item 84 of the backlog).
+
+The prompt of a row after the first, the continuation marker or a prompt of
+`WithRowPrompt`, wraps in the same way when it is as wide as the terminal
+or wider, and rline counts its rows too, where the C does not (item 106 of
+the backlog). A line taller than the terminal shows the same rows while the
+cursor stays among them, as bash 5.3 shows them. The C shows the rows that
+end with the row of the cursor after each key, and rline does that only
+when the cursor leaves the rows on the screen. A prompt with more rows than
+the terminal is drawn without the rows of it above the screen (item 105 of
+the backlog). The corpus of the C still matches.
+
+isocline does not edit when `TERM` is `dumb`, `cons25`, `emacs` or empty,
+and its corpus says so. rline decides as bash 5.3 does (D119). It edits
+with escape sequences for `cons25`, edits in one row that scrolls sideways
+for `dumb` and for an empty `TERM`, and does not edit for `emacs` or inside
+Emacs. `testdata/term-delta.txt` lists the lines of `testdata/term.txt` that
+change, and `termKindOf` in `term.go` carries the comment.
+
+isocline writes `ESC [m` when it starts. rline writes it only when it edits
+with escape sequences, so that a program that rline does not edit for, or
+that runs on a dumb terminal, writes nothing that it did not write itself
+(D120). The `Quiet` field of `termOptions` carries the comment, and the
+corpora of the C, which make a terminal without it, still match.
+
+On a dumb terminal, readline counts the row in bytes, and cuts a character
+of UTF-8 in two at the edge of the row. bash 5.3 wrote `\xe4>` for the first
+byte of 中 and the mark. rline counts columns there and keeps each character
+whole (D119). This departs from bash, not from the C, and `dumbWindow` in
+`dumb.go` carries the comment.
+
+With horizontal-scroll-mode, bash 5.3 uses every column of the terminal for
+the row after the first resize, and one column less before it. rline keeps
+the row one column narrower than the terminal after a resize too, as bash
+keeps it on a dumb terminal (D126). Ken chose this on 2026-12-01 (D132).
+This departs from bash, not from the C.
+`resizeDumb` in `dumb.go` carries the comment, and
+`TestARowIsDrawnAgainOnAResize` holds it.
+
+bash edits as on a dumb terminal when terminfo has no entry for the name in
+`TERM`, such as `DUMB` or `xterm-kitty` on a host without that entry. rline
+edits with escape sequences there, because they work in nearly every
+terminal, and an entry is often missing over SSH (D123). This departs from
+bash, not from the C. `termKindOf` in `term.go` carries the comment, and
+`TestATerminalWithNoEntryEditsWithEscapeSequences` holds it.
+
+bash also edits as on a dumb terminal when the terminfo entry for `TERM`
+has no sequence that moves the cursor up, such as `glasstty` or `lpr`.
+rline edits with escape sequences there too, for the reason of D123
+(D124). This departs from bash, not from the C. `termKindOf` in `term.go`
+carries the comment, and
+`TestATerminalThatCannotMoveUpEditsWithEscapeSequences` holds it.
+
+The C draws the hint and the completion menu without their styles when
+highlighting and brace matching are both off. rline has no switch for
+highlighting. Before, it read "no highlighter" as "highlighting off", so a
+program with no highlighter and brace matching off showed a plain hint and
+a plain menu. rline now draws the hint and the menu in their styles in
+every case. The corpus of the C draws with no style for the hint and the
+menu, so it still matches. `refreshRows` in `prompt.go` carries the
+comment, and `TestTheHintAndTheMenuKeepTheirStyles` holds it.
+
+The mark at the end of a wrapped row is a left arrow on every system (D114).
+The C draws a return symbol on macOS. The redraws and the menus that every
+system replays, in `testdata/default/`, are recorded on Linux. The recordings
+that macOS had of its own differed from them only in the mark, and were
+removed. So on macOS rline departs from the C in the mark alone.
+`TestRefreshMatchesC` and `TestCompletionMenuMatchesC` say so, and
+`wrapMark` in `prompt.go` carries the comment.
+
+isocline's menu marks a directory with a slash on every system, as
+readline's list does (D127). The C puts the separator of the system after
+the name, which is a backslash on Windows. The recording of the session
+completion on Windows shows `PackageManagement\`, and rline's example shows
+`PackageManagement/`. `exampleDepartures` in
+`internal/capture/screen_test.go` lists the step, and `menuMark` in
+`comp.go` carries the comment.
+
+At the end of the input, `ReadLine` leaves the cursor on the line when
+bracketed paste is off, as readline does (D74, D78). The Windows console has
+no bracketed paste. The C moves below the line first, so on Windows the
+recording of the session ctrl-d shows "done" on the row after the prompt,
+and rline's example shows it after the prompt. `exampleDepartures` lists
+the step, and `readLine` in `prompt.go` carries the comment.
 
 ## The width table
 
@@ -572,8 +756,9 @@ holds `TERM`. The names it means to catch do answer yes, but so does any piece
 of one, such as `umb` or `25|CONS`, and so does an empty `TERM`, because an
 empty string is part of every string. The port kept this until D68. It now
 compares whole names, so a piece of a name is not taken for a dumb terminal.
-An empty `TERM` is still dumb, as readline takes it. `testdata/term-delta.txt`
-lists the lines of `testdata/term.txt` that change.
+Since D119 rline edits on a dumb terminal, as readline does, so the list is
+gone from rline. `testdata/term-delta.txt` lists the lines of
+`testdata/term.txt` that change.
 
 `term_update_ansi16` reads the sixteen palette colors from the Linux console
 with `GIO_CMAP` and then writes them to `ansi256[i]` where `i` steps by three,
@@ -603,10 +788,9 @@ and the port draws nothing there for the same reason.
 
 The mark at the end of a wrapped row is chosen at compile time: a return symbol
 on macOS and a left arrow everywhere else. That is a guess about which glyph a
-terminal is likely to have rather than anything about the system, but the port
-keeps the branch in `sys_darwin.go` and `sys_nondarwin.go`, because the
-recorded sessions are kept per system and each holds the glyph its own C build
-produced.
+terminal is likely to have rather than anything about the system. The port
+kept the branch until D114, and now draws the left arrow on every system. See
+"Known departures from the C code".
 
 ### editline_completion.c
 
@@ -624,6 +808,15 @@ unreachable within one drawing of the menu; the only way to reach it is a
 resize between two reads that makes the menu narrower than the selection it
 already holds, and then the menu previews an entry it is not showing. Since
 D68 the port previews only an entry that the menu shows.
+
+`edit_completion_menu` closes the menu when a read returns no key. A signal
+ends the wait with no key, and a resize sends one. The port waits with
+`poll`, and Go's runtime sends a signal to preempt a goroutine, so the wait
+can end with no resize and no key. The menu then closed, and the digit typed
+next went into the line instead of picking an entry. A test of the SQL
+example failed on macOS in CI that way. Now `menuKey` keeps the menu open
+and draws it again when no key came, which also fits it to a new width
+after a resize.
 
 The same function clears the completions in the Escape branch and again at
 the end, and nothing between the two reads them, so the first call does
@@ -648,6 +841,17 @@ no help at all, because C can tell an absent string from an empty one. Go
 cannot, so both read as no help, the same conflation `completions_get_display`
 already forced on the display. It is only reachable by a completer that offers
 an empty help on purpose.
+
+`completions_apply_longest_prefix` compares the completions byte by byte,
+and cuts the shared start at 256 bytes. Either can end it inside a character
+of UTF-8. From "日本" and "日曜" the C puts in "日" and the first byte of the
+next character, and the line then holds half a character. readline ends the
+shared start at a whole character, and bash 5.3 puts in "日". The port ends
+it at the last whole character too. `TestTabEndsAtAWholeCharacter` holds what
+bash put in. `TestCompletionsPort` reads the one recorded case that the C
+cuts so, at 256 bytes, as the port answers it, and says why. The cases of
+`testdata/default/generate-completions.txt` hold no such pair. The first
+recording of it did, and that is how the fault was found.
 
 ### Found by running it
 
@@ -775,6 +979,11 @@ old one or the new one and never a half-written one. Truncating first means a
 failure part way through leaves the file shorter than it was, with nothing to
 say so.
 
+A program that is killed between the write and the rename leaves the
+temporary file. Each save removes such files when they are more than an
+hour old, and only those whose names `os.CreateTemp` makes from the pattern
+of the save (D105). The C writes no temporary file, so it leaves none.
+
 `O_APPEND` instead of `O_TRUNC` was the first thing suggested, and it does
 not work with a save that writes the whole list each time: measured, three
 saves of one, two and three entries left a file of six lines rather than
@@ -787,6 +996,21 @@ port dropped that call and created the file 0666, so the mode was whatever
 the umask left. `DefaultHistoryFileMode` is 0600 now, set on the temporary
 file before anything is written into it, so the contents are never readable
 under a wider mode even for an instant. `WithHistoryFileMode` changes it.
+
+The C pushes an empty entry for the line being read, as any other entry,
+so a full list loses its oldest entry each time a line is read, and a list
+with a limit of three keeps two. bash keeps HISTSIZE lines. The port keeps
+no entry for the line in the list, because the walk of `internal/readline`
+holds the place of the line. So the list keeps as many entries as its
+limit, and `TestReadLineKeepsTheHistoryLimit` holds what bash 5.3 kept. A
+test of the config module that typed lines into a Prompt found it.
+
+An entry that `AddHistory` adds from `RunAtPrompt` while a line is read
+goes in before the line, as bash adds what `history -s` gives from a trap
+at its prompt. Up then finds it. While the port still kept the empty entry,
+the entry went in after it and came out in its place when the line ended,
+and the empty entry stayed in the history. `TestAddHistoryAtThePrompt` and
+`TestSetHistoryAsBash` hold what bash 5.3 did.
 
 ### What the C exposes and the port does not
 
@@ -819,9 +1043,10 @@ so the line holds the byte itself. Two such bytes that happen to form a valid
 UTF-8 sequence therefore become one character in the line: nothing afterwards
 can tell them from a character that was typed, and `decodeFromLocale` drops
 them on the way back to a terminal that does not read UTF-8. Latin-1 "Ã©" is
-an example, being the UTF-8 for "é". The port keeps the hole, and
-`TestBytesThatLookLikeUTF8AreMergedIntoOne` records it so that fixing it is a
-deliberate change rather than a surprise.
+an example, being the UTF-8 for "é". Ken chose on 2026-11-30 to fix it,
+with option A of D111 in [PLAN.md](PLAN.md): on such a terminal each byte
+is one character, and the buffer keeps the bytes as they are.
+`TestEachByteIsACharacterWithoutUTF8` holds the fix.
 
 ### tty.c
 

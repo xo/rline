@@ -17,10 +17,19 @@ var Sessions = []Session{
 		},
 	},
 	{
-		Name:  "completion",
-		About: "complete a prefix with the Tab key",
+		// The C demo completes the last word from the names of files in
+		// three folders, and from its own list of words. A word that
+		// starts with a slash names its folder, and /dev/null is no folder
+		// on any Unix system, so no file completes there. The list of the
+		// demo starts its word after the last slash, so p completes from
+		// the list alone, whatever folders the machine holds. On Windows
+		// the path is not absolute, and names no folder below the three
+		// roots of the demo on a machine as it is installed.
+		Name:    "completion-words",
+		About:   "complete a word from the list of the demo with the Tab key",
+		Systems: []string{"linux", "darwin", "windows"},
 		Steps: []Step{
-			{Send: "p"},
+			{Send: "/dev/null/p"},
 			{Send: KeyTab},
 			{Send: KeyEnter},
 			{Send: "exit" + KeyEnter},
@@ -147,6 +156,24 @@ var Sessions = []Session{
 		Steps: []Step{
 			{Send: "kept" + KeyEnter},
 			{Send: CtrlD},
+		},
+	},
+	{
+		// Windows does not record this session, because RecordScreens
+		// cannot change the size of a console (backlog item 144).
+		Name:    "resize",
+		About:   "narrow the terminal under a line, widen it again, then send the line",
+		Systems: []string{"linux", "darwin"},
+		Steps: []Step{
+			{Send: "abcdefghij klmnopqrst uvwxyz0123 456789ABCD EFGHIJ"},
+			{Cols: 40},
+			{Send: CtrlE},
+			{Cols: 30},
+			{Send: CtrlE},
+			{Cols: 80},
+			{Send: CtrlE},
+			{Send: KeyEnter},
+			{Send: "exit" + KeyEnter},
 		},
 	},
 	{

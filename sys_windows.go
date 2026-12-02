@@ -95,13 +95,6 @@ type tty struct {
 	origMode   uint32
 	rawEnabled bool
 
-	// outHandle is the console being written to, and origOutMode how it was
-	// set up, kept only when this turned the escape sequence flag on and so
-	// has something to put back.
-	outHandle   windows.Handle
-	origOutMode uint32
-	outChanged  bool
-
 	// pending holds the bytes of the sequence built from the last key event,
 	// in the order they are to be read.
 	pending []byte
@@ -187,139 +180,78 @@ func openTTY(fd int) (*tty, error) {
 }
 
 // close puts the console back the way it was.
-func (d *tty) close() error {
-	d.endRaw()
-	if d.woken != 0 {
-		_ = windows.CloseHandle(d.woken)
-		d.woken = 0
+func (ty *tty) close() error {
+	ty.endRaw()
+	if ty.woken != 0 {
+		_ = windows.CloseHandle(ty.woken)
+		ty.woken = 0
 	}
 	return nil
 }
 
 // wake makes a wait for a key return with no key (D87).
-func (d *tty) wake() bool {
-	return d.woken != 0 && windows.SetEvent(d.woken) == nil
+func (ty *tty) wake() bool {
+	return ty.woken != 0 && windows.SetEvent(ty.woken) == nil
 }
 
 // waitConsole waits up to ms milliseconds for a console event or a wake. It
 // reports whether an event is there to read.
-func (d *tty) waitConsole(ms uint32) bool {
-	if d.woken == 0 {
-		res, err := windows.WaitForSingleObject(d.handle, ms)
+func (ty *tty) waitConsole(ms uint32) bool {
+	if ty.woken == 0 {
+		res, err := windows.WaitForSingleObject(ty.handle, ms)
 		return err == nil && res == windows.WAIT_OBJECT_0
 	}
-	res, err := windows.WaitForMultipleObjects([]windows.Handle{d.handle, d.woken}, false, ms)
+	res, err := windows.WaitForMultipleObjects([]windows.Handle{ty.handle, ty.woken}, false, ms)
 	return err == nil && res == windows.WAIT_OBJECT_0
 }
 
 // startRaw puts the console into the mode that delivers keys one at a time.
-func (d *tty) startRaw() error {
-	d.mu.Lock()
-	defer d.mu.Unlock()
-	if d.rawEnabled {
+func (ty *tty) startRaw() error {
+	ty.mu.Lock()
+	defer ty.mu.Unlock()
+	if ty.rawEnabled {
 		return nil
 	}
-	if err := windows.GetConsoleMode(d.handle, &d.origMode); err != nil {
+	if err := windows.GetConsoleMode(ty.handle, &ty.origMode); err != nil {
 		return fmt.Errorf("reading the console mode: %w", err)
 	}
-	if err := windows.SetConsoleMode(d.handle, rawConsoleMode); err != nil {
+	if err := windows.SetConsoleMode(ty.handle, rawConsoleMode); err != nil {
 		return fmt.Errorf("putting the console into raw mode: %w", err)
 	}
-	if err := d.startOutputEscapes(); err != nil {
-		// Put the input back rather than leave the console half changed.
-		_ = windows.SetConsoleMode(d.handle, d.origMode)
-		return err
-	}
-	d.rawEnabled = true
-	return nil
-}
-
-// consoleOutput returns the console that output goes to, and how it is set
-// up. It reports false when the output is not a console at all, which is not
-// an error: it means the output was redirected.
-func consoleOutput() (windows.Handle, uint32, bool) {
-	h, err := windows.GetStdHandle(windows.STD_OUTPUT_HANDLE)
-	if err != nil {
-		return 0, 0, false
-	}
-	var mode uint32
-	if windows.GetConsoleMode(h, &mode) != nil {
-		return 0, 0, false
-	}
-	return h, mode, true
-}
-
-// startOutputEscapes makes sure the console reads the escape sequences that
-// are written to it.
-//
-// The port has no Windows branch in term.go: it writes escape sequences on
-// every system and needs the console to read them, where the C instead
-// carries several hundred lines that turn them into console calls. This is
-// what stands in for those lines, and it is not a precaution: the flag is
-// off by default on an ordinary Windows 11 console when the output is
-// attached to it, and without this the editor would draw its escape
-// sequences on the screen as text. That was measured rather than assumed.
-//
-// The flag belongs to the console rather than to the process, so another
-// handle in this program or another program sharing the console can clear
-// it. Hence asking each time rather than once.
-//
-// A console that refuses the flag would be one where the C emulation would
-// have been needed. That fails here, loudly, rather than printing the escape
-// sequences to the user. No such console has been found: the one measured
-// accepts the flag even when it starts with it off.
-func (d *tty) startOutputEscapes() error {
-	h, mode, ok := consoleOutput()
-	if !ok {
-		// The output is going to a file or a pipe rather than a console, so
-		// the escape sequences go with it the same as on any other system
-		// and there is nothing to turn on.
-		return nil
-	}
-	if mode&enableVirtualTerminalProcessing != 0 {
-		return nil // already on, so there is nothing to put back either
-	}
-	if err := windows.SetConsoleMode(h, mode|enableVirtualTerminalProcessing); err != nil {
-		return fmt.Errorf("this console will not read escape sequences, and rline writes them: %w", err)
-	}
-	d.outHandle, d.origOutMode, d.outChanged = h, mode, true
+	ty.rawEnabled = true
 	return nil
 }
 
 // endRaw puts the console back the way it was.
-func (d *tty) endRaw() {
-	d.mu.Lock()
-	defer d.mu.Unlock()
-	if !d.rawEnabled {
+func (ty *tty) endRaw() {
+	ty.mu.Lock()
+	defer ty.mu.Unlock()
+	if !ty.rawEnabled {
 		return
 	}
-	if err := windows.SetConsoleMode(d.handle, d.origMode); err != nil {
+	if err := windows.SetConsoleMode(ty.handle, ty.origMode); err != nil {
 		return
 	}
-	if d.outChanged {
-		_ = windows.SetConsoleMode(d.outHandle, d.origOutMode)
-		d.outChanged = false
-	}
-	d.rawEnabled = false
+	ty.rawEnabled = false
 }
 
 // readByte returns the next byte of the sequence built from a key event,
 // reading another event when the last one has been used up.
-func (d *tty) readByte(timeout time.Duration) (byte, bool) {
-	if b, ok := d.takePending(); ok {
+func (ty *tty) readByte(timeout time.Duration) (byte, bool) {
+	if b, ok := ty.takePending(); ok {
 		return b, true
 	}
-	d.waitForKey(timeout)
-	return d.takePending()
+	ty.waitForKey(timeout)
+	return ty.takePending()
 }
 
 // takePending returns the next byte already built, if there is one.
-func (d *tty) takePending() (byte, bool) {
-	if len(d.pending) == 0 {
+func (ty *tty) takePending() (byte, bool) {
+	if len(ty.pending) == 0 {
 		return 0, false
 	}
-	b := d.pending[0]
-	d.pending = d.pending[1:]
+	b := ty.pending[0]
+	ty.pending = ty.pending[1:]
 	return b, true
 }
 
@@ -327,39 +259,39 @@ func (d *tty) takePending() (byte, bool) {
 //
 // A zero byte ends it and everything from there is dropped, which is what the
 // C code does by measuring the sequence with strlen.
-func (d *tty) push(s string) {
+func (ty *tty) push(s string) {
 	if n := text.LimitToLength(s); n > 0 {
-		d.pending = append(d.pending, s[:n]...)
+		ty.pending = append(ty.pending, s[:n]...)
 	}
 }
 
 // waitForKey reads console events until one turns into something to read, or
 // until the wait runs out. A negative timeout waits for as long as it takes.
-func (d *tty) waitForKey(timeout time.Duration) {
-	for len(d.pending) == 0 {
-		if timeout >= 0 && !d.inputWaiting(&timeout) {
+func (ty *tty) waitForKey(timeout time.Duration) {
+	for len(ty.pending) == 0 {
+		if timeout >= 0 && !ty.inputWaiting(&timeout) {
 			return
 		}
 		if timeout < 0 {
 			// The wait watches for a wake too, which returns with no key
 			// (D87).
-			if count, err := pendingConsoleEvents(d.handle); err == nil && count == 0 && !d.waitConsole(windows.INFINITE) {
+			if count, err := pendingConsoleEvents(ty.handle); err == nil && count == 0 && !ty.waitConsole(windows.INFINITE) {
 				return
 			}
 		}
 		var record inputRecord
 		var read uint32
-		if err := readConsoleInput(d.handle, &record, 1, &read); err != nil || read != 1 {
+		if err := readConsoleInput(ty.handle, &record, 1, &read); err != nil || read != 1 {
 			return
 		}
-		d.handleEvent(&record)
+		ty.handleEvent(&record)
 	}
 }
 
 // inputWaiting reports whether an event is there to be read, waiting up to
 // timeout for one and taking what it waited off the timeout.
-func (d *tty) inputWaiting(timeout *time.Duration) bool {
-	count, err := pendingConsoleEvents(d.handle)
+func (ty *tty) inputWaiting(timeout *time.Duration) bool {
+	count, err := pendingConsoleEvents(ty.handle)
 	if err != nil {
 		return false
 	}
@@ -371,7 +303,7 @@ func (d *tty) inputWaiting(timeout *time.Duration) bool {
 	}
 	start := time.Now()
 	ms := uint32(*timeout / time.Millisecond)
-	if !d.waitConsole(ms) {
+	if !ty.waitConsole(ms) {
 		return false
 	}
 	*timeout -= time.Since(start)
@@ -383,9 +315,9 @@ func (d *tty) inputWaiting(timeout *time.Duration) bool {
 
 // handleEvent turns one console event into bytes to be read, if it is a key
 // press that means anything.
-func (d *tty) handleEvent(record *inputRecord) {
+func (ty *tty) handleEvent(record *inputRecord) {
 	if record.eventType == windowBufferSizeEvent {
-		d.resized.Store(true)
+		ty.resized.Store(true)
 		return
 	}
 	if record.eventType != keyEvent {
@@ -424,49 +356,49 @@ func (d *tty) handleEvent(record *inputRecord) {
 
 	chr := uint32(ev.unicodeChar)
 	if chr == 0 {
-		d.pushVirtualKey(mods, ev.virtualKeyCode)
+		ty.pushVirtualKey(mods, ev.virtualKeyCode)
 		return
 	}
 	switch {
 	case chr >= 0xD800 && chr <= 0xDBFF:
 		// The first half of a character above U+FFFF. Keep it until the
 		// second half arrives.
-		d.surrogate = chr - 0xD800
+		ty.surrogate = chr - 0xD800
 		return
 	case chr >= 0xDC00 && chr <= 0xDFFF:
-		chr = (d.surrogate << 10) + (chr - 0xDC00) + 0x10000
-		d.surrogate = 0
+		chr = (ty.surrogate << 10) + (chr - 0xDC00) + 0x10000
+		ty.surrogate = 0
 	}
-	d.push(csiUnicodeSequence(mods, chr))
+	ty.push(csiUnicodeSequence(mods, chr))
 }
 
 // pushVirtualKey turns a key with no character of its own into a sequence.
 // A key with no rule here is ignored, which is what happens to shift and the
 // other keys that only modify.
-func (d *tty) pushVirtualKey(mods key.Code, virt uint16) {
+func (ty *tty) pushVirtualKey(mods key.Code, virt uint16) {
 	switch virt {
 	case vkUp:
-		d.push(csiXtermSequence(mods, 'A'))
+		ty.push(csiXtermSequence(mods, 'A'))
 	case vkDown:
-		d.push(csiXtermSequence(mods, 'B'))
+		ty.push(csiXtermSequence(mods, 'B'))
 	case vkRight:
-		d.push(csiXtermSequence(mods, 'C'))
+		ty.push(csiXtermSequence(mods, 'C'))
 	case vkLeft:
-		d.push(csiXtermSequence(mods, 'D'))
+		ty.push(csiXtermSequence(mods, 'D'))
 	case vkEnd:
-		d.push(csiXtermSequence(mods, 'F'))
+		ty.push(csiXtermSequence(mods, 'F'))
 	case vkHome:
-		d.push(csiXtermSequence(mods, 'H'))
+		ty.push(csiXtermSequence(mods, 'H'))
 	case vkDelete:
-		d.push(csiVTSequence(mods, 3))
+		ty.push(csiVTSequence(mods, 3))
 	case vkPrior:
-		d.push(csiVTSequence(mods, 5))
+		ty.push(csiVTSequence(mods, 5))
 	case vkNext:
-		d.push(csiVTSequence(mods, 6))
+		ty.push(csiVTSequence(mods, 6))
 	case vkTab:
-		d.push(csiUnicodeSequence(mods, uint32(key.Tab)))
+		ty.push(csiUnicodeSequence(mods, uint32(key.Tab)))
 	case vkReturn:
-		d.push(csiUnicodeSequence(mods, uint32(key.Enter)))
+		ty.push(csiUnicodeSequence(mods, uint32(key.Enter)))
 	default:
 		// The function keys are numbered in three runs.
 		//
@@ -492,7 +424,7 @@ func (d *tty) pushVirtualKey(mods key.Code, virt uint16) {
 			vtcode = 23 + uint32(virt-vkF11)
 		}
 		if vtcode > 0 {
-			d.push(csiVTSequence(mods, vtcode))
+			ty.push(csiVTSequence(mods, vtcode))
 		}
 	}
 }
@@ -500,18 +432,18 @@ func (d *tty) pushVirtualKey(mods key.Code, virt uint16) {
 // resizeEvent reports whether the window changed size since the last call.
 // The console always reports these once raw mode is on, so unlike the Unix
 // side there is no case where it has to guess.
-func (d *tty) resizeEvent() bool {
-	return d.resized.Swap(false)
+func (ty *tty) resizeEvent() bool {
+	return ty.resized.Swap(false)
 }
 
 // asyncStop makes a waiting read return, by putting a ctrl+c into the input
 // of the console as a key going down and then coming up.
-func (d *tty) asyncStop() bool {
+func (ty *tty) asyncStop() bool {
 	var events [2]inputRecord
 	events[0] = makeKeyEventRecord(byte(key.CtrlC), true)
 	events[1] = makeKeyEventRecord(byte(key.CtrlC), false)
 	var written uint32
-	if err := writeConsoleInput(d.handle, &events[0], 2, &written); err != nil {
+	if err := writeConsoleInput(ty.handle, &events[0], 2, &written); err != nil {
 		return false
 	}
 	return written == 2
@@ -649,6 +581,100 @@ func pendingConsoleEvents(console windows.Handle) (uint32, error) {
 		return 0, err //nolint:wrapcheck // nothing to add
 	}
 	return count, nil
+}
+
+// --------------------------------------------------------------------------
+// The console that rline writes to.
+
+// outputMode is the console that rline writes to, and the mode that it had
+// before rline turned on escape sequences for it.
+//
+// rline writes escape sequences on every system, and a console has to be
+// told to read them. Without the flag it draws them as text. The flag is
+// off by default on a Windows 11 console that a program writes to, and that
+// was measured, not assumed. The C does not need this, because it can turn
+// each sequence into console calls itself, in several hundred lines of
+// term.c. rline has no such lines, so it turns the flag on.
+//
+// The flag is for the handle that rline writes to, which is the file that
+// WithStdout gives, and not always the standard output. It is on from New to
+// Close, so that markup that a program writes before the first read and
+// between reads is read too. The C does the same: it turns the flag on at
+// the first output in color, and turns it off only when it ends.
+type outputMode struct {
+	// mu guards the mode, because Close can run while a read goes on.
+	mu sync.Mutex
+
+	// handle is the console.
+	handle windows.Handle
+
+	// orig is the mode that the console had before rline changed it. It is
+	// kept only while changed is set, and changed says that there is a mode
+	// to put back.
+	orig    uint32
+	changed bool
+}
+
+// newOutputMode returns the console that f is, or nil when f is not a
+// console, such as a file or a pipe. Escape sequences that go to a file go
+// as they are, as on any other system, so there is nothing to turn on.
+func newOutputMode(f *os.File) *outputMode {
+	if f == nil {
+		return nil
+	}
+	h := windows.Handle(f.Fd())
+	var mode uint32
+	if windows.GetConsoleMode(h, &mode) != nil {
+		return nil
+	}
+	return &outputMode{handle: h}
+}
+
+// ensure makes sure that the console reads the escape sequences that are
+// written to it. A nil outputMode has nothing to do.
+//
+// The flag belongs to the console and not to the process, so another
+// handle, or another program on the same console, can turn it off. So each
+// read asks again, and not only New.
+//
+// A console that refuses the flag is an error, and not a console that gets
+// the escape sequences as text. No such console was found: the console
+// that was measured takes the flag even when it starts with it off.
+func (om *outputMode) ensure() error {
+	if om == nil {
+		return nil
+	}
+	om.mu.Lock()
+	defer om.mu.Unlock()
+	var mode uint32
+	if err := windows.GetConsoleMode(om.handle, &mode); err != nil {
+		return fmt.Errorf("reading the mode of the console output: %w", err)
+	}
+	if mode&enableVirtualTerminalProcessing != 0 {
+		return nil
+	}
+	if err := windows.SetConsoleMode(om.handle, mode|enableVirtualTerminalProcessing); err != nil {
+		return fmt.Errorf("this console will not read escape sequences, and rline writes them: %w", err)
+	}
+	if !om.changed {
+		om.orig, om.changed = mode, true
+	}
+	return nil
+}
+
+// restore puts back the mode that the console had before ensure changed
+// it. A nil outputMode has nothing to do.
+func (om *outputMode) restore() {
+	if om == nil {
+		return
+	}
+	om.mu.Lock()
+	defer om.mu.Unlock()
+	if !om.changed {
+		return
+	}
+	_ = windows.SetConsoleMode(om.handle, om.orig)
+	om.changed = false
 }
 
 // --------------------------------------------------------------------------

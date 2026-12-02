@@ -12,7 +12,6 @@ import (
 	"syscall"
 	"time"
 
-	"github.com/xo/rline/internal/text"
 	"golang.org/x/sys/unix"
 )
 
@@ -62,8 +61,13 @@ type tty struct {
 	// wakeR and wakeW are a pipe that a read waits on beside the terminal,
 	// so that wake can end the wait from another goroutine (D87). hasWake
 	// says that the pipe was made, and is false in a tty made by hand.
+	// wakeClosed says that close closed the pipe, and wakeMu guards it, so
+	// that a wake from another goroutine, as the watch of SIGWINCH makes,
+	// never writes to a file descriptor that close gave back.
 	wakeR, wakeW int
 	hasWake      bool
+	wakeMu       sync.Mutex
+	wakeClosed   bool
 }
 
 // isTerminal reports whether fd is a terminal. Reading the terminal settings
@@ -148,15 +152,20 @@ var childSignals = []os.Signal{unix.SIGINT, unix.SIGQUIT}
 
 // watchSignals starts listening for a window resize, and gets ready to listen
 // for the signals that end the program.
-func (d *tty) watchSignals() {
-	d.resizeCh = make(chan os.Signal, 1)
-	signal.Notify(d.resizeCh, unix.SIGWINCH)
+func (ty *tty) watchSignals() {
+	ty.resizeCh = make(chan os.Signal, 1)
+	signal.Notify(ty.resizeCh, unix.SIGWINCH)
 	go func() {
 		for {
 			select {
-			case <-d.resizeCh:
-				d.resized.Store(true)
-			case <-d.done:
+			case <-ty.resizeCh:
+				ty.resized.Store(true)
+				// The signal reaches some thread of the program, and not
+				// always the one that waits for a key, so the wait is woken
+				// as RunAtPrompt wakes it. The line is then drawn at once,
+				// as bash 5.3 draws it on SIGWINCH, and not at the next key.
+				ty.wake()
+			case <-ty.done:
 				return
 			}
 		}
@@ -166,13 +175,13 @@ func (d *tty) watchSignals() {
 	// the terminal is in raw mode, which is the only time it has to be put
 	// back before the program goes. startRaw starts the watch and endRaw
 	// stops it. See stopSignals.
-	d.stopCh = make(chan os.Signal, 1)
+	ty.stopCh = make(chan os.Signal, 1)
 	go func() {
 		for {
 			var sig os.Signal
 			select {
-			case sig = <-d.stopCh:
-			case <-d.done:
+			case sig = <-ty.stopCh:
+			case <-ty.done:
 				return
 			}
 			// Put the terminal back, then send the signal again. endRaw
@@ -180,35 +189,38 @@ func (d *tty) watchSignals() {
 			// have done without rline: it reaches the handler the program
 			// set up for it, or takes the default action when there is none.
 			// A program with a handler gets the signal twice.
-			d.endRaw()
+			ty.endRaw()
 			if s, ok := sig.(syscall.Signal); ok {
 				_ = unix.Kill(unix.Getpid(), s)
 			}
 		}
 	}()
 
-	d.watching.Store(true)
+	ty.watching.Store(true)
 }
 
 // close puts the terminal back and stops watching for signals.
-func (d *tty) close() error {
-	d.endRaw()
-	d.stopOnce.Do(func() {
-		signal.Stop(d.resizeCh)
-		signal.Stop(d.stopCh)
-		close(d.done)
-		d.watching.Store(false)
-		if d.hasWake {
-			_ = unix.Close(d.wakeR)
-			_ = unix.Close(d.wakeW)
+func (ty *tty) close() error {
+	ty.endRaw()
+	ty.stopOnce.Do(func() {
+		signal.Stop(ty.resizeCh)
+		signal.Stop(ty.stopCh)
+		close(ty.done)
+		ty.watching.Store(false)
+		ty.wakeMu.Lock()
+		defer ty.wakeMu.Unlock()
+		if ty.hasWake {
+			_ = unix.Close(ty.wakeR)
+			_ = unix.Close(ty.wakeW)
 		}
+		ty.wakeClosed = true
 	})
 	return nil
 }
 
 // openWake makes the pipe that wake writes to. Without it, a read cannot be
 // woken, and what RunAtPrompt asked for waits for the next key.
-func (d *tty) openWake() {
+func (ty *tty) openWake() {
 	var p [2]int
 	if err := unix.Pipe(p[:]); err != nil {
 		return
@@ -217,43 +229,45 @@ func (d *tty) openWake() {
 		unix.CloseOnExec(fd)
 		_ = unix.SetNonblock(fd, true)
 	}
-	d.wakeR, d.wakeW, d.hasWake = p[0], p[1], true
+	ty.wakeR, ty.wakeW, ty.hasWake = p[0], p[1], true
 }
 
 // wake makes a read that waits for a key return with no key (D87).
-func (d *tty) wake() bool {
-	if !d.hasWake {
+func (ty *tty) wake() bool {
+	ty.wakeMu.Lock()
+	defer ty.wakeMu.Unlock()
+	if !ty.hasWake || ty.wakeClosed {
 		return false
 	}
-	_, err := unix.Write(d.wakeW, []byte{0})
+	_, err := unix.Write(ty.wakeW, []byte{0})
 	// A full pipe holds a wake already.
 	return err == nil || errors.Is(err, unix.EAGAIN)
 }
 
 // startRaw puts the terminal into raw mode, so that a key arrives as soon as
 // it is pressed rather than at the end of a line. Calling it twice is safe.
-func (d *tty) startRaw() error {
-	d.mu.Lock()
-	defer d.mu.Unlock()
-	if d.rawEnabled {
+func (ty *tty) startRaw() error {
+	ty.mu.Lock()
+	defer ty.mu.Unlock()
+	if ty.rawEnabled {
 		return nil
 	}
 	// The settings are read again each time, as readline reads them, so that
 	// a change that stty made since the last line is what endRaw puts back,
 	// and what raw mode is built from (D88).
-	if mode, err := unix.IoctlGetTermios(d.fd, termiosGet); err == nil {
-		d.origMode, d.rawMode = *mode, rawModeOf(*mode)
+	if mode, err := unix.IoctlGetTermios(ty.fd, termiosGet); err == nil {
+		ty.origMode, ty.rawMode = *mode, rawModeOf(*mode)
 	}
-	if err := unix.IoctlSetTermios(d.fd, termiosSetDrain, &d.rawMode); err != nil {
+	if err := unix.IoctlSetTermios(ty.fd, termiosSetDrain, &ty.rawMode); err != nil {
 		return fmt.Errorf("putting the terminal into raw mode: %w", err)
 	}
-	d.rawEnabled = true
-	if d.paste {
-		_, _ = unix.Write(d.fd, []byte(pasteOn))
-		d.pasting = true
+	ty.rawEnabled = true
+	if ty.paste {
+		_, _ = unix.Write(ty.fd, []byte(pasteOn))
+		ty.pasting = true
 	}
-	if d.watching.Load() {
-		signal.Notify(d.stopCh, stopSignals...)
+	if ty.watching.Load() {
+		signal.Notify(ty.stopCh, stopSignals...)
 	}
 	return nil
 }
@@ -261,30 +275,30 @@ func (d *tty) startRaw() error {
 // setPaste says whether startRaw turns on bracketed paste mode. endRaw turns
 // it off again, on every path that puts the terminal back, a signal among
 // them.
-func (d *tty) setPaste(on bool) {
-	d.mu.Lock()
-	defer d.mu.Unlock()
-	d.paste = on
+func (ty *tty) setPaste(on bool) {
+	ty.mu.Lock()
+	defer ty.mu.Unlock()
+	ty.paste = on
 }
 
 // endRaw puts the terminal back the way it was.
-func (d *tty) endRaw() {
-	d.mu.Lock()
-	defer d.mu.Unlock()
-	if !d.rawEnabled {
+func (ty *tty) endRaw() {
+	ty.mu.Lock()
+	defer ty.mu.Unlock()
+	if !ty.rawEnabled {
 		return
 	}
 	// The watch stops even when the terminal cannot be put back, because
 	// the signals belong to the program again once raw mode is given up.
-	signal.Stop(d.stopCh)
-	if d.pasting {
-		_, _ = unix.Write(d.fd, []byte(pasteOff))
-		d.pasting = false
+	signal.Stop(ty.stopCh)
+	if ty.pasting {
+		_, _ = unix.Write(ty.fd, []byte(pasteOff))
+		ty.pasting = false
 	}
-	if err := unix.IoctlSetTermios(d.fd, termiosSetDrain, &d.origMode); err != nil {
+	if err := unix.IoctlSetTermios(ty.fd, termiosSetDrain, &ty.origMode); err != nil {
 		return
 	}
-	d.rawEnabled = false
+	ty.rawEnabled = false
 }
 
 // readByte returns the next byte from the terminal. It reports false when
@@ -294,14 +308,14 @@ func (d *tty) endRaw() {
 // A byte that does not arrive leaves nothing behind, which is what the escape
 // decoder needs: it keeps the byte it already had and reads that as alt and
 // that character.
-func (d *tty) readByte(timeout time.Duration) (byte, bool) {
+func (ty *tty) readByte(timeout time.Duration) (byte, bool) {
 	ms := -1
 	if timeout >= 0 {
 		ms = max(int(timeout/time.Millisecond), 0)
 	}
-	fds := []unix.PollFd{{Fd: int32(d.fd), Events: unix.POLLIN}}
-	if d.hasWake {
-		fds = append(fds, unix.PollFd{Fd: int32(d.wakeR), Events: unix.POLLIN})
+	fds := []unix.PollFd{{Fd: int32(ty.fd), Events: unix.POLLIN}}
+	if ty.hasWake {
+		fds = append(fds, unix.PollFd{Fd: int32(ty.wakeR), Events: unix.POLLIN})
 	}
 	n, err := unix.Poll(fds, ms)
 	if err != nil || n < 1 {
@@ -314,7 +328,7 @@ func (d *tty) readByte(timeout time.Duration) (byte, bool) {
 		// key unless one is there too (D87).
 		var buf [64]byte
 		for {
-			if n, err := unix.Read(d.wakeR, buf[:]); n <= 0 || err != nil {
+			if n, err := unix.Read(ty.wakeR, buf[:]); n <= 0 || err != nil {
 				break
 			}
 		}
@@ -322,7 +336,7 @@ func (d *tty) readByte(timeout time.Duration) (byte, bool) {
 			return 0, false
 		}
 	}
-	return d.readNow()
+	return ty.readNow()
 }
 
 // readNow reads one byte, waiting for it if the terminal is set to wait.
@@ -333,48 +347,31 @@ func (d *tty) readByte(timeout time.Duration) (byte, bool) {
 // rather than read again at once, which spun on a full core when a program
 // that ignores SIGHUP lost its terminal. isocline has the same fault, and its
 // pull request 47 is where it was found.
-func (d *tty) readNow() (byte, bool) {
+func (ty *tty) readNow() (byte, bool) {
 	var buf [1]byte
-	n, err := unix.Read(d.fd, buf[:])
+	n, err := unix.Read(ty.fd, buf[:])
 	if err == nil && n == 1 {
 		return buf[0], true
 	}
 	if !errors.Is(err, unix.EINTR) && !errors.Is(err, unix.EAGAIN) {
-		d.ended.Store(true)
+		ty.ended.Store(true)
 	}
 	return 0, false
 }
 
 // inputEnded reports whether a read found that the input ended.
-func (d *tty) inputEnded() bool { return d.ended.Load() }
+func (ty *tty) inputEnded() bool { return ty.ended.Load() }
 
 // resizeEvent reports whether the window changed size since the last call.
 //
 // It answers yes when nothing is watching for the signal, because then there
 // is no way to tell, and redrawing a line that did not need it costs less
 // than leaving a line drawn at the wrong width.
-func (d *tty) resizeEvent() bool {
-	if !d.watching.Load() {
+func (ty *tty) resizeEvent() bool {
+	if !ty.watching.Load() {
 		return true
 	}
-	return d.resized.Swap(false)
-}
-
-// localeIsUTF8 reports whether the locale says the input is UTF-8.
-//
-// The C code calls setlocale, which Go has no equivalent for, so this reads
-// the same environment variables that setlocale reads, in the same order, and
-// applies the same test. An environment that names none of them leaves the
-// locale at "C", which the C code counts as UTF-8.
-func localeIsUTF8() bool {
-	loc := "C"
-	for _, name := range []string{"LC_ALL", "LC_CTYPE", "LANG"} {
-		if v := os.Getenv(name); v != "" {
-			loc = v
-			break
-		}
-	}
-	return text.ContainsFold(loc, "UTF-8") || text.ContainsFold(loc, "utf8") || text.CompareFold(loc, "C") == 0
+	return ty.resized.Swap(false)
 }
 
 // openDecoder opens the terminal on fd and returns a keyDecoder reading it.
@@ -386,7 +383,7 @@ func openDecoder(fd int) (*keyDecoder, error) {
 	}
 	t := newDecoder(d)
 	t.ctrl = d
-	t.isUTF8 = localeIsUTF8()
+	t.isUTF8, t.cLocale = localeOf(os.Getenv)
 	t.baud = outputSpeed(&d.origMode)
 	return t, nil
 }

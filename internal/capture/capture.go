@@ -8,13 +8,14 @@
 // isocline produces the first transcripts, and the Go port must reproduce them
 // byte for byte.
 //
-// Only Linux records sessions today. On every other platform Record returns
-// ErrUnsupported. macOS needs a pseudo-terminal opened with posix_openpt.
-// Windows has no pseudo-terminal device file, so it needs a pseudo console,
-// which it creates with CreatePseudoConsole.
+// Linux and macOS record the bytes of a session with Record. Windows records
+// the screen of a console after each step with RecordScreens, because the
+// bytes that a Windows console passes on change with timing (D135). On every
+// other platform both return ErrUnsupported.
 package capture
 
 import (
+	"slices"
 	"time"
 )
 
@@ -36,7 +37,16 @@ const (
 	// ErrNoSteps is returned when a session carries no input.
 	ErrNoSteps Error = "no steps"
 
-	// ErrUnsupported is returned by Record on a platform that cannot record.
+	// ErrBadRecording is returned for a recording of screens that
+	// ParseScreens cannot read.
+	ErrBadRecording Error = "bad recording"
+
+	// ErrUnknownKey is returned when the bytes of a step hold a sequence
+	// that RecordScreens cannot type as a key.
+	ErrUnknownKey Error = "unknown key"
+
+	// ErrUnsupported is returned by Record or RecordScreens on a platform
+	// that cannot record that way.
 	ErrUnsupported Error = "unsupported"
 )
 
@@ -118,6 +128,11 @@ type Session struct {
 	Quiet time.Duration
 	Limit time.Duration
 
+	// Systems are the values of runtime.GOOS that hold a recording of the
+	// session. Empty means every system that records. A new session names
+	// the systems that recorded it, until a person records it on the others.
+	Systems []string
+
 	// Start is the longest to wait for the program's first byte, before the
 	// quiet rule takes over.
 	//
@@ -133,11 +148,30 @@ type Session struct {
 
 // Step is one chunk of input, and the quiet period that follows it.
 type Step struct {
+	// Cols and Rows change the size of the terminal before Send is written,
+	// when either is not zero. A zero one keeps the size that it had. The
+	// system sends SIGWINCH to the program when the size changes, as it does
+	// when a person resizes the window of a terminal.
+	Cols int
+	Rows int
+
 	// Send holds the bytes to write to the terminal.
 	Send string
 
 	// Wait overrides the quiet period of the session for this step.
 	Wait time.Duration
+
+	// Answer is the longest to wait for the first byte that the program
+	// writes after this step, before the quiet period takes over. Zero
+	// means the quiet period.
+	//
+	// The quiet period alone cannot tell a program that has finished from
+	// one that has not started to answer. On a slow machine the next step
+	// is then sent too early, and a key that the program reads by time,
+	// such as Escape, joins the key after it. A step that the program
+	// always answers sets Answer long, so that the next step waits for
+	// the answer.
+	Answer time.Duration
 }
 
 // Transcript is a recorded session.
@@ -156,6 +190,11 @@ type Transcript struct {
 
 // Exchange is one chunk of input and everything the program wrote in answer.
 type Exchange struct {
+	// Cols and Rows are the size that the step changed the terminal to, or
+	// zero when the step did not change it.
+	Cols int
+	Rows int
+
 	// Send holds the bytes that went to the program.
 	Send []byte
 
@@ -172,14 +211,30 @@ func (t *Transcript) Bytes() []byte {
 	return out
 }
 
+// RecordedOn reports whether the system goos holds a recording of the
+// session.
+func (s Session) RecordedOn(goos string) bool {
+	return len(s.Systems) == 0 || slices.Contains(s.Systems, goos)
+}
+
+// Resizes reports whether a step of the session changes the size of the
+// terminal.
+func (s Session) Resizes() bool {
+	return slices.ContainsFunc(s.Steps, Step.resizes)
+}
+
+// resizes reports whether the step changes the size of the terminal.
+func (st Step) resizes() bool {
+	return st.Cols != 0 || st.Rows != 0
+}
+
 // withDefaults returns a copy of s with every zero limit filled in.
 //
-// Only Record calls this, and Record records on Linux and macOS alone, so a
+// Record calls this on Linux and macOS, and RecordScreens on Windows, so a
 // build for any other system has no caller for it. The unused linter is told
-// so here rather than moving the method, because the Windows implementation
-// will call it too.
+// so here rather than moving the method.
 //
-//nolint:unused // used by Record on the systems that can record
+//nolint:unused // used by Record and RecordScreens on the systems that record
 func (s Session) withDefaults() Session {
 	if s.Term == "" {
 		s.Term = DefaultTerm

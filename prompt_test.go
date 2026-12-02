@@ -20,20 +20,16 @@ import (
 // refreshProbePath is where tools/build-probe-refresh.sh puts the probe.
 const refreshProbePath = ".build/probe-refresh"
 
-// refreshCorpusPath returns where the recordings this build compares against
-// live.
+// refreshCorpusPath is where the redraws recorded from the C are kept.
 //
-// This corpus is split, unlike the others, because the redraw has a compile
-// time branch in it: the mark at the end of a wrapped row is a return symbol
-// on macOS and a left arrow everywhere else, and 336 of the 1584 recorded
-// redraws contain it.
-//
-// The split is by that branch and not by the system. Keying it on the system
-// would be finer than the thing it stands for, and would demand a separate
-// recording from every system that compiles the same branch. Windows and Linux
-// draw the same glyph, so they share one set, and only macOS needs its own.
+// Every system replays the same recording, which is made on Linux. The C on
+// macOS draws a return symbol at the end of a wrapped row, where it draws a
+// left arrow everywhere else, and 336 of the 1584 redraws hold that mark.
+// rline draws the left arrow on every system (D114), so on macOS it departs
+// from what the C draws there. Before D114 macOS had a recording of its own in
+// testdata/darwin/.
 func refreshCorpusPath() string {
-	return filepath.Join("testdata", corpusVariant, "refresh.txt")
+	return filepath.Join("testdata", "default", "refresh.txt")
 }
 
 // The settings the probe redraws under.
@@ -51,6 +47,10 @@ var (
 
 // TestRefreshMatchesC replays the script that tools/probe-refresh.c runs and
 // checks that the port draws the same bytes and leaves the same state.
+//
+// The recording is from the C on Linux. On macOS the C draws a return symbol
+// at the end of a wrapped row, and rline departs from it there: it draws the
+// left arrow that this recording holds on every system (D114).
 func TestRefreshMatchesC(t *testing.T) {
 	if *update {
 		refreshRegenerate(t)
@@ -58,12 +58,10 @@ func TestRefreshMatchesC(t *testing.T) {
 	path := refreshCorpusPath()
 	b, err := os.ReadFile(path)
 	if err != nil {
-		t.Fatalf("no recordings for the %q build: %v\n"+
-			"Record them on a machine that compiles the same wrap mark, which "+
-			"for %q means macOS and otherwise means anything but macOS, and "+
-			"that has a C compiler:\n"+
+		t.Fatalf("no recordings of the redraw: %v\n"+
+			"Record them on Linux with a C compiler:\n"+
 			"  ./tools/build-probe-refresh.sh && go test . -run TestRefreshMatchesC -update",
-			corpusVariant, err, corpusVariant)
+			err)
 	}
 	want := strings.Split(strings.TrimRight(string(b), "\n"), "\n")
 	got := refreshReplay(t)
@@ -171,18 +169,16 @@ func refreshReplay(t *testing.T) []string {
 
 // refreshRegenerate runs the C probe and writes the corpus.
 //
-// It refuses to run anywhere but Linux and macOS. The "default" set is shared
-// by every system that is not macOS, so a system that recorded it would
-// overwrite the recording the others compare against. Today that cannot happen
-// by accident, because the probe opens a pseudo-terminal and so builds nowhere
-// else, but that is a property of the probe rather than a decision, and it
-// stays true only until someone writes a probe that does not need one.
+// It refuses to run anywhere but Linux. Every system compares against the
+// one recording, so a recording made anywhere else would overwrite it. On
+// macOS the C draws a different mark at the end of a wrapped row, so a
+// recording from there would not match what rline draws (D114).
 func refreshRegenerate(t *testing.T) {
 	t.Helper()
-	if runtime.GOOS != "linux" && runtime.GOOS != "darwin" {
-		t.Fatalf("refusing to record on %s: the %q recordings are shared with "+
-			"other systems, and only linux and darwin may write them",
-			runtime.GOOS, corpusVariant)
+	if runtime.GOOS != "linux" {
+		t.Fatalf("refusing to record on %s: every system replays the one "+
+			"recording of the redraw, and only linux may write it (D114)",
+			runtime.GOOS)
 	}
 	if _, err := os.Stat(refreshProbePath); err != nil {
 		t.Fatalf("no probe at %s: run tools/build-probe-refresh.sh", refreshProbePath)
@@ -216,11 +212,11 @@ const (
 // for this build.
 //
 // Three rows of the help name a different key on macOS, and one of them is
-// two rows there rather than one, so the recording is per branch in the same
-// way the redraw is. corpusVariant comes from the same place, beside the wrap
-// mark, so the two cannot disagree about which branch this is.
+// two rows there rather than one, so the recording is per branch. Ken chose
+// to keep the keys of macOS (D114). helpVariant comes from the same place as
+// the keys, so the two cannot disagree about which branch this is.
 func helpCorpusPath() string {
-	return filepath.Join("testdata", corpusVariant, "help.txt")
+	return filepath.Join("testdata", helpVariant, "help.txt")
 }
 
 // TestHelpMatchesC checks the help screen against the C, line by line.
@@ -502,7 +498,7 @@ func countWord(out, word string) int {
 	flat = strings.NewReplacer(
 		"\r", "", "\n", "",
 		"> ", "", "| ", "",
-		"\u2190", "", "\u21b5", "",
+		"\u2190", "",
 	).Replace(flat)
 	return strings.Count(flat, word)
 }

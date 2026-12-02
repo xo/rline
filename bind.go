@@ -113,19 +113,24 @@ func (ev *env) defaultKeymaps() (emacs, viInsert, viCommand *readline.Keymap) {
 }
 
 // readlineHistory returns the history for a line about to be read, oldest
-// first. editLine pushes an empty entry that stands for the line itself, and
-// that one is left out. No other entry is empty, because editLine keeps no
-// line shorter than two bytes.
+// first. The line itself is not in the history while it is read, and goes
+// in when it ends.
 func (ev *env) readlineHistory() *readline.History {
 	h := &readline.History{}
-	all := ev.history.all()
-	if len(all) > 0 && all[0] == "" {
-		all = all[1:]
-	}
-	for _, entry := range slices.Backward(all) {
+	for _, entry := range ev.history.entries {
 		h.Add(entry)
 	}
 	return h
+}
+
+// historyChanged gives the history to the line being read, when there is
+// one, after the program changed the history from RunAtPrompt. The walk
+// then finds an entry that the program added, as bash's walk finds what
+// history -s added from a trap at the prompt.
+func (ev *env) historyChanged() {
+	if ev.line != nil {
+		ev.line.SetHistory(ev.history.entries)
+	}
 }
 
 // showLine copies the line and the cursor from l into e, and reports whether
@@ -418,7 +423,7 @@ func (ev *env) acceptHint(e *editor.Editor) {
 	if ev.completions.generate(e.Input.String(), e.Pos, 2) != 1 {
 		return
 	}
-	if ev.complete(e, 0) && ev.completeAutoTab {
+	if changed, _ := ev.complete(e, 0, false); changed && ev.completeAutoTab {
 		ev.keys.pushCode(key.EventAutoTab)
 	}
 }
@@ -443,6 +448,7 @@ func (ev *env) candidates(line string, point int) ([]readline.Candidate, bool) {
 			Text:    cm.replacement,
 			Display: cm.display,
 			Suffix:  cm.suffix,
+			Mode:    cm.mode,
 		})
 	}
 	return out, ev.completions.keepOrder
@@ -452,8 +458,19 @@ func (ev *env) candidates(line string, point int) ([]readline.Candidate, bool) {
 // then across, as readline lists them, and draws the line again below them.
 // A list taller than the screen stops at each screenful with --More--, as
 // readline's page-completions does.
-func (ev *env) showListing(e *editor.Editor, cands []readline.Candidate) {
+//
+// Four variables of readline shape the list, as bash 5.3 showed (D119).
+// completion-display-width is how many columns the list may use, when it is
+// 0 or more and less than the width of the terminal, so 0 lists one
+// completion on each row. print-completions-horizontally runs the list
+// across and then down. page-completions off shows the whole list without
+// --More--. Each column is as wide as the widest completion and two more,
+// and a completion is padded to that width unless it is in the last column
+// of the list, or, across, the last completion. The mark after a directory
+// is shown and is not measured, so it takes one of the two columns (D127).
+func (ev *env) showListing(e *editor.Editor, l *readline.Line, cands []readline.Candidate) {
 	items := make([]string, len(cands))
+	widths := make([]int, len(cands))
 	width := 0
 	for i, c := range cands {
 		items[i] = c.Display
@@ -462,10 +479,23 @@ func (ev *env) showListing(e *editor.Editor, cands []readline.Candidate) {
 			// is shown as it is.
 			items[i] = "[!pre]" + c.Text + "[/pre]"
 		}
-		width = max(width, ev.bb.columnWidth(items[i]))
+		widths[i] = ev.bb.columnWidth(items[i])
+		width = max(width, widths[i])
+		if mark := l.ListMark(c); mark != "" {
+			items[i] += "[!pre]" + mark + "[/pre]"
+			widths[i] += len(mark)
+		}
 	}
 	width += 2
-	cols := max(1, (e.TermW-1)/width)
+	vars := ev.lineVars()
+	room := e.TermW - 1
+	if n, ok := vars["completion-display-width"].(int); ok && n >= 0 && n < e.TermW {
+		room = n
+	}
+	across, _ := vars["print-completions-horizontally"].(bool)
+	paged, ok := vars["page-completions"].(bool)
+	paged = paged || !ok
+	cols := max(1, room/width)
 	rows := (len(items) + cols - 1) / cols
 
 	// Below the last row of the line.
@@ -474,25 +504,34 @@ func (ev *env) showListing(e *editor.Editor, cands []readline.Candidate) {
 	page := max(ev.term.height-1, 1)
 	shown := 0
 	for r := range rows {
-		if shown == page && !ev.more(&page) {
+		if paged && shown == page && !ev.more(&page) {
 			break
 		}
 		var sb strings.Builder
 		for c := range cols {
 			i := r + c*rows
+			if across {
+				i = r*cols + c
+			}
 			if i >= len(items) {
 				break
 			}
 			sb.WriteString(items[i])
-			if c < cols-1 && i+rows < len(items) {
-				sb.WriteString(strings.Repeat(" ", width-ev.bb.columnWidth(items[i])))
+			if c < cols-1 && (!across || i < len(items)-1) {
+				sb.WriteString(strings.Repeat(" ", width-widths[i]))
 			}
 		}
 		ev.bb.println(sb.String())
 		shown++
 	}
+	if ev.moreInterrupted {
+		// Ctrl-C at --More-- gives the line up, and the prompt is not
+		// drawn again (D122).
+		return
+	}
 	ev.writePromptLines()
 	e.CurRows, e.CurRow = 1, 0
+	ev.dumbFresh()
 	ev.refresh(e)
 }
 
@@ -507,16 +546,31 @@ func (ev *env) showOutput(e *editor.Editor, out string) {
 	}
 	ev.writePromptLines()
 	e.CurRows, e.CurRow = 1, 0
+	ev.dumbFresh()
 	ev.refresh(e)
 }
 
 // more asks whether to show more of a long list, and reads the answer as
 // readline does: Space or y shows another screenful, Enter one more row, and
-// q or n stops. It sets page to how many more rows to show.
+// q or n stops. It sets page to how many more rows to show. Ctrl-C stops the
+// list and gives the line up, as in bash, and --More-- stays on the screen
+// (D122).
 func (ev *env) more(page *int) bool {
-	ev.term.write("--More--")
+	const prompt = "--More--"
+	ev.term.write(prompt)
 	ev.term.flush()
-	defer ev.term.clearLine()
+	defer func() {
+		if ev.moreInterrupted {
+			return
+		}
+		if ev.dumb {
+			// A dumb terminal has no sequence that clears a row, so spaces
+			// wipe the prompt (D119).
+			ev.term.write("\r" + strings.Repeat(" ", len(prompt)) + "\r")
+			return
+		}
+		ev.term.clearLine()
+	}()
 	for {
 		switch ev.keys.read() {
 		case ' ', 'y', 'Y':
@@ -525,7 +579,10 @@ func (ev *env) more(page *int) bool {
 		case key.Enter, key.Linefeed:
 			*page++
 			return true
-		case 'q', 'Q', 'n', 'N', key.Rubout, key.Bell, key.CtrlC, key.None, key.EventStop:
+		case key.CtrlC:
+			ev.moreInterrupted = true
+			return false
+		case 'q', 'Q', 'n', 'N', key.Rubout, key.Bell, key.None, key.EventStop:
 			return false
 		}
 		ev.term.bell()
@@ -567,15 +624,17 @@ func rlineOnly() []string {
 }
 
 // rlineVars are the variables of readline that rline reads itself, rather
-// than the line. keyseq-timeout is the wait of the decoder, which already
-// waits for the rest of an escape sequence. The mode strings are drawn in
-// front of the prompt (D53). The two bell variables are the terminal's, and
-// so is bracketed paste mode (D66).
+// than the line. The mode strings are drawn in front of the prompt (D53). The
+// two bell variables are the terminal's, and so is bracketed paste mode
+// (D66). keyseq-timeout is the line's, which tells the decoder how long to
+// wait (D98). output-meta says how rline draws a byte above 0x7f (D112).
+// horizontal-scroll-mode draws the line in one row (D126).
 var rlineVars = map[string]bool{
 	"bell-style":             true,
 	"enable-bracketed-paste": true,
+	"horizontal-scroll-mode": true,
+	"output-meta":            true,
 	"prefer-visible-bell":    true,
-	"keyseq-timeout":         true,
 	"show-mode-in-prompt":    true,
 	"emacs-mode-string":      true,
 	"vi-ins-mode-string":     true,
@@ -583,29 +642,129 @@ var rlineVars = map[string]bool{
 }
 
 // readInputrc reads the inputrc file that c names, or the user's, and builds
-// the keymap and the variables from it, over readline's defaults. What in the
-// file rline does not support goes into the notices, and a file that cannot
-// be read is one notice.
+// the keymap and the variables from it, over readline's defaults. Each line
+// of the file, or of a file that it includes, that cannot be parsed is a
+// notice, and so is what in the file rline does not support. A file that
+// cannot be read is one notice (D104).
 func (ev *env) readInputrc(c *config) {
 	ev.inputrc = c
 	ev.notices = nil
 	ev.appName, ev.beep = c.appName, c.beep
-	// An empty configuration, so that what the file sets can be told from the
-	// defaults. It reads files for UserDefault and for $include.
-	cfg := inputrc.NewConfig()
-	cfg.ReadFileFunc = os.ReadFile
-	var err error
-	if c.inputrcFile != "" {
-		err = inputrc.ParseFile(c.inputrcFile, cfg, ev.parseOptions()...)
-	} else {
-		err = inputrc.UserDefault(homeUser(), cfg, ev.parseOptions()...)
-	}
-	if err != nil {
-		ev.notices = append(ev.notices, fmt.Sprintf("reading the inputrc file: %v", err))
-	}
 	ev.vars = nil
+	rec := ev.newSetRecorder()
+	switch {
+	case c.inputrcFile != "":
+		ev.noteParse(inputrc.ParseFile(c.inputrcFile, rec, ev.parseOptions()...), c.inputrcFile, 0)
+	case c.userInputrc:
+		name, buf, err := userInputrc()
+		if err == nil && name != "" {
+			err = inputrc.ParseBytes(buf, rec, append(ev.parseOptions(), inputrc.WithName(name))...)
+		}
+		ev.noteParse(err, userInputrcName, 0)
+	}
 	ev.keymap, ev.viInsert, ev.viCommand = ev.defaultKeymaps()
-	ev.apply(cfg)
+	ev.apply(rec.result())
+	if len(c.inputrcLines) > 0 {
+		ev.readInputrcLines(c.inputrcLines)
+	}
+}
+
+// readInputrcLines applies the lines of WithInputrcLines over what the
+// inputrc file set, as one more file (D100). A line that cannot be parsed is
+// a notice, with its number in lines, and the lines after it still apply, as
+// readline reads on past a line of a file that it cannot parse.
+func (ev *env) readInputrcLines(lines []string) {
+	rec := ev.newSetRecorder()
+	// The parser starts in the emacs keymap. The lines start in the keymap
+	// of the editing mode, as readline reads a file in the keymap in use, so
+	// a first line names it, and each number below is one less than the
+	// parser counts.
+	keymap := "emacs"
+	if ev.viMode {
+		keymap = "vi-insert"
+	}
+	text := "set keymap " + keymap + "\n" + strings.Join(lines, "\n") + "\n"
+	ev.noteParse(inputrc.ParseBytes([]byte(text), rec, ev.parseOptions()...), inputrcLinesName, 1)
+	ev.apply(rec.result())
+}
+
+// userInputrc returns the name and the text of the inputrc file of the user,
+// the one that inputrc's UserDefault reads: the file that $INPUTRC names, or
+// else ~/.inputrc or /etc/inputrc, as readline looks for it. The name is
+// empty when there is no such file. UserDefault parses into an
+// inputrc.Config, and not into the setRecorder that keeps what the file set,
+// so it is stopped when it has found the file, and rline parses the text.
+func userInputrc() (string, []byte, error) {
+	var name string
+	var buf []byte
+	probe := inputrc.NewConfig()
+	probe.ReadFileFunc = func(path string) ([]byte, error) {
+		b, err := os.ReadFile(path)
+		if err != nil {
+			return nil, err //nolint:wrapcheck // UserDefault reads the error as os.ReadFile gives it
+		}
+		name, buf = path, b
+		return nil, errFileFound
+	}
+	err := inputrc.UserDefault(homeUser(), probe)
+	switch {
+	case errors.Is(err, errFileFound):
+		return name, buf, nil
+	case err != nil:
+		return "", nil, err //nolint:wrapcheck // the error of reading the file, which noteParse words
+	}
+	return "", nil, nil
+}
+
+// errFileFound stops inputrc's UserDefault at the file that it reads.
+const errFileFound Error = "file found"
+
+// inputrcLinesName names the lines of WithInputrcLines in a notice, in the
+// place of the name of a file.
+const inputrcLinesName = "the inputrc lines of the program"
+
+// userInputrcName names the file of WithUserInputrc in a notice when a fault
+// does not name it. inputrc's UserDefault finds the file, and only the faults
+// of its lines carry its name.
+const userInputrcName = "the inputrc file of the user"
+
+// noteParse adds the notices for err, which the parse of the inputrc text
+// called source returned. The faults of the lines come in one error that
+// holds the list of them, in the order of their lines, and each is a notice
+// (D104). Any other error means that the text could not be read, and is one
+// notice. offset is the number of lines that rline put in front of the text.
+func (ev *env) noteParse(err error, source string, offset int) {
+	if err == nil {
+		return
+	}
+	var list interface{ Unwrap() []error }
+	if !errors.As(err, &list) {
+		ev.notices = append(ev.notices, fmt.Sprintf("reading the inputrc file: %v", err))
+		return
+	}
+	for _, e := range list.Unwrap() {
+		ev.notices = append(ev.notices, inputrcNotice(source, offset, e))
+	}
+}
+
+// inputrcNotice returns the notice for a fault that the parser found in the
+// inputrc text called source, in the form and the words in which readline
+// reports a line of a file that it cannot parse: the file, "line" and the
+// number, and what is wrong (D104, D108). readline puts "readline: " in front,
+// and rline leaves the name of the program to the program. offset is the
+// number of lines that rline put in front of the text. A file that the text
+// includes names itself, with its own numbers. A fault that is not of a line,
+// such as an error in reading the text, names source and gives the error.
+func inputrcNotice(source string, offset int, err error) string {
+	var pe *inputrc.ParseError
+	if !errors.As(err, &pe) {
+		return fmt.Sprintf("%s: %v", source, err)
+	}
+	name, line := source, pe.Line-offset
+	if pe.Name != "" && pe.Name != source {
+		name, line = pe.Name, pe.Line
+	}
+	return fmt.Sprintf("%s: line %d: %s", name, line, pe.Message())
 }
 
 // parseOptions are what the parser of an inputrc file is told: the name of
@@ -623,9 +782,12 @@ func (ev *env) parseOptions() []inputrc.Option {
 }
 
 // apply puts what cfg holds over the keymaps and the variables that are in
-// place. What rline does not support goes into the notices.
+// place. What rline does not support goes into the notices, sorted after
+// those that are there, which keep their order: the faults of the parser
+// are in the order of their lines (D104).
 func (ev *env) apply(cfg *inputrc.Config) {
 	ev.ensureKeymaps()
+	first := len(ev.notices)
 	// The file's bindings go over what is there, after it, because two
 	// sequences can decode to one key: \e[A and \eOA are both Up.
 	binds := map[string]map[string]inputrc.Bind{
@@ -652,22 +814,34 @@ func (ev *env) apply(cfg *inputrc.Config) {
 	bindAll(ev.viInsert, binds["vi-insert"])
 	bindAll(ev.viCommand, binds["vi-command"])
 
-	var unknown []string
-	for name := range cfg.Vars {
-		if !rlineVars[name] {
-			unknown = append(unknown, name)
+	// A variable that readline does not have is a fault of its line, which
+	// the parser gave as a notice, and readline keeps no value for it. The
+	// parser still hands its value over, for a program with variables of
+	// its own.
+	known := make(map[string]any, len(cfg.Vars))
+	vars := make(map[string]any, len(cfg.Vars))
+	for name, v := range cfg.Vars {
+		if !readlineVar(name) {
+			continue
 		}
-	}
-	vars := make(map[string]any, len(unknown))
-	for _, name := range unknown {
-		vars[name] = cfg.Vars[name]
+		known[name] = v
+		if !rlineVars[name] {
+			vars[name] = v
+		}
 	}
 	for _, name := range readline.New(nil, nil).Configure(vars) {
 		ev.notices = append(ev.notices, fmt.Sprintf("the variable %s is not supported", name))
 	}
-	ev.setVars(cfg.Vars)
-	slices.Sort(ev.notices)
+	ev.setVars(known)
+	slices.Sort(ev.notices[first:])
 	ev.notices = slices.Compact(ev.notices)
+}
+
+// readlineVar reports whether readline has a variable called name.
+// isearch-terminators is one, though it has no default value.
+func readlineVar(name string) bool {
+	_, ok := inputrc.DefaultVars()[name]
+	return ok || name == "isearch-terminators"
 }
 
 // setVars puts vars over the variables that are set, and does what each of
@@ -852,11 +1026,13 @@ func (ev *env) bindings(keymap string) ([]Binding, error) {
 }
 
 // allVars returns every variable of readline with the value it has now:
-// readline's default, under what the terminal's terminfo entry sets, under
+// readline's default, under what the locale sets (D112), under what the
+// terminal's terminfo entry sets, under
 // what an inputrc file or SetVariable set. The editing mode is the one in
 // use.
 func (ev *env) allVars() map[string]any {
 	vars := inputrc.DefaultVars()
+	maps.Copy(vars, ev.localeVars())
 	maps.Copy(vars, ev.termVars)
 	maps.Copy(vars, ev.vars)
 	vars["editing-mode"] = "emacs"
@@ -869,7 +1045,7 @@ func (ev *env) allVars() map[string]any {
 // setVariable sets one variable, as a line of an inputrc file sets it, as
 // Session.SetVariable does (D76).
 func (ev *env) setVariable(name, value string) error {
-	if _, ok := inputrc.DefaultVars()[name]; !ok {
+	if !readlineVar(name) {
 		return fmt.Errorf("setting %s: %w", name, ErrUnknownVariable)
 	}
 	if strings.ContainsAny(value, "\r\n") {
@@ -888,28 +1064,24 @@ func (ev *env) parseAndBind(line string) error {
 	if strings.ContainsAny(line, "\r\n") {
 		return ErrInvalidValue
 	}
-	// The variables in place tell the parser the type of each one, so that
-	// a value is read as on or off, or as a number, as readline reads it.
-	cfg := inputrc.NewConfig()
-	cfg.ReadFileFunc = os.ReadFile
-	cfg.Vars = ev.allVars()
-	rec := &setRecorder{Config: cfg, set: make(map[string]any)}
+	rec := ev.newSetRecorder()
 	// A binding goes to the keymap of the editing mode unless the line names
 	// one, as bash's bind uses it.
 	text := line + "\n"
 	if ev.viMode {
 		text = "set keymap vi-insert\n" + text
 	}
-	opts := append(ev.parseOptions(), inputrc.WithHaltOnErr(true), inputrc.WithStrict(true))
+	opts := append(ev.parseOptions(), inputrc.WithHaltOnErr(true))
 	if err := inputrc.ParseBytes([]byte(text), rec, opts...); err != nil {
+		// The parser knows the variables of readline. A name that it does
+		// not know is the error that SetVariable gives for it.
+		var pe *inputrc.ParseError
+		if errors.As(err, &pe) && errors.Is(pe.Err, inputrc.ErrUnknownVariable) {
+			return fmt.Errorf("setting %s: %w", pe.Text, ErrUnknownVariable)
+		}
 		return fmt.Errorf("parsing %q: %w", line, err)
 	}
-	for name := range rec.set {
-		if _, ok := inputrc.DefaultVars()[name]; !ok {
-			return fmt.Errorf("setting %s: %w", name, ErrUnknownVariable)
-		}
-	}
-	for km, binds := range cfg.Binds {
+	for km, binds := range rec.Binds {
 		_, prefix := keymapAlias(km)
 		for seq, b := range binds {
 			if !b.Macro && !ev.hasCommand(b.Action) {
@@ -923,18 +1095,35 @@ func (ev *env) parseAndBind(line string) error {
 			}
 		}
 	}
-	// Only what the line set goes over the variables, not the ones that
-	// were handed to the parser for their types.
-	ev.apply(&inputrc.Config{Vars: rec.set, Binds: cfg.Binds})
+	ev.apply(rec.result())
 	return nil
 }
 
-// setRecorder is an inputrc configuration that also keeps what was set, so
-// that only that goes over the variables of the Session.
+// setRecorder is the inputrc configuration that the parser of inputrc text
+// sets variables and bindings in. It also keeps what the text set, so that
+// only that goes over the variables in place, and not the values that were
+// handed to the parser for their types (D108).
 type setRecorder struct {
 	*inputrc.Config
 
 	set map[string]any
+}
+
+// newSetRecorder returns a setRecorder that holds every variable of readline
+// with its value now. The parser reads the value of a variable that it holds
+// as the type of the variable: on or off, a number, or text. An $if compares
+// with the value now, as readline's does. rline takes the value that the
+// parser gives, and does not read the text of a value itself (D109).
+func (ev *env) newSetRecorder() *setRecorder {
+	cfg := inputrc.NewConfig()
+	cfg.ReadFileFunc = os.ReadFile
+	cfg.Vars = ev.allVars()
+	// readline has no default for isearch-terminators, and its value is a
+	// key sequence, so "1" is the key 1 and not a number.
+	if _, ok := cfg.Vars["isearch-terminators"]; !ok {
+		cfg.Vars["isearch-terminators"] = ""
+	}
+	return &setRecorder{Config: cfg, set: make(map[string]any)}
 }
 
 // Set satisfies inputrc.Handler.
@@ -946,22 +1135,25 @@ func (r *setRecorder) Set(name string, value any) error {
 	return nil
 }
 
+// result returns what the text set: its bindings, and the variables that it
+// set.
+func (r *setRecorder) result() *inputrc.Config {
+	return &inputrc.Config{Vars: r.set, Binds: r.Binds}
+}
+
 // readInputrcFile reads the inputrc file called name over the bindings and
-// the variables in place, as Session.ReadInputrc does (D76).
+// the variables in place, as Session.ReadInputrc does (D76). The parser reads
+// on past a line that it cannot parse, as readline does, and the faults of
+// the lines come back in the error, after the rest of the file applies.
 func (ev *env) readInputrcFile(name string) error {
-	f, err := os.Open(name)
-	if err != nil {
+	rec := ev.newSetRecorder()
+	err := inputrc.ParseFile(name, rec, ev.parseOptions()...)
+	var list interface{ Unwrap() []error }
+	if err != nil && !errors.As(err, &list) {
 		return fmt.Errorf("reading the inputrc file: %w", err)
 	}
-	defer f.Close()
-	cfg := inputrc.NewConfig()
-	cfg.ReadFileFunc = os.ReadFile
-	// The parser reads on past a line it cannot parse, as readline does, and
-	// keeps the faults.
-	p := inputrc.New(append(ev.parseOptions(), inputrc.WithName(name))...)
-	err = p.Parse(f, cfg)
-	ev.apply(cfg)
-	if err = errors.Join(append([]error{err}, p.Errs()...)...); err != nil {
+	ev.apply(rec.result())
+	if err != nil {
 		return fmt.Errorf("reading the inputrc file %s: %w", name, err)
 	}
 	return nil

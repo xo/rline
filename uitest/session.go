@@ -1,6 +1,9 @@
 package main
 
-import "time"
+import (
+	"slices"
+	"time"
+)
 
 // A Session is a scripted run: what to type, in order, and how long to let
 // the program answer before typing the next thing.
@@ -37,7 +40,50 @@ type Session struct {
 	// session. What is given up is the mechanical check, and that is said
 	// here rather than left for somebody to infer from a test that flakes.
 	Watch bool
+
+	// Program is the program that the session types into: progSQL, the
+	// zero value, progBashExample or progBash. progBash is GNU bash itself,
+	// so that a person can hold what rline draws against what bash draws in
+	// the same terminal.
+	Program string
+
+	// Prompt is the prompt, for progBashExample and progBash. Empty means
+	// "$ ".
+	Prompt string
+
+	// Env is set for the program, and not for the terminal, such as a
+	// locale.
+	Env []string
+
+	// Setup, when set, runs before the terminal opens, with the home
+	// directory of the run. It returns more of the program's environment.
+	Setup func(home string) ([]string, error)
+
+	// Inputrc holds the lines of the inputrc file that the program reads.
+	// The file is written for every run, and INPUTRC names it, so that
+	// bash and the bash example never read /etc/inputrc. The SQL example
+	// reads it only when it holds a line.
+	Inputrc []string
+
+	// Cols and Rows are the size the terminal opens at. Zero means the
+	// constants Cols and Rows.
+	Cols, Rows int
+
+	// Terminal, when set, runs the session only in the terminal of that
+	// name.
+	Terminal string
 }
+
+// The programs that a session can type into.
+const (
+	// progSQL is the SQL example, _examples/sql.
+	progSQL = ""
+	// progBashExample is the bash example, _examples/bash.
+	progBashExample = "bash-example"
+	// progBash is GNU bash, run with no startup files under script(1), which
+	// writes what bash draws to the log.
+	progBash = "bash"
+)
 
 // A Step is one thing to type.
 //
@@ -125,7 +171,7 @@ const (
 // sessions are the scripted runs. Keep each one small and about one thing:
 // the artifact is a picture, and a picture of twelve different features tells
 // nobody which of them regressed.
-var sessions = []Session{
+var sessions = slices.Concat([]Session{
 	{
 		// The one that becomes the recording in the top-level README, which
 		// is why it is paced rather than terse: it has to be watchable at
@@ -442,4 +488,4 @@ var sessions = []Session{
 			Press("BackSpace"),
 		},
 	},
-}
+}, checkSessions())

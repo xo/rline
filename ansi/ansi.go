@@ -21,7 +21,10 @@
 // passes the answer in. Neither is drawing: this package says what bytes mean
 // a color, and nothing about when to write them.
 //
-// Ported from isocline/src/term_color.c, attr.c and common.h.
+// Ported from isocline/src/term_color.c, attr.c and common.h. isocline is a
+// readline replacement written in C by Daan Leijen, under the MIT license:
+//
+//	Copyright (c) 2021, Daan Leijen
 package ansi
 
 import (

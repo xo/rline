@@ -2,7 +2,6 @@ package readline
 
 import (
 	"unicode"
-	"unicode/utf8"
 
 	rtext "github.com/xo/rline/internal/text"
 	"github.com/xo/rline/key"
@@ -100,11 +99,11 @@ func (l *Line) viClamp() {
 // viClass returns the kind of the character r for vi's word motions: 0 for a
 // blank, 1 for a letter, digit or underscore, and 2 for anything else. With
 // big, as W, B and E are, only blanks and the rest are told apart.
-func viClass(r rune, big bool) int {
+func (l *Line) viClass(r rune, big bool) int {
 	switch {
 	case r == ' ' || r == '\t':
 		return 0
-	case big, r == '_' || unicode.IsLetter(r) || unicode.IsDigit(r):
+	case big, r == '_' || l.isWord(r):
 		return 1
 	}
 	return 2
@@ -113,12 +112,12 @@ func viClass(r rune, big bool) int {
 // viNextWord returns where the next vi word starts after pos, n times.
 func (l *Line) viNextWord(pos, n int, big bool) int {
 	for ; n > 0 && pos < len(l.buf); n-- {
-		if c := viClass(l.runeAt(pos), big); c != 0 {
-			for pos < len(l.buf) && viClass(l.runeAt(pos), big) == c {
+		if c := l.viClass(l.runeAt(pos), big); c != 0 {
+			for pos < len(l.buf) && l.viClass(l.runeAt(pos), big) == c {
 				pos = l.nextChar(pos)
 			}
 		}
-		for pos < len(l.buf) && viClass(l.runeAt(pos), big) == 0 {
+		for pos < len(l.buf) && l.viClass(l.runeAt(pos), big) == 0 {
 			pos = l.nextChar(pos)
 		}
 	}
@@ -129,11 +128,11 @@ func (l *Line) viNextWord(pos, n int, big bool) int {
 func (l *Line) viPrevWord(pos, n int, big bool) int {
 	for ; n > 0 && pos > 0; n-- {
 		pos = l.prevChar(pos)
-		for pos > 0 && viClass(l.runeAt(pos), big) == 0 {
+		for pos > 0 && l.viClass(l.runeAt(pos), big) == 0 {
 			pos = l.prevChar(pos)
 		}
-		c := viClass(l.runeAt(pos), big)
-		for pos > 0 && viClass(l.runeBefore(pos), big) == c {
+		c := l.viClass(l.runeAt(pos), big)
+		for pos > 0 && l.viClass(l.runeBefore(pos), big) == c {
 			pos = l.prevChar(pos)
 		}
 	}
@@ -148,11 +147,11 @@ func (l *Line) viEndWord(pos, n int, big bool) int {
 			break
 		}
 		pos = l.nextChar(pos)
-		for l.nextChar(pos) < len(l.buf) && viClass(l.runeAt(pos), big) == 0 {
+		for l.nextChar(pos) < len(l.buf) && l.viClass(l.runeAt(pos), big) == 0 {
 			pos = l.nextChar(pos)
 		}
-		c := viClass(l.runeAt(pos), big)
-		for l.nextChar(pos) < len(l.buf) && viClass(l.runeAt(l.nextChar(pos)), big) == c {
+		c := l.viClass(l.runeAt(pos), big)
+		for l.nextChar(pos) < len(l.buf) && l.viClass(l.runeAt(l.nextChar(pos)), big) == c {
 			pos = l.nextChar(pos)
 		}
 	}
@@ -371,7 +370,7 @@ func (l *Line) viOpKey(c key.Code) {
 	if op.op == 'c' && name == "vi-next-word" {
 		// cw changes to the end of the word, as ce does. On a blank it
 		// changes the blank.
-		if op.start < len(l.buf) && viClass(l.runeAt(op.start), false) != 0 {
+		if op.start < len(l.buf) && l.viClass(l.runeAt(op.start), false) != 0 {
 			name = "vi-end-word"
 		} else {
 			l.viApply(op, op.start, true)
@@ -600,8 +599,8 @@ func init() {
 					end = l.nextChar(end)
 				}
 				l.undo.begin()
-				ch := string(rune(r &^ key.ModMask))
-				n := utf8.RuneCount(l.buf[l.point:end])
+				ch := string(rtext.AppendRune(nil, rune(r&^key.ModMask)))
+				n := l.charCount(l.point, end)
 				var text []byte
 				for range n {
 					text = append(text, ch...)
@@ -633,11 +632,13 @@ func init() {
 				r := l.runeAt(l.point)
 				switch {
 				case unicode.IsUpper(r):
-					r = unicode.ToLower(r)
+					l.replace(l.point, end, rtext.AppendRune(nil, unicode.ToLower(r)))
 				case unicode.IsLower(r):
-					r = unicode.ToUpper(r)
+					l.replace(l.point, end, rtext.AppendRune(nil, unicode.ToUpper(r)))
 				}
-				l.replace(l.point, end, []byte(string(r)))
+				// A character with no case stays as it is, and so does a
+				// byte that is not part of a character of UTF-8, as readline
+				// keeps it.
 				l.point = l.nextChar(l.point)
 			}
 			l.viChange = true

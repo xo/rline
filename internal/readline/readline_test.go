@@ -4,6 +4,7 @@ import (
 	"bufio"
 	"encoding/hex"
 	"flag"
+	"math/rand/v2"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -11,7 +12,7 @@ import (
 	"strconv"
 	"strings"
 	"testing"
-	"unicode/utf8"
+	"time"
 
 	"github.com/xo/inputrc"
 	"github.com/xo/rline/key"
@@ -275,10 +276,16 @@ func TestEmacsCommandsMatchReadline(t *testing.T) {
 				if keys == nil {
 					keys = []byte(st.line)
 				}
-				for len(keys) > 0 {
-					r, n := utf8.DecodeRune(keys)
-					l.Key(key.Code(r))
-					keys = keys[n:]
+				// A byte that is not part of a character of UTF-8 is a key of
+				// its own, as the decoder reads it.
+				for _, k := range textKeys(string(keys)) {
+					l.Key(k)
+				}
+				// The probe has nothing typed ahead after a key, so keys
+				// that are bound and could go on to a longer sequence run as
+				// they stand once the wait for more is over (D98).
+				if _, ok := l.PendingWait(); ok {
+					l.Timeout()
 				}
 				got := step{point: l.Point(), mark: l.Mark(), done: l.Done(), line: l.Text()}
 				listing := l.Listing()
@@ -363,12 +370,9 @@ func readInputrc(t *testing.T, km map[string]*Keymap, lines []string) map[string
 	if len(lines) == 0 {
 		return h.vars
 	}
-	p := inputrc.New(inputrc.WithApp("rline-probe"))
-	if err := p.Parse(strings.NewReader(strings.Join(lines, "\n")+"\n"), h); err != nil {
-		t.Fatal(err)
-	}
-	if errs := p.Errs(); len(errs) > 0 {
-		t.Fatalf("reading %q: %v", lines, errs)
+	text := strings.Join(lines, "\n") + "\n"
+	if err := inputrc.Parse(strings.NewReader(text), h, inputrc.WithApp("rline-probe")); err != nil {
+		t.Fatalf("reading %q: %v", lines, err)
 	}
 	return h.vars
 }
@@ -520,4 +524,349 @@ func TestUnbindLeavesNoPrefix(t *testing.T) {
 		t.Errorf("a b c looks up as %q, want third", name)
 	}
 	km.Unbind([]key.Code{c})
+}
+
+// TestSeqWait checks how long the reader waits for more of a sequence after
+// Esc in each state of the line, as D98 gives it from readline's manual and
+// from bash 5.3, and that dump-variables shows the wait in use.
+func TestSeqWait(t *testing.T) {
+	t.Parallel()
+	const ms = time.Millisecond
+	emacs, viIns, viCmd := NewKeymap(), NewKeymap(), NewKeymap()
+	emacs.Bind([]key.Code{key.Esc, 'f'}, "forward-word")
+	emacs.Bind([]key.Code{key.CtrlR}, "reverse-search-history")
+	emacs.Bind([]key.Code{key.CtrlV}, "quoted-insert")
+	emacs.Bind([]key.Code{'\x14'}, "transpose-chars")
+	emacs.Bind([]key.Code{'\x14', 'q'}, "upcase-word")
+	viIns.Bind([]key.Code{key.Esc}, "vi-movement-mode")
+	newLine := func(vars map[string]any) *Line {
+		l := New(emacs, &History{})
+		l.SetKeymaps(emacs, viIns, viCmd)
+		l.Configure(vars)
+		return l
+	}
+
+	l := newLine(nil)
+	if got := l.SeqWait(key.Esc); got >= 0 {
+		t.Errorf("a lone Esc in emacs mode waits %v, want until the next key", got)
+	}
+	l.Key('\x14')
+	if d, ok := l.PendingWait(); !ok || d != 500*ms {
+		t.Errorf("C-t, bound and the start of C-t q, waits %v, %v, want 500ms", d, ok)
+	}
+	l.Timeout()
+	l.Key(key.CtrlR)
+	if got := l.SeqWait(key.Esc); got != 100*ms {
+		t.Errorf("Esc in a search waits %v, want 100ms", got)
+	}
+	l.Key(key.Esc)
+	if d, ok := l.PendingWait(); !ok || d != 100*ms {
+		t.Errorf("Esc pending in a search waits %v, %v, want 100ms", d, ok)
+	}
+	l.Timeout()
+	if p := l.Prompt(); p != "" {
+		t.Errorf("Esc did not end the search after the wait: the prompt is %q", p)
+	}
+	// C-t in a search ends it after the wait, and runs at once, without a
+	// second wait.
+	l.Key(key.CtrlR)
+	l.Key('\x14')
+	l.Timeout()
+	if d, ok := l.PendingWait(); ok || l.Prompt() != "" {
+		t.Errorf("C-t in a search still waits %v after its wait, or the search goes on: %q", d, l.Prompt())
+	}
+	l.Key(key.CtrlV)
+	if got := l.SeqWait(key.Esc); got != 0 {
+		t.Errorf("Esc after quoted-insert waits %v, want 0", got)
+	}
+
+	l = newLine(map[string]any{"editing-mode": "vi"})
+	if got := l.SeqWait(key.Esc); got != 500*ms {
+		t.Errorf("a lone Esc in vi insert mode waits %v, want 500ms", got)
+	}
+	// At 0 and at -1, bash acted at once on a lone Esc in vi insert mode,
+	// and C-t in emacs mode waited for the next key (D98).
+	for _, n := range []int{0, -1} {
+		l = newLine(map[string]any{"editing-mode": "vi", "keyseq-timeout": n})
+		if got := l.SeqWait(key.Esc); got != 0 {
+			t.Errorf("a lone Esc in vi insert mode at keyseq-timeout %d waits %v, want 0", n, got)
+		}
+		l = newLine(map[string]any{"keyseq-timeout": n})
+		l.Key('\x14')
+		if d, ok := l.PendingWait(); ok {
+			t.Errorf("C-t at keyseq-timeout %d waits %v, want until the next key", n, d)
+		}
+	}
+
+	l = newLine(map[string]any{"editing-mode": "vi", "keyseq-timeout": 250})
+	if got := l.SeqWait(key.Esc); got != 250*ms {
+		t.Errorf("a lone Esc in vi insert mode at keyseq-timeout 250 waits %v, want 250ms", got)
+	}
+	l.Run("dump-variables", 0)
+	if out := l.Output(); !strings.Contains(out, "keyseq-timeout is set to `250'") {
+		t.Errorf("dump-variables does not show the wait of 250:\n%s", out)
+	}
+}
+
+// TestActiveRegionAsBash checks which commands make the region active and
+// which end it (D107). Each want is what bash 5.3 drew in standout, run as
+// bash --norc -i under a pseudo-terminal with TERM=xterm on 2026-11-30, after
+// the keys of the step: the region from start to end, or none. The keys of
+// each case follow one another, as bash read them in one session.
+func TestActiveRegionAsBash(t *testing.T) {
+	t.Parallel()
+	const (
+		paste = "\x1b[200~"
+		end   = "\x1b[201~"
+		left  = "\x1b[D"
+	)
+	type step struct {
+		keys       string
+		start, end int // the region, or -1 for none
+	}
+	none := func(keys string) step { return step{keys, -1, -1} }
+	emacs := defaultBindings(t, "emacs")
+	for _, tc := range []struct {
+		name    string
+		history []string
+		rc      []string
+		steps   []step
+	}{
+		{"a paste until a character", nil, nil, []step{{paste + "abc" + end, 0, 3}, none("x")}},
+		{"a paste until a move", nil, nil, []step{{paste + "abc" + end, 0, 3}, none(left)}},
+		{"a paste inside the line", nil, nil, []step{none("12" + left), {paste + "ab" + end, 1, 3}, none("\x01")}},
+		{"a second paste", nil, nil, []step{{paste + "ab" + end, 0, 2}, {paste + "cd" + end, 2, 4}, none("x")}},
+		{"a paste with enable-active-region off", nil, []string{"set enable-active-region off"},
+			[]step{none(paste + "abc" + end)}},
+		{"a numeric argument keeps it", nil, nil, []step{{paste + "abc" + end, 0, 3}, {"\x1b1", 0, 3}, none("x")}},
+		{"a negative argument keeps it", nil, nil, []step{{"x" + paste + "ab" + end, 1, 3}, {"\x1b-", 1, 3}, none("\x02")}},
+		{"clear-screen keeps it", nil, nil, []step{{paste + "abc" + end, 0, 3}, {"\x0c", 0, 3}, none("x")}},
+		{"universal-argument keeps it", nil, []string{`"\C-o": universal-argument`}, []step{{paste + "abc" + end, 0, 3}, {"\x0f", 0, 3}, none("x")}},
+		{"redraw-current-line keeps it", nil, []string{`"\C-o": redraw-current-line`}, []step{{paste + "abc" + end, 0, 3}, {"\x0f", 0, 3}, none("x")}},
+		{"clear-display ends it", nil, nil, []step{{"x" + paste + "ab" + end, 1, 3}, none("\x1b\x0c")}},
+		{"a key sequence keeps it until it is whole", nil, nil, []step{{"x" + paste + "ab" + end, 1, 3}, {"\x18", 1, 3}, {"\x18", 1, 3}}},
+		{"quoted-insert keeps it until its key", nil, nil, []step{{"x" + paste + "ab" + end, 1, 3}, {"\x16", 1, 3}, none("\x02")}},
+		{"abort ends it", nil, nil, []step{{paste + "abc" + end, 0, 3}, none("\x07")}},
+		{"accept-line ends it", nil, nil, []step{{paste + "abc" + end, 0, 3}, none("\r")}},
+		{"a yank is no region", nil, nil, []step{none("ab cd\x1b\x7f"), none("\x19")}},
+		{"set-mark is no region", nil, nil, []step{none("abcd\x01\x00"), none("\x06"), none("\x06")}},
+		{"exchange-point-and-mark", nil, nil, []step{none("abcd\x01\x00\x05"), {"\x18\x18", 0, 4}, {"\x18\x18", 0, 4}, none("\x06")}},
+		{"exchange-point-and-mark with the mark unset", nil, nil, []step{none("abcd"), {"\x18\x18", 0, 4}, none("x")}},
+		{"exchange-point-and-mark with an argument", nil, nil, []step{none("abcd\x01\x06\x00\x05"), {"\x1b2\x18\x18", 1, 4}}},
+		// enable-active-region off does not stop exchange-point-and-mark.
+		{"exchange-point-and-mark with enable-active-region off", nil, []string{"set enable-active-region off"},
+			[]step{none("abcd\x01\x00\x05"), {"\x18\x18", 0, 4}, none("\x06")}},
+		{"an incremental search", []string{"echo hello", "true"}, nil,
+			[]step{none("\x12"), {"l", 8, 9}, {"l", 7, 9}, none("\n"), none("x")}},
+		{"an incremental search that fails", []string{"echo hello", "true"}, nil,
+			[]step{none("\x12"), {"l", 8, 9}, none("z")}},
+		{"an incremental search that a key ends", []string{"echo hello", "true"}, nil,
+			[]step{none("\x12"), {"ll", 7, 9}, none("\x06")}},
+		{"an incremental search that abort ends", []string{"echo hello", "true"}, nil,
+			[]step{none("ab\x12"), {"l", 8, 9}, none("\x07")}},
+		{"an incremental search with enable-active-region off", []string{"echo hello", "true"}, []string{"set enable-active-region off"},
+			[]step{none("\x12"), none("l")}},
+		{"a non-incremental search", []string{"echo hello", "true"}, nil,
+			[]step{none("\x1bp"), none("ll"), {"\r", 7, 9}, none("x")}},
+		{"a non-incremental search again", []string{"echo hello", "yellow", "true"}, []string{`"\C-xa": non-incremental-reverse-search-history-again`},
+			[]step{none("\x1bpll"), {"\r", 2, 4}, {"\x18a", 7, 9}}},
+		{"a non-incremental search that fails", []string{"echo hello", "true"}, nil,
+			[]step{none("ab\x1bpzz"), none("\r")}},
+		{"a non-incremental search with enable-active-region off", []string{"echo hello", "true"}, []string{"set enable-active-region off"},
+			[]step{none("\x1bpll"), none("\r")}},
+		{"history-search-backward is no region", []string{"echo hello", "true"}, []string{`"\C-o": history-search-backward`},
+			[]step{none("ec"), none("\x0f")}},
+		{"history-substring-search-backward is no region", []string{"echo hello", "true"}, []string{`"\C-o": history-substring-search-backward`},
+			[]step{none("ll"), none("\x0f")}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			h := &History{}
+			for _, e := range tc.history {
+				h.Add(e)
+			}
+			km := bindKeymap(emacs)
+			vars := readInputrc(t, map[string]*Keymap{"emacs": km, "vi-insert": NewKeymap(), "vi-command": NewKeymap()}, tc.rc)
+			l := New(km, h)
+			l.Configure(vars)
+			typed := ""
+			for _, st := range tc.steps {
+				for _, k := range keysOf(st.keys) {
+					l.Key(k)
+				}
+				if _, ok := l.PendingWait(); ok {
+					l.Timeout()
+				}
+				typed += st.keys
+				start, end, ok := l.Region()
+				if !ok {
+					start, end = -1, -1
+				}
+				if start != st.start || end != st.end {
+					t.Errorf("after %q the region is %d to %d, want %d to %d (-1 is none), in %q", typed, start, end, st.start, st.end, l.Text())
+				}
+			}
+		})
+	}
+}
+
+// TestSetHistoryAsBash checks the walk after the history changes while a
+// line is read, against bash 5.3.20 run under a pseudo-terminal on
+// 2026-11-30, with trap 'history -s fromtrap' WINCH and SIGWINCH sent while
+// readline waited for a key. Up found the entry that the trap added, the
+// line went in after it, and an edit of an earlier line stayed. After Up Up
+// and the trap, Up found the trap's entry, and Down brought back the new
+// line as it was typed and then rang the bell twice. What was typed into the
+// line of the walk before the trap was gone when the walk came back to it.
+// With HISTSIZE=3 the trap's entry took the oldest out, and an edit of the
+// entry before it stayed.
+func TestSetHistoryAsBash(t *testing.T) {
+	t.Parallel()
+	const (
+		up   = "\x1b[A"
+		down = "\x1b[B"
+	)
+	earlier := []string{"echo one", "echo two", "echo three"}
+	added := append(slices.Clone(earlier), "fromtrap")
+	full := append(slices.Clone(earlier[1:]), "fromtrap")
+	km := bindKeymap(defaultBindings(t, "emacs"))
+	for _, tc := range []struct {
+		name          string
+		entries       []string // the history after the trap, or nil for added
+		before, after string
+		want          string
+		bells         int
+	}{
+		{"up finds the entry", nil, "", up, "fromtrap", 0},
+		{"up twice finds the entry before it", nil, "", up + up, "echo three", 0},
+		{"what was typed stays", nil, "ab", "c", "abc", 0},
+		{"an edit of an earlier line stays", nil, up + "X" + down, up + up, "echo threeX", 0},
+		{"up from a line of the walk finds the entry", nil, up + up, up, "fromtrap", 0},
+		{"down from a line of the walk finds the new line", nil, up + up, down, "", 0},
+		{"down past the new line rings the bell", nil, up + up, down + down + down, "", 2},
+		{"the new line keeps its text", nil, "ab" + up + up, down, "ab", 0},
+		{"the new line keeps its text after up", nil, "ab" + up + up + "X", up + down, "ab", 0},
+		{"an edit of the line of the walk is lost", nil, up + up + "X", up + up + up, "echo two", 0},
+		{"an edit stays when the oldest entry goes", full, up + "X" + down, up + up, "echo threeX", 0},
+		{"the oldest entry is gone", full, up + "X" + down, up + up + up + up, "echo two", 1},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			h := &History{}
+			for _, e := range earlier {
+				h.Add(e)
+			}
+			l := New(km, h)
+			for _, k := range keysOf(tc.before) {
+				l.Key(k)
+			}
+			entries := tc.entries
+			if entries == nil {
+				entries = added
+			}
+			l.SetHistory(entries)
+			for _, k := range keysOf(tc.after) {
+				l.Key(k)
+			}
+			if got := l.Text(); got != tc.want || l.bell != tc.bells {
+				t.Errorf("the line is %q with %d bells, want %q with %d", got, l.bell, tc.want, tc.bells)
+			}
+		})
+	}
+}
+
+// TestUndoTakesBackEveryEdit holds undo as a property, over random sequences
+// of the editing commands of emacs mode, from the intent of readline's
+// manual: undo is an "incremental undo, separately remembered for each
+// line", and revert-line will "undo all changes made to this line".
+//
+//   - undo, run until it rings the bell, brings back the empty line that
+//     the sequence started from;
+//   - each line that undo shows on the way back is one that the sequence
+//     showed, in the reverse order;
+//   - revert-line brings back the empty line at once, from the same point.
+//
+// A sequence can hold undo itself, which takes groups off the list part way
+// through, as a user does.
+func TestUndoTakesBackEveryEdit(t *testing.T) {
+	t.Parallel()
+	km := bindKeymap(defaultBindings(t, "emacs"))
+	names := []string{
+		"backward-char", "forward-char", "beginning-of-line", "end-of-line",
+		"backward-word", "forward-word",
+		"backward-delete-char", "delete-char", "kill-word", "backward-kill-word",
+		"unix-word-rubout", "kill-line", "backward-kill-line", "unix-line-discard",
+		"kill-whole-line", "yank", "yank-pop", "transpose-chars", "transpose-words",
+		"upcase-word", "downcase-word", "capitalize-word", "set-mark",
+		"exchange-point-and-mark", "kill-region", "copy-region-as-kill",
+		"tab-insert", "delete-horizontal-space", "undo",
+	}
+	for _, name := range names {
+		if commands[name] == nil {
+			t.Fatalf("%q is not a command of this package", name)
+		}
+	}
+	letters := []rune("ab cé日-")
+	for seed := range uint64(400) {
+		r := rand.New(rand.NewPCG(seed, 546))
+		newLine := func() *Line {
+			l := New(km, nil)
+			l.SetScreen(80, 0)
+			return l
+		}
+		l := newLine()
+		seen := []string{""}
+		var steps []string
+		for range 40 {
+			if r.IntN(3) == 0 {
+				name := names[r.IntN(len(names))]
+				steps = append(steps, name)
+				l.Run(name, 0)
+			} else {
+				c := letters[r.IntN(len(letters))]
+				steps = append(steps, strconv.QuoteRune(c))
+				l.Key(key.Code(c))
+			}
+			if text := l.Text(); text != seen[len(seen)-1] {
+				seen = append(seen, text)
+			}
+		}
+		// revert-line, on a copy made by running the same steps again.
+		again := newLine()
+		for _, s := range steps {
+			if c, err := strconv.Unquote(s); err == nil {
+				again.Key(key.Code([]rune(c)[0]))
+			} else {
+				again.Run(s, 0)
+			}
+		}
+		if again.Text() != l.Text() {
+			t.Fatalf("seed %d: the same steps gave %q and %q", seed, l.Text(), again.Text())
+		}
+		again.Run("revert-line", 0)
+		if again.Text() != "" {
+			t.Errorf("seed %d: revert-line left %q after %v", seed, again.Text(), steps)
+		}
+
+		at := len(seen) - 1
+		for range 1000 {
+			before := l.Bells()
+			l.Run("undo", 0)
+			if l.Bells() != before {
+				break
+			}
+			text := l.Text()
+			for at >= 0 && seen[at] != text {
+				at--
+			}
+			if at < 0 {
+				t.Errorf("seed %d: undo showed %q, which the steps did not show in that order: %v",
+					seed, text, steps)
+				break
+			}
+		}
+		if l.Text() != "" {
+			t.Errorf("seed %d: undo until the bell left %q, want the empty line, after %v", seed, l.Text(), steps)
+		}
+	}
 }

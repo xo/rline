@@ -430,6 +430,33 @@ func TestNewKeepsTheOutputSpeed(t *testing.T) {
 	}
 }
 
+// TestOpenDecoderReadsTheBareLocaleNameAsC checks that openDecoder reads the
+// bare locale name UTF-8 as the C locale. glibc 2.44 has no locale of that
+// name and bash 5.3 read it as C. rline reads it so on macOS too, which has
+// one, by Ken's choice (D114).
+func TestOpenDecoderReadsTheBareLocaleNameAsC(t *testing.T) {
+	leader, follower, err := capture.OpenPTY()
+	if err != nil {
+		t.Skipf("no pseudo-terminal available: %v", err)
+	}
+	t.Cleanup(func() {
+		_ = leader.Close()
+		_ = follower.Close()
+	})
+	t.Setenv("LC_ALL", "")
+	t.Setenv("LC_CTYPE", "UTF-8")
+	t.Setenv("LANG", "")
+	term, err := openDecoder(int(follower.Fd()))
+	if err != nil {
+		t.Fatalf("opening the terminal: %v", err)
+	}
+	t.Cleanup(func() { _ = term.close() })
+	if term.isUTF8 || !term.cLocale {
+		t.Errorf("with LC_CTYPE=UTF-8, the input is UTF-8 %t and the locale is C %t, want false and true",
+			term.isUTF8, term.cLocale)
+	}
+}
+
 // signalChildEnv names the case that TestSignalChild runs, in a process of
 // its own. A signal that ends the program would end the tests too, so each
 // case runs in a child process and the parent reads how it ended.
@@ -751,6 +778,91 @@ func TestRunAtPromptWakesTheTerminal(t *testing.T) {
 	case <-time.After(5 * time.Second):
 		t.Fatal("the line never came back")
 	}
+}
+
+// TestResizeWhileTheLineWaits checks, on a real terminal, that a change of
+// size draws the line again while the line waits for a key, as bash 5.3
+// draws its line at once on SIGWINCH, and that a change of size while the
+// rest of a key sequence is awaited does not split the sequence (D98). The
+// terminal sends SIGWINCH to its foreground process group, which the test
+// is not in, so the test sends the signal itself, after the change.
+func TestResizeWhileTheLineWaits(t *testing.T) {
+	t.Setenv("TERM", "xterm")
+	leader, follower, err := capture.OpenPTY()
+	if err != nil {
+		t.Skipf("no pseudo-terminal available, so a resize was not checked: %v", err)
+	}
+	defer func() { _ = leader.Close() }()
+	defer func() { _ = follower.Close() }()
+	resize := func(cols uint16) {
+		t.Helper()
+		if err := unix.IoctlSetWinsize(int(leader.Fd()), unix.TIOCSWINSZ, &unix.Winsize{Col: cols, Row: 24}); err != nil {
+			t.Fatalf("setting the size of the terminal: %v", err)
+		}
+		if err := unix.Kill(unix.Getpid(), unix.SIGWINCH); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := unix.IoctlSetWinsize(int(leader.Fd()), unix.TIOCSWINSZ, &unix.Winsize{Col: 80, Row: 24}); err != nil {
+		t.Fatal(err)
+	}
+	s, err := New(WithStdin(follower), WithStdout(follower))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = s.Close() }()
+	out := readPTY(leader)
+	done := make(chan string, 1)
+	go func() {
+		line, _ := s.ReadLine("$ ")
+		done <- line
+	}()
+	if _, err := leader.WriteString("abc"); err != nil {
+		t.Fatal(err)
+	}
+	if !out.waitFor("abc", 2*time.Second) {
+		t.Fatalf("the line was not drawn, and the terminal got %q", out.String())
+	}
+	// A change of size while the line waits for a key draws the line again
+	// at once.
+	drawn := len(out.String())
+	resize(40)
+	if !waitForMore(out, drawn, 2*time.Second) {
+		t.Fatalf("nothing was drawn after the size changed, and the terminal got %q", out.String())
+	}
+	// A change of size between ESC [ and D is drawn, and the bytes are
+	// still one key, Left.
+	if _, err := leader.WriteString("\x1b["); err != nil {
+		t.Fatal(err)
+	}
+	time.Sleep(100 * time.Millisecond)
+	drawn = len(out.String())
+	resize(60)
+	if !waitForMore(out, drawn, 2*time.Second) {
+		t.Fatalf("nothing was drawn after the size changed within a key sequence, and the terminal got %q", out.String())
+	}
+	if _, err := leader.WriteString("DX\r"); err != nil {
+		t.Fatal(err)
+	}
+	select {
+	case line := <-done:
+		if line != "abXc" {
+			t.Errorf("the line is %q, want %q", line, "abXc")
+		}
+	case <-time.After(5 * time.Second):
+		t.Fatalf("the line never came back, and the terminal got %q", out.String())
+	}
+}
+
+// waitForMore waits for more than n bytes to arrive on o, and reports
+// whether they did within timeout.
+func waitForMore(o *ptyOutput, n int, timeout time.Duration) bool {
+	for end := time.Now().Add(timeout); time.Now().Before(end); time.Sleep(10 * time.Millisecond) {
+		if len(o.String()) > n {
+			return true
+		}
+	}
+	return len(o.String()) > n
 }
 
 // TestRawModeKeepsAChangeOfSettings checks that a change to the terminal's

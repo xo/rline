@@ -1,0 +1,14 @@
+github.com/clipperhouse/uax29/v2 v2.7.0 h1:+gs4oBZ2gPfVrKPthwbMzWZDaAFPGYK72F0NJv2v7Vk=
+github.com/clipperhouse/uax29/v2 v2.7.0/go.mod h1:EFJ2TJMRUaplDxHKj1qAEhCtQPW2tJSwu5BF98AuoVM=
+github.com/mattn/go-runewidth v0.0.31 h1:1oCV4ReTlosDBc6rYRw5cL8S/4y8iv5oRl4SJ5IBgwo=
+github.com/mattn/go-runewidth v0.0.31/go.mod h1:3qAiGCV4Koz/yuveO58qUefmUTRm8r0IGEXZ9jeHp/8=
+github.com/xo/hail/pattern v0.0.0-20261130010143-b5032a75d6dd h1:6zt+B6VHM7sLArU0AhPWDvBOPugftv6XIZh9EK93cBs=
+github.com/xo/hail/pattern v0.0.0-20261130010143-b5032a75d6dd/go.mod h1:Hd9RrjaFdoi+DcYeMLg/6WOOzJt8aB0WJGbZuAeilTo=
+github.com/xo/inputrc v0.11.3 h1:B4Ae/id3LRWoF3KQpsX5CgMPM4KVQNJaZgO/iB6LWys=
+github.com/xo/inputrc v0.11.3/go.mod h1:DT5sknosn6ez9x2HVxa4XsEOPEGPKb9wO/FQvAgZZOs=
+github.com/xo/terminfo v1.3.0 h1:KstyePbNW6UaLq9y12+544VK4aTP3Eku/sym3a9+UgQ=
+github.com/xo/terminfo v1.3.0/go.mod h1:lGzkSo8Fe7IRh/w+Gqz7n5mDog4FVXCj3gy/DYTBqio=
+github.com/xo/transit/styles v0.7.11 h1:FPuItCwr9VCrsabMyekVnp7msHcj+DvZ0ic9i5qP9JU=
+github.com/xo/transit/styles v0.7.11/go.mod h1:VSvOlIHSFF048RVnU7zEGYO5TbgPt4d4IwGYqTa0C6g=
+golang.org/x/sys v0.47.0 h1:o7XGOvZQCADBQQ4Y7VNq2dRWQR7JmOUW8Kxx4ZsNgWs=
+golang.org/x/sys v0.47.0/go.mod h1:4GL1E5IUh+htKOUEOaiffhrAeqysfVGipDYzABqnCmw=

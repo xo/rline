@@ -8,15 +8,7 @@ size: 80x24
 send:
 
 recv:
-\e]4;0;?\e\\
-
-
-## step 1
-send:
-f
-
-recv:
-\e[m\e[1mIsocline\e[22m sample program:\r
+\e]4;0;?\e\\\e[m\e[1mIsocline\e[22m sample program:\r
 \n
 - Type 'exit' to quit. (or use \e[38;5;244m\e[4mctrl-d\e[39m\e[24m).\r
 \n
@@ -35,22 +27,30 @@ recv:
 \e[31misoclinε> \e[39m
 
 
+## step 1
+send:
+f
+
+recv:
+\r
+\e[31misoclinε> \e[39mf\e[K\r
+\e[11C
+
+
 ## step 2
 send:
 \t
 
 recv:
 \r
-\e[31misoclinε> \e[39m\e[K\r
+\e[31misoclinε> \e[39mf\e[K\r
 \n
-\e[90m 1 \e[39mgo/      \e[90m 4 \e[39mprint    \e[90m 7 \e[39mpodman/\e[K\r
+\e[90m 1 \e[39mapples 🍎              \e[90m 4 \e[39mbanana 🍌 etc.         \e[K\r
 \n
-\e[90m 2 \e[39mbin/     \e[90m 5 \e[39mprompt   \e[90m 8 \e[39mprinter\e[K\r
+\e[90m 2 \e[39mFrameworks/            \e[90m 5 \e[39mzero‍width-joiner       \e[K\r
 \n
-\e[90m 3 \e[39mlib/     \e[90m 6 \e[39mshare/   \e[90m 9 \e[39mprintln\e[K\r
-\n
-\e[90m(press page-down (or ctrl-j) to see all 12 completions)\e[39m\e[K\r
-\e[4A\e[10C
+\e[90m 3 \e[39m猕猴桃 wide            \e[90m 6 \e[39m〈pear〉with brackets  \e[K\r
+\e[3A\e[11C
 
 
 ## step 3
@@ -59,16 +59,14 @@ send:
 
 recv:
 \r
-\e[31misoclinε> \e[39mgo/\e[K\r
+\e[31misoclinε> \e[39mapples 🍎\e[K\r
 \n
-\e[90m→1 \e[38;5;230mgo/    \e[39m  \e[90m 4 \e[39mprint    \e[90m 7 \e[39mpodman/\e[K\r
+\e[90m→1 \e[38;5;230mapples 🍎            \e[39m  \e[90m 4 \e[39mbanana 🍌 etc.         \e[K\r
 \n
-\e[90m 2 \e[39mbin/     \e[90m 5 \e[39mprompt   \e[90m 8 \e[39mprinter\e[K\r
+\e[90m 2 \e[39mFrameworks/            \e[90m 5 \e[39mzero‍width-joiner       \e[K\r
 \n
-\e[90m 3 \e[39mlib/     \e[90m 6 \e[39mshare/   \e[90m 9 \e[39mprintln\e[K\r
-\n
-\e[90m(press page-down (or ctrl-j) to see all 12 completions)\e[39m\e[K\r
-\e[4A\e[13C
+\e[90m 3 \e[39m猕猴桃 wide            \e[90m 6 \e[39m〈pear〉with brackets  \e[K\r
+\e[3A\e[19C
 
 
 ## step 4
@@ -77,7 +75,7 @@ send:
 
 recv:
 \r
-\e[31misoclinε> \e[39m\e[K\r
+\e[31misoclinε> \e[39mf\e[K\r
 \n
 \r
 \e[K\r
@@ -87,10 +85,7 @@ recv:
 \n
 \r
 \e[K\r
-\n
-\r
-\e[K\r
-\e[4A\e[10C
+\e[3A\e[11C
 
 
 ## step 5

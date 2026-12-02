@@ -4,6 +4,7 @@ import (
 	"bufio"
 	"bytes"
 	"context"
+	"debug/elf"
 	"errors"
 	"fmt"
 	"io"
@@ -110,6 +111,17 @@ func TestOptions(t *testing.T) {
 		{"auto braces", WithAutoPairs("<>"), func(c *config) bool { return c.opts.AutoPairs == "<>" }},
 		{"history duplicates", WithHistoryDuplicates(true), func(c *config) bool { return c.historyDuplicates }},
 		{"manual history", WithManualHistory(true), func(c *config) bool { return c.manualHistory }},
+		{"history file limit", WithHistoryFileLimit(7), func(c *config) bool { return c.historyFileLimit == 7 }},
+		{"history file limit below zero", WithHistoryFileLimit(-1), func(c *config) bool { return c.historyFileLimit == 0 }},
+		{"history control", WithHistoryControl(HistoryIgnoreBoth), func(c *config) bool {
+			return c.historyControl == HistoryIgnoreSpace|HistoryIgnoreDups
+		}},
+		{"history filter", WithHistoryFilter(func(string, string) bool { return true }), func(c *config) bool {
+			return c.historyFilter != nil
+		}},
+		{"inputrc lines", WithInputrcLines([]string{"set editing-mode vi"}), func(c *config) bool {
+			return slices.Equal(c.inputrcLines, []string{"set editing-mode vi"})
+		}},
 		{"input reader", WithStdin(strings.NewReader("x")), func(c *config) bool {
 			return c.stdin != nil
 		}},
@@ -264,6 +276,151 @@ func TestExampleRunsUnderATerminal(t *testing.T) {
 	// The banner is drawn bold, so the attributes must reach it.
 	if !strings.Contains(got, "\x1b[1m") {
 		t.Error("the banner was not drawn bold")
+	}
+}
+
+// TestStaticBuildReadsAsTheNormalBuild builds the bash example three ways,
+// as usql issue 546 builds usql: as go build makes it, statically with cgo
+// off, and statically with cgo on through the external linker. It holds
+// that each binary is static when it is meant to be, and that each one
+// reads as the normal build reads:
+//
+//   - under a pseudo-terminal it draws the banner in bold, so isTerminal
+//     answered yes for the output, it edits the line, so the terminal
+//     settings were read from the input, and Ctrl-D on an empty line ends
+//     it;
+//   - with pipes it writes the banner plain, so isTerminal answered no, it
+//     reads the bytes as they are, and when the input ends it ends, without
+//     spinning while it waits.
+//
+// The report in issue 546 is that a static build stops blocking and spins on
+// empty reads. A reader that spins while the pipe is held open for a second
+// uses about a second of the processor, and this allows a quarter of one.
+func TestStaticBuildReadsAsTheNormalBuild(t *testing.T) {
+	if testing.Short() {
+		t.Skip("the static builds of usql issue 546 were not checked, because -short was given")
+	}
+	if runtime.GOOS != "linux" {
+		t.Skipf("the static builds of usql issue 546 were not checked: they are built on linux only, "+
+			"and this is %s", runtime.GOOS)
+	}
+	t.Parallel()
+	for _, tc := range []struct {
+		name   string
+		env    []string
+		flags  []string
+		static bool
+	}{
+		{"normal", nil, nil, false},
+		{"static without cgo", []string{"CGO_ENABLED=0"}, []string{"-ldflags=-extldflags -static"}, true},
+		{"static with cgo", []string{"CGO_ENABLED=1"}, []string{"-ldflags=-linkmode external -extldflags -static"}, true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			bin := filepath.Join(t.TempDir(), "bash-example")
+			build := exec.Command("go", append(append([]string{"build", "-o", bin}, tc.flags...), "./_examples/bash")...)
+			build.Env = append(os.Environ(), tc.env...)
+			if out, err := build.CombinedOutput(); err != nil {
+				if tc.name == "static with cgo" {
+					t.Skipf("the static build with cgo did not link, so it went unchecked. "+
+						"It needs a C compiler and a static C library: %v\n%s", err, out)
+				}
+				t.Fatalf("building the example: %v\n%s", err, out)
+			}
+			f, err := elf.Open(bin)
+			if err != nil {
+				t.Fatal(err)
+			}
+			static := !slices.ContainsFunc(f.Progs, func(p *elf.Prog) bool { return p.Type == elf.PT_INTERP })
+			_ = f.Close()
+			if tc.static && !static {
+				t.Fatalf("the build names a dynamic linker, so it is not static and checks nothing")
+			}
+			checkPipedExample(t, bin)
+			checkExampleOnATerminal(t, bin)
+		})
+	}
+}
+
+// checkPipedExample runs the bash example at bin with a pipe for its input.
+// It sends one line that holds a ctrl+b, holds the pipe open for a second,
+// and then closes it.
+func checkPipedExample(t *testing.T, bin string) {
+	t.Helper()
+	cmd := exec.Command(bin)
+	cmd.Dir = t.TempDir()
+	cmd.Env = []string{"HOME=" + cmd.Dir, "TERM=xterm-256color", "PATH=" + os.Getenv("PATH")}
+	in, err := cmd.StdinPipe()
+	if err != nil {
+		t.Fatal(err)
+	}
+	var out bytes.Buffer
+	cmd.Stdout, cmd.Stderr = &out, &out
+	if err := cmd.Start(); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := io.WriteString(in, "ab\x02X\n"); err != nil {
+		t.Fatal(err)
+	}
+	time.Sleep(time.Second)
+	if err := in.Close(); err != nil {
+		t.Fatal(err)
+	}
+	done := make(chan error, 1)
+	go func() { done <- cmd.Wait() }()
+	select {
+	case err := <-done:
+		if err != nil {
+			t.Fatalf("the example ended with %v when its input ended:\n%s", err, out.String())
+		}
+	case <-time.After(10 * time.Second):
+		_ = cmd.Process.Kill()
+		<-done
+		t.Fatalf("the example did not end within ten seconds of the end of its input:\n%s", out.String())
+	}
+	// Without a terminal the line is read as it came, ctrl+b and all.
+	if !strings.Contains(out.String(), "\nab\x02X\n") {
+		t.Errorf("from a pipe, the example did not print the line back as it came, so it "+
+			"took the input for a terminal:\n%q", out.String())
+	}
+	if strings.Contains(out.String(), "\x1b[") {
+		t.Errorf("to a pipe, the example wrote escape sequences, so isTerminal did not answer no:\n%q", out.String())
+	}
+	if used := cmd.ProcessState.UserTime() + cmd.ProcessState.SystemTime(); used > time.Second/4 {
+		t.Errorf("the example used %v of the processor while it waited for a pipe, which is a spin", used)
+	}
+}
+
+// checkExampleOnATerminal runs the bash example at bin under a
+// pseudo-terminal. It types a line that ctrl+b edits, and then Ctrl-D on the
+// empty line.
+func checkExampleOnATerminal(t *testing.T, bin string) {
+	t.Helper()
+	start := time.Now()
+	tr, err := capture.Record(context.Background(), bin, capture.Session{
+		Name:  "static",
+		About: "edit a line, then leave with Ctrl-D",
+		Limit: 20 * time.Second,
+		Steps: []capture.Step{
+			{Send: "ab\x02X\r", Answer: 5 * time.Second},
+			{Send: "\x04", Wait: 500 * time.Millisecond},
+		},
+	})
+	if err != nil {
+		t.Fatalf("recording the example under a pseudo-terminal: %v", err)
+	}
+	// ctrl+b moved back over the b, so the X went in before it. That needs
+	// the editor, which runs only when isTerminal answers yes.
+	if plain := stripEscapes(string(tr.Bytes())); !strings.Contains(plain, "aXb\r\n") {
+		t.Errorf("under a terminal, the example did not edit the line, so it did not take the input "+
+			"for a terminal:\n%s", capture.Escape(tr.Bytes()))
+	}
+	if !strings.Contains(string(tr.Bytes()), "\x1b[1mrline") {
+		t.Errorf("under a terminal, the banner is not bold, so isTerminal did not answer yes:\n%s",
+			capture.Escape(tr.Bytes()))
+	}
+	if took := time.Since(start); took > 15*time.Second {
+		t.Errorf("Ctrl-D did not end the example: the recording took %v", took)
 	}
 }
 
@@ -749,17 +906,26 @@ func TestExampleOpensTheCompletionMenu(t *testing.T) {
 	if out, err := exec.Command("go", "build", "-o", bin, "./_examples/sql").CombinedOutput(); err != nil {
 		t.Fatalf("building the example: %v\n%s", err, out)
 	}
+	// The example answers every step, so each step waits for its answer
+	// before the next is sent, however slow the machine is. A wait of a
+	// fixed length can race on a slow runner: Escape followed too soon by 0
+	// reads as one key, and only the answer to Escape says that it was read
+	// alone. The failure on macOS in CI was another fault, a menu that
+	// closed when a signal ended the wait for a key, which
+	// TestCompletionMenu holds.
+	const answer = 10 * time.Second
 	tr, err := capture.Record(context.Background(), bin, capture.Session{
 		Name:  "menu",
 		About: "tab opens the menu of the words that start with c, and 4 picks count",
 		Cols:  80,
 		Rows:  24,
+		Limit: 60 * time.Second,
 		Steps: []capture.Step{
-			{Send: "c"},
-			{Send: capture.KeyTab, Wait: 600 * time.Millisecond},
-			{Send: "4", Wait: 300 * time.Millisecond},
-			{Send: capture.CtrlU},
-			{Send: `\q` + capture.KeyEnter, Wait: 300 * time.Millisecond},
+			{Send: "c", Answer: answer},
+			{Send: capture.KeyTab, Wait: 600 * time.Millisecond, Answer: answer},
+			{Send: "4", Wait: 300 * time.Millisecond, Answer: answer},
+			{Send: capture.CtrlU, Answer: answer},
+			{Send: `\q` + capture.KeyEnter, Wait: 300 * time.Millisecond, Answer: answer},
 		},
 	})
 	if err != nil {
@@ -801,14 +967,15 @@ func TestExampleOpensTheCompletionMenu(t *testing.T) {
 		Cols:  80,
 		Rows:  24,
 		Args:  []string{"-vi"},
+		Limit: 60 * time.Second,
 		Steps: []capture.Step{
-			{Send: "c"},
-			{Send: capture.KeyTab, Wait: 600 * time.Millisecond},
-			{Send: "4", Wait: 300 * time.Millisecond},
-			{Send: capture.KeyEscape, Wait: 300 * time.Millisecond},
-			{Send: "0x", Wait: 300 * time.Millisecond},
-			{Send: "A;" + capture.KeyEnter, Wait: 300 * time.Millisecond},
-			{Send: `\q` + capture.KeyEnter, Wait: 300 * time.Millisecond},
+			{Send: "c", Answer: answer},
+			{Send: capture.KeyTab, Wait: 600 * time.Millisecond, Answer: answer},
+			{Send: "4", Wait: 300 * time.Millisecond, Answer: answer},
+			{Send: capture.KeyEscape, Wait: 300 * time.Millisecond, Answer: answer},
+			{Send: "0x", Wait: 300 * time.Millisecond, Answer: answer},
+			{Send: "A;" + capture.KeyEnter, Wait: 300 * time.Millisecond, Answer: answer},
+			{Send: `\q` + capture.KeyEnter, Wait: 300 * time.Millisecond, Answer: answer},
 		},
 	})
 	if err != nil {
@@ -1420,6 +1587,7 @@ func TestErrorsAreConstants(t *testing.T) {
 		"ErrInterrupted":  ErrInterrupted,
 		"ErrNotAFile":     ErrNotAFile,
 		"errNotATerminal": errNotATerminal,
+		"errFileFound":    errFileFound,
 
 		"ErrCommandExists":   ErrCommandExists,
 		"ErrUnknownCommand":  ErrUnknownCommand,
@@ -1991,8 +2159,8 @@ func TestBashExampleEchoesAndRemembers(t *testing.T) {
 
 // TestBashExampleKeys drives the bash example with readline's keys: emacs
 // keys by default, vi keys when the user's inputrc sets editing-mode vi, and
-// a macro from the inputrc in a $if Bash section, as bash would read it. What
-// the inputrc holds that rline does not support is printed (D50).
+// a macro from the inputrc in a $if Bash section, as bash would read it. A
+// line of the inputrc that cannot be parsed is printed (D50, D108).
 func TestBashExampleKeys(t *testing.T) {
 	t.Parallel()
 	bin := exampleBinary(t)
@@ -2008,7 +2176,10 @@ func TestBashExampleKeys(t *testing.T) {
 			"inputrc",
 			"$if Bash\n\"\\C-xa\": \"echo from inputrc\"\n$endif\nset no-such-thing on\n",
 			"\x18a", "echo from inputrc",
-			"inputrc: the variable no-such-thing is not supported",
+			// The user's file is ~/.inputrc, and the line names a variable
+			// that readline does not have, which bash 5.3 reports in these
+			// words (D108).
+			"/.inputrc: line 4: no-such-thing: unknown variable name",
 		},
 	} {
 		t.Run(test.name, func(t *testing.T) {

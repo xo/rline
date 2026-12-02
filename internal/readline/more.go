@@ -6,7 +6,6 @@ import (
 	"os/user"
 	"strings"
 
-	rtext "github.com/xo/rline/internal/text"
 	"github.com/xo/rline/key"
 )
 
@@ -273,14 +272,14 @@ func (l *Line) screenLine(dir int) {
 	if width <= 0 {
 		width = 80
 	}
-	col := l.promptWidth + rtext.StrWidth(l.buf[:l.point])
+	col := l.promptWidth + l.enc.StrWidth(l.buf[:l.point])
 	target := col + dir*width
 	// The cursor stops at the last character that starts at or before the
 	// column, so a column before the line is its start.
 	pos, at := 0, l.promptWidth
 	for pos < len(l.buf) {
 		next := l.nextChar(pos)
-		w := rtext.StrWidth(l.buf[pos:next])
+		w := l.enc.StrWidth(l.buf[pos:next])
 		if at+w > target {
 			break
 		}
@@ -369,8 +368,8 @@ func init() {
 				l.run(name, k)
 			}
 		},
-		// tty-status sends the status character of the terminal, which
-		// Linux does not have, and rline does not send it.
+		// tty-status rings the bell on every system, as bash 5.3 does on
+		// Linux amd64, which has no status line for a terminal (D110).
 		"tty-status":           func(l *Line, _ call) { l.ding() },
 		"next-screen-line":     func(l *Line, _ call) { l.screenLine(1) },
 		"previous-screen-line": func(l *Line, _ call) { l.screenLine(-1) },

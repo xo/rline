@@ -8,15 +8,7 @@ size: 80x24
 send:
 
 recv:
-\e]4;0;?\e\\
-
-
-## step 1
-send:
-first
-
-recv:
-\e[m\e[1mIsocline\e[22m sample program:\r
+\e]4;0;?\e\\\e[m\e[1mIsocline\e[22m sample program:\r
 \n
 - Type 'exit' to quit. (or use \e[38;5;244m\e[4mctrl-d\e[39m\e[24m).\r
 \n
@@ -35,13 +27,31 @@ recv:
 \e[31misoclinε> \e[39m
 
 
+## step 1
+send:
+first
+
+recv:
+\r
+\e[31misoclinε> \e[39mf\e[K\r
+\e[11C\r
+\e[31misoclinε> \e[39mfi\e[K\r
+\e[12C\r
+\e[31misoclinε> \e[39mfir\e[K\r
+\e[13C\r
+\e[31misoclinε> \e[39mfirs\e[K\r
+\e[14C\r
+\e[31misoclinε> \e[39mfirst\e[K\r
+\e[15C
+
+
 ## step 2
 send:
 \e[Z
 
 recv:
 \r
-\e[31misoclinε> \e[39m\e[K\r
+\e[31misoclinε> \e[39mfirst\e[K\r
 \n
 \e[31m        > \e[39m\e[K\r
 \e[10C
@@ -53,27 +63,27 @@ second
 
 recv:
 \r
-\e[1A\e[31misoclinε> \e[39m\e[K\r
+\e[1A\e[31misoclinε> \e[39mfirst\e[K\r
 \n
 \e[31m        > \e[39ms\e[K\r
 \e[11C\r
-\e[1A\e[31misoclinε> \e[39m\e[K\r
+\e[1A\e[31misoclinε> \e[39mfirst\e[K\r
 \n
 \e[31m        > \e[39mse\e[K\r
 \e[12C\r
-\e[1A\e[31misoclinε> \e[39m\e[K\r
+\e[1A\e[31misoclinε> \e[39mfirst\e[K\r
 \n
 \e[31m        > \e[39msec\e[K\r
 \e[13C\r
-\e[1A\e[31misoclinε> \e[39m\e[K\r
+\e[1A\e[31misoclinε> \e[39mfirst\e[K\r
 \n
 \e[31m        > \e[39mseco\e[K\r
 \e[14C\r
-\e[1A\e[31misoclinε> \e[39m\e[K\r
+\e[1A\e[31misoclinε> \e[39mfirst\e[K\r
 \n
 \e[31m        > \e[39msecon\e[K\r
 \e[15C\r
-\e[1A\e[31misoclinε> \e[39m\e[K\r
+\e[1A\e[31misoclinε> \e[39mfirst\e[K\r
 \n
 \e[31m        > \e[39msecond\e[K\r
 \e[16C
@@ -85,14 +95,14 @@ send:
 
 recv:
 \r
-\e[1A\e[31misoclinε> \e[39m\e[K\r
+\e[1A\e[31misoclinε> \e[39mfirst\e[K\r
 \n
 \e[31m        > \e[39msecond\e[K\r
 \e[16C\r
 \n
 \e[38;5;244m-----\e[39m\r
 \n
-\r
+first\r
 \n
 second\r
 \n

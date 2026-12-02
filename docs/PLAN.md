@@ -37,7 +37,7 @@ that holds it.
 | [D1](#d1-the-port-is-one-go-package-named-rline-decided-amended-by-d8) | The port is one Go package named rline | Decided. Amended by D8 |
 | [D2](#d2-the-port-does-not-use-cgo-at-any-stage-decided) | The port does not use cgo at any stage | Decided |
 | [D3](#d3-a-c-module-is-the-unit-of-work-and-the-modules-are-ported-from-the-leaves-up-decided) | A C module is the unit of work, and the modules are ported from the leaves up | Decided |
-| [D4](#d4-output-recorded-from-the-c-build-is-the-test-corpus-decided-amended-by-d68) | Output recorded from the C build is the test corpus | Decided. Amended by D68 |
+| [D4](#d4-output-recorded-from-the-c-build-is-the-test-corpus-decided-amended-by-d68-and-d135) | Output recorded from the C build is the test corpus | Decided. Amended by D68 and D135 |
 | [D5](#d5-each-file-derived-from-the-c-carries-isoclines-mit-notice-decided) | Each file derived from the C carries isocline's MIT notice | Decided |
 | [D6](#d6-rline-runs-on-linux-macos-and-windows-and-on-windows-in-cmdexe-and-powershell-decided-amended-by-d62) | rline runs on Linux, macOS and Windows, and on Windows in cmd.exe and PowerShell | Decided. Amended by D62 |
 | [D7](#d7-character-width-comes-from-go-runewidth-and-the-terminal-settings-from-xsysunix-decided-amended-by-d39-and-d55) | Character width comes from go-runewidth, and the terminal settings from x/sys/unix | Decided. Amended by D39 and D55 |
@@ -68,7 +68,7 @@ that holds it.
 | [D32](#d32-four-gaps-in-the-checks-are-left-on-purpose-decided) | Four gaps in the checks are left on purpose | Decided |
 | [D33](#d33-real-terminals-are-tested-on-a-private-compositor-never-on-the-desktop-decided) | Real terminals are tested on a private compositor, never on the desktop | Decided |
 | [D34](#d34-the-test-suite-is-designed-as-seven-layers-decided) | The test suite is designed as seven layers | Decided |
-| [D35](#d35-usqls-readline-label-is-the-queue-that-rline-plans-against-decided) | usql's readline label is the queue that rline plans against | Decided |
+| [D35](#d35-usqls-readline-label-is-the-queue-that-rline-plans-against-decided-amended-by-d97) | usql's readline label is the queue that rline plans against | Decided. Amended by D97 |
 | [D36](#d36-rline-is-set-up-for-coding-agents-as-every-xo-repository-is-decided) | rline is set up for coding agents as every xo repository is | Decided |
 | [D37](#d37-each-example-program-is-a-folder-under-_examples-decided) | Each example program is a folder under _examples | Decided |
 | [D38](#d38-the-first-release-is-v010-and-no-gomod-in-it-has-a-replace-directive-decided) | The first release is v0.1.0, and no go.mod in it has a replace directive | Decided |
@@ -83,9 +83,9 @@ that holds it.
 | [D47](#d47-the-readline-commands-are-written-from-readlines-manual-and-recordings-never-from-its-c-decided) | The readline commands are written from readline's manual and recordings, never from its C | Decided |
 | [D48](#d48-a-session-gives-the-terminal-to-another-program-with-release-and-watches-the-stop-signals-only-in-raw-mode-decided) | A Session gives the terminal to another program with Release, and watches the stop signals only in raw mode | Decided |
 | [D49](#d49-the-style-names-start-with-rline--and-not-with-ic--decided) | The style names start with rline- and not with ic- | Decided |
-| [D50](#d50-a-program-asks-for-the-users-inputrc-with-withuserinputrc-and-notices-lists-what-rline-does-not-support-decided) | A program asks for the user's inputrc with WithUserInputrc, and Notices lists what rline does not support | Decided |
-| [D51](#d51-isoclines-completion-menu-comes-back-as-the-command-rline-menu-complete-and-withcompletionmenu-binds-tab-to-it-decided-amends-d45) | isocline's completion menu comes back as the command rline-menu-complete, and WithCompletionMenu binds Tab to it | Decided. Amends D45 |
-| [D52](#d52-withkeepinterrupted-leaves-a-line-that-ctrl-c-gave-up-on-the-screen-decided) | WithKeepInterrupted leaves a line that Ctrl-C gave up on the screen | Decided |
+| [D50](#d50-a-program-asks-for-the-users-inputrc-with-withuserinputrc-and-notices-lists-what-rline-does-not-support-decided-amended-by-d104) | A program asks for the user's inputrc with WithUserInputrc, and Notices lists what rline does not support | Decided. Amended by D104 |
+| [D51](#d51-isoclines-completion-menu-comes-back-as-the-command-rline-menu-complete-and-withcompletionmenu-binds-tab-to-it-decided-amends-d45-amended-by-d130) | isocline's completion menu comes back as the command rline-menu-complete, and WithCompletionMenu binds Tab to it | Decided. Amends D45, amended by D130 |
+| [D52](#d52-withkeepinterrupted-leaves-a-line-that-ctrl-c-gave-up-on-the-screen-decided-amended-by-d119-and-d122) | WithKeepInterrupted leaves a line that Ctrl-C gave up on the screen | Decided. Amended by D119 and D122 |
 | [D53](#d53-the-prompt-marks-vis-modes-as-readline-does-from-the-variables-of-an-inputrc-file-decided) | The prompt marks vi's modes as readline does, from the variables of an inputrc file | Decided |
 | [D54](#d54-the-session-log-is-a-logslog-handler-decided) | The session log is a log/slog handler | Decided |
 | [D55](#d55-rline-adopts-githubcomxoterminfo-and-takes-the-terminals-sequences-from-it-where-it-makes-sense-decided-amends-d7) | rline adopts github.com/xo/terminfo, and takes the terminal's sequences from it where it makes sense | Decided. Amends D7 |
@@ -98,21 +98,21 @@ that holds it.
 | [D62](#d62-rline-supports-windows-11-and-tests-nothing-older-on-windows-decided-amends-d6-and-d9) | rline supports Windows 11 and tests nothing older on Windows | Decided. Amends D6 and D9 |
 | [D63](#d63-the-session-log-gives-a-handler-fixed-messages-bytes-at-debug-level-and-lines-at-info-level-proposed) | The session log gives a handler fixed messages, bytes at debug level and lines at info level | Proposed |
 | [D64](#d64-a-programs-command-is-a-command-that-gets-a-line-and-its-name-cannot-be-one-that-readline-or-rline-has-proposed) | A program's command is a Command that gets a Line, and its name cannot be one that readline or rline has | Proposed |
-| [D65](#d65-rline-takes-the-colors-of-the-active-region-from-terminfo-and-moves-none-of-isoclines-sequences-proposed-amended-by-d66) | rline takes the colors of the active region from terminfo, and moves none of isocline's sequences | Proposed. Amended by D66 |
-| [D66](#d66-rline-keeps-what-is-typed-ahead-and-reads-a-paste-in-bracketed-paste-mode-as-readline-does-decided-amends-d65) | rline keeps what is typed ahead, and reads a paste in bracketed paste mode, as readline does | Decided. Amends D65 |
-| [D67](#d67-rline-reads-every-history-line-draws-nothing-while-keys-wait-and-draws-the-prompt-as-plain-text-after-the-programs-output-decided) | rline reads every history line, draws nothing while keys wait, and draws the prompt as plain text after the program's output | Decided |
-| [D68](#d68-the-port-of-isocline-is-done-and-rline-no-longer-keeps-the-behavior-of-the-c-decided-amends-d4) | The port of isocline is done, and rline no longer keeps the behavior of the C | Decided. Amends D4 |
+| [D65](#d65-rline-takes-the-colors-of-the-active-region-from-terminfo-and-moves-none-of-isoclines-sequences-decided-amended-by-d66) | rline takes the colors of the active region from terminfo, and moves none of isocline's sequences | Decided. Amended by D66 |
+| [D66](#d66-rline-keeps-what-is-typed-ahead-and-reads-a-paste-in-bracketed-paste-mode-as-readline-does-decided-amends-d65-amended-by-d107-and-d119) | rline keeps what is typed ahead, and reads a paste in bracketed paste mode, as readline does | Decided. Amends D65, amended by D107 and D119 |
+| [D67](#d67-rline-reads-every-history-line-draws-nothing-while-keys-wait-and-draws-the-prompt-as-plain-text-after-the-programs-output-decided-amended-by-d125) | rline reads every history line, draws nothing while keys wait, and draws the prompt as plain text after the program's output | Decided. Amended by D125 |
+| [D68](#d68-the-port-of-isocline-is-done-and-rline-no-longer-keeps-the-behavior-of-the-c-decided-amends-d4-amended-by-d113) | The port of isocline is done, and rline no longer keeps the behavior of the C | Decided. Amends D4, amended by D113 |
 | [D69](#d69-rline-removes-isoclines-file-name-completer-decided) | rline removes isocline's file name completer | Decided |
 | [D70](#d70-sessionpushinput-gives-the-session-input-that-something-else-read-from-the-terminal-decided) | Session.PushInput gives the Session input that something else read from the terminal | Decided |
 | [D71](#d71-the-prompt-follows-readlines-markers-for-text-that-takes-no-width-and-its-rules-for-a-prompt-of-several-lines-decided) | The prompt follows readline's markers for text that takes no width, and its rules for a prompt of several lines | Decided |
-| [D72](#d72-the-program-can-keep-every-copy-of-a-line-in-the-history-and-can-keep-the-history-itself-decided) | The program can keep every copy of a line in the history, and can keep the history itself | Decided |
+| [D72](#d72-the-program-can-keep-every-copy-of-a-line-in-the-history-and-can-keep-the-history-itself-decided-amended-by-d99) | The program can keep every copy of a line in the history, and can keep the history itself | Decided. Amended by D99 |
 | [D73](#d73-readlinewith-starts-the-line-with-text-decided) | ReadLineWith starts the line with text | Decided |
 | [D74](#d74-readline-leaves-the-cursor-on-the-line-at-the-end-of-the-input-decided-amended-by-d78) | ReadLine leaves the cursor on the line at the end of the input | Decided. Amended by D78 |
 | [D75](#d75-a-completer-can-keep-the-order-of-its-completions-decided) | A completer can keep the order of its completions | Decided |
 | [D76](#d76-a-program-can-change-the-bindings-and-the-variables-while-the-session-runs-decided) | A program can change the bindings and the variables while the Session runs | Decided |
 | [D77](#d77-parseandbind-applies-one-line-of-an-inputrc-file-decided) | ParseAndBind applies one line of an inputrc file | Decided |
 | [D78](#d78-with-bracketed-paste-on-the-end-of-the-input-moves-below-the-line-decided-amends-d74) | With bracketed paste on, the end of the input moves below the line | Decided. Amends D74 |
-| [D79](#d79-withterminal-takes-the-terminal-from-the-program-decided) | WithTerminal takes the terminal from the program | Decided |
+| [D79](#d79-withterminal-takes-the-terminal-from-the-program-decided-amended-by-d115) | WithTerminal takes the terminal from the program | Decided. Amended by D115 |
 | [D80](#d80-a-program-command-can-run-another-command-and-complete-with-a-completer-of-its-own-decided) | A program command can run another command, and complete with a completer of its own | Decided |
 | [D81](#d81-a-program-command-can-have-the-terminal-while-it-runs-decided) | A program command can have the terminal while it runs | Decided |
 | [D82](#d82-a-program-command-sees-the-mark-and-whether-a-count-was-typed-decided) | A program command sees the mark and whether a count was typed | Decided |
@@ -122,14 +122,55 @@ that holds it.
 | [D86](#d86-withwrapmark-turns-off-the-mark-at-the-end-of-a-row-that-wraps-decided-amended-by-d91) | WithWrapMark turns off the mark at the end of a row that wraps | Decided. Amended by D91 |
 | [D87](#d87-runatprompt-runs-work-at-the-prompt-decided-amended-by-d93-and-d94) | RunAtPrompt runs work at the prompt | Decided. Amended by D93 and D94 |
 | [D88](#d88-raw-mode-reads-the-terminals-settings-each-time-decided) | Raw mode reads the terminal's settings each time | Decided |
-| [D89](#d89-the-end-of-a-line-draws-nothing-more-when-the-line-is-drawn-as-it-stands-decided) | The end of a line draws nothing more when the line is drawn as it stands | Decided |
+| [D89](#d89-the-end-of-a-line-draws-nothing-more-when-the-line-is-drawn-as-it-stands-decided-amended-by-d119) | The end of a line draws nothing more when the line is drawn as it stands | Decided. Amended by D119 |
 | [D90](#d90-the-prompt-is-written-once-and-a-draw-moves-past-it-decided) | The prompt is written once, and a draw moves past it | Decided |
 | [D91](#d91-without-the-wrap-mark-rows-follow-readlines-layout-decided-amends-d86) | Without the wrap mark, rows follow readline's layout | Decided. Amends D86 |
 | [D92](#d92-a-queued-completion-counts-only-a-press-of-the-same-command-decided-amends-d84) | A queued completion counts only a press of the same command | Decided. Amends D84 |
 | [D93](#d93-bash-runs-a-trap-at-the-prompt-only-for-the-signals-that-readline-catches-decided-amends-d87) | bash runs a trap at the prompt only for the signals that readline catches | Decided. Amends D87 |
 | [D94](#d94-runatprompt-can-end-the-line-decided-amends-d87) | RunAtPrompt can end the line | Decided. Amends D87 |
-| [D95](#d95-rline-compiles-for-wasi-preview-2-with-tinygo-decided) | rline compiles for WASI preview 2 with TinyGo | Decided |
+| [D95](#d95-rline-compiles-for-wasi-preview-2-with-tinygo-decided-amended-by-d115) | rline compiles for WASI preview 2 with TinyGo | Decided. Amended by D115 |
 | [D96](#d96-each-row-after-a-newline-can-have-its-own-prompt-decided) | Each row after a newline can have its own prompt | Decided |
+| [D97](#d97-docsbacklogmd-is-the-queue-for-rline-fed-by-requests-from-usql-and-other-sessions-decided-amends-d35) | docs/BACKLOG.md is the queue for rline, fed by requests from usql and other sessions | Decided. Amends D35 |
+| [D98](#d98-rline-waits-for-the-rest-of-a-key-sequence-as-readline-does-decided-amended-by-d109) | rline waits for the rest of a key sequence as readline does | Decided. Amended by D109 |
+| [D99](#d99-the-history-leaves-lines-out-as-bashs-histcontrol-and-histignore-do-and-its-file-has-a-limit-of-its-own-decided-amends-d72-amended-by-d103) | The history leaves lines out as bash's HISTCONTROL and HISTIGNORE do, and its file has a limit of its own | Decided. Amends D72, amended by D103 |
+| [D100](#d100-withinputrclines-applies-lines-of-an-inputrc-file-after-the-users-file-decided-amended-by-d104) | WithInputrcLines applies lines of an inputrc file after the user's file | Decided. Amended by D104 |
+| [D101](#d101-the-module-githubcomxorlineconfig-holds-the-history-and-editor-stanzas-that-usql-and-hail-share-decided-amended-by-d102-and-d106) | The module github.com/xo/rline/config holds the history and editor stanzas that usql and hail share | Decided. Amended by D102 and D106 |
+| [D102](#d102-editorvi-gives-set-editing-mode-vi-before-editorbindings-and-after-them-decided-amends-d101) | editor.vi gives set editing-mode vi before editor.bindings and after them | Decided. Amends D101 |
+| [D103](#d103-with-withhistorycontrol-readline-keeps-every-line-that-is-not-empty-decided-amends-d99) | With WithHistoryControl, ReadLine keeps every line that is not empty | Decided. Amends D99 |
+| [D104](#d104-each-line-of-the-inputrc-file-that-cannot-be-parsed-is-a-notice-in-the-form-of-readline-decided-amends-d50-and-d100-amended-by-d108) | Each line of the inputrc file that cannot be parsed is a notice in the form of readline | Decided. Amends D50 and D100, amended by D108 |
+| [D105](#d105-each-save-of-the-history-removes-the-temporary-files-that-rline-left-beside-it-decided) | Each save of the history removes the temporary files that rline left beside it | Decided |
+| [D106](#d106-historyignore-applies-through-the-matcher-of-hail-at-a-pseudo-version-decided-amends-d101) | history.ignore applies, through the matcher of hail at a pseudo-version | Decided. Amends D101 |
+| [D107](#d107-rline-draws-the-active-region-as-readline-83-does-decided-amends-d66) | rline draws the active region as readline 8.3 does | Decided. Amends D66 |
+| [D108](#d108-rline-uses-inputrc-v0110-and-each-notice-of-a-line-at-fault-has-the-words-of-readline-decided-amends-d104-amended-by-d109) | rline uses inputrc v0.11.0, and each notice of a line at fault has the words of readline | Decided. Amends D104, amended by D109 |
+| [D109](#d109-rline-uses-inputrc-v0112-and-takes-the-value-of-each-variable-from-it-decided-amends-d98-and-d108-amended-by-d129) | rline uses inputrc v0.11.2, and takes the value of each variable from it | Decided. Amends D98 and D108, amended by D129 |
+| [D110](#d110-tty-status-rings-the-bell-on-every-unix-system-as-bash-does-on-linux-amd64-decided) | tty-status rings the bell on every Unix system, as bash does on Linux amd64 | Decided |
+| [D111](#d111-each-byte-from-a-terminal-that-does-not-send-utf-8-is-one-character-decided) | Each byte from a terminal that does not send UTF-8 is one character | Decided |
+| [D112](#d112-rline-follows-readline-in-the-c-and-posix-locales-and-with-convert-meta-and-output-meta-decided) | rline follows readline in the C and POSIX locales, and with convert-meta and output-meta | Decided |
+| [D113](#d113-bash-53-on-linux-amd64-is-the-primary-oracle-and-rline-behaves-the-same-on-every-unix-system-decided-amends-d68) | bash 5.3 on Linux amd64 is the primary oracle, and rline behaves the same on every Unix system | Decided. Amends D68 |
+| [D114](#d114-what-rline-keeps-and-changes-on-macos-under-d113-decided) | What rline keeps and changes on macOS under D113 | Decided |
+| [D115](#d115-ci-builds-the-bash-example-with-tinygo-for-js-wasip1-and-wasip2-decided-amends-d79-and-d95) | CI builds the bash example with TinyGo for js, wasip1 and wasip2 | Decided. Amends D79 and D95 |
+| [D116](#d116-a-brace-inside-quotes-does-not-count-when-braces-are-matched-as-in-readline-decided-amended-by-d117) | A brace inside quotes does not count when braces are matched, as in readline | Decided. Amended by D117 |
+| [D117](#d117-a-closing-brace-goes-with-the-nearest-open-brace-of-its-own-kind-as-in-readline-decided-amends-d116) | A closing brace goes with the nearest open brace of its own kind, as in readline | Decided. Amends D116 |
+| [D118](#d118-a-step-back-over-bytes-that-are-not-utf-8-goes-as-far-as-readline-goes-decided) | A step back over bytes that are not UTF-8 goes as far as readline goes | Decided |
+| [D119](#d119-rline-edits-on-a-dumb-terminal-as-readline-does-decided-amends-d52-d66-and-d89-amended-by-d122-d123-and-d131) | rline edits on a dumb terminal as readline does | Decided. Amends D52, D66 and D89, amended by D122, D123 and D131 |
+| [D120](#d120-a-session-that-does-not-edit-writes-nothing-of-its-own-decided) | A session that does not edit writes nothing of its own | Decided |
+| [D121](#d121-withmanualinterruptnewline-leaves-the-newline-after-ctrl-c-to-the-program-decided-amended-by-d122) | WithManualInterruptNewline leaves the newline after Ctrl-C to the program | Decided. Amended by D122 |
+| [D122](#d122-ctrl-c-leaves-the-line-on-the-screen-as-bash-does-decided-amends-d52-d119-and-d121-amended-by-d134) | Ctrl-C leaves the line on the screen as bash does | Decided. Amends D52, D119 and D121, amended by D134 |
+| [D123](#d123-rline-edits-with-escape-sequences-when-terminfo-has-no-entry-for-term-decided-amends-d119-amended-by-d124) | rline edits with escape sequences when terminfo has no entry for TERM | Decided. Amends D119, amended by D124 |
+| [D124](#d124-rline-edits-with-escape-sequences-when-the-terminfo-entry-cannot-move-the-cursor-up-decided-amends-d123) | rline edits with escape sequences when the terminfo entry cannot move the cursor up | Decided. Amends D123 |
+| [D125](#d125-rline-draws-once-when-no-keys-wait-where-bash-draws-after-some-steps-decided-amends-d67) | rline draws once when no keys wait, where bash draws after some steps | Decided. Amends D67 |
+| [D126](#d126-horizontal-scroll-mode-draws-the-line-in-one-row-that-scrolls-sideways-with-escape-sequences-decided-amended-by-d131-and-d132) | horizontal-scroll-mode draws the line in one row that scrolls sideways, with escape sequences | Decided. Amended by D131 and D132 |
+| [D127](#d127-a-completer-says-that-a-completion-names-a-directory-and-rline-marks-it-as-readline-does-decided-amended-by-d130) | A completer says that a completion names a directory, and rline marks it as readline does | Decided. Amended by D130 |
+| [D128](#d128-a-highlighter-can-ask-how-the-line-changed-since-it-was-last-called-decided) | A highlighter can ask how the line changed since it was last called | Decided |
+| [D129](#d129-rline-uses-inputrc-v0113-which-reads-an-empty-number-and-a-text-value-as-readline-does-decided-amends-d109) | rline uses inputrc v0.11.3, which reads an empty number and a text value as readline does | Decided. Amends D109 |
+| [D130](#d130-isoclines-menu-shows-and-puts-in-the-mark-of-a-directory-decided-amends-d51-and-d127-amended-by-d133) | isocline's menu shows and puts in the mark of a directory | Decided. Amends D51 and D127, amended by D133 |
+| [D131](#d131-a-tab-in-one-row-stops-where-bash-stops-it-and-the-margin-starts-again-after-a-list-decided-amends-d119-and-d126) | A tab in one row stops where bash stops it, and the margin starts again after a list | Decided. Amends D119 and D126 |
+| [D132](#d132-the-row-of-horizontal-scroll-mode-stays-one-column-narrower-than-the-terminal-after-a-resize-decided-amends-d126) | The row of horizontal-scroll-mode stays one column narrower than the terminal after a resize | Decided. Amends D126 |
+| [D133](#d133-isoclines-menu-puts-in-the-suffix-of-an-entry-as-menu-complete-does-decided-amends-d130) | isocline's menu puts in the suffix of an entry as menu-complete does | Decided. Amends D130 |
+| [D134](#d134-the-question-before-a-list-goes-on-a-row-of-its-own-and-ctrl-c-goes-below-the-screen-as-bash-does-decided-amends-d122-amended-by-d136) | The question before a list goes on a row of its own, and Ctrl-C goes below the screen, as bash does | Decided. Amends D122, amended by D136 |
+| [D135](#d135-a-session-recorded-on-windows-is-the-screen-of-the-console-after-each-step-decided-amends-d4) | A session recorded on Windows is the screen of the console after each step | Decided. Amends D4 |
+| [D136](#d136-a-resize-while-the-question-before-a-list-waits-draws-the-line-over-the-question-as-bash-does-decided-amends-d134) | A resize while the question before a list waits draws the line over the question, as bash does | Decided. Amends D134 |
+| [D137](#d137-after-a-raw-byte-above-0x7f-the-cursor-moves-right-by-writing-the-text-again-as-readline-does-decided) | After a raw byte above 0x7f, the cursor moves right by writing the text again, as readline does | Decided |
 
 ## Purpose
 
@@ -137,14 +178,14 @@ rline reads a line of text from a terminal, and gives the person who types
 it editing, history, completion and colored output. It is written in Go,
 with no cgo, and it links against no C library.
 
-usql is the program that rline exists for. usql today uses a readline
-package that hands it one line at a time and leaves the terminal to it.
-rline is meant to replace it, and D16 says that rline does not bend to fit
-usql's current code. usql moves to rline once rline does the work well.
+usql is the program that rline exists for, and usql reads its lines with
+rline. D16 says that rline does not bend to fit usql's code. hail also uses
+rline, on a terminal that a web page gives it (D79).
 
-isocline is the reference for behavior, and `isocline/` holds its C source.
-That folder is a separate git repository. This repository ignores it and
-never writes inside it.
+isocline was the reference for the port, and `isocline/` holds its C
+source. The port is done, and readline 8.3 is now the reference for what
+rline does (D68). `isocline/` is a separate git repository. This repository
+ignores it and never writes inside it.
 
 ## Where it stands
 
@@ -166,30 +207,41 @@ Solaris compile and are not tested. [PLATFORMS.md](PLATFORMS.md) gives the detai
 
 The API is shaped for Go and not translated from C. `New` returns a
 `Prompt`, which holds a `Session` that reads lines and a `MarkupWriter` that
-writes styled output (D14). `ReadLine` answers `ErrInterrupted` for Ctrl-C,
-which is the one place where the behavior departs from the C (D13).
+writes styled output (D14). `ReadLine` answers `ErrInterrupted` for Ctrl-C
+(D13). [PORT.md](PORT.md) lists each place where rline departs from the C.
 
 ## Direction
 
-The next work comes from usql. usql labels its line editor issues
-`readline`, and fourteen are open on 2026-09-27. usql fixes what it can on
-its side, and this repository plans for the rest (D35). [USQL.md](USQL.md)
-sorts them by what each one needs from rline.
+The work comes from [BACKLOG.md](BACKLOG.md), which D97 makes the queue.
+usql, hail and other programs send their requests there, and Ken approves
+each one before it is built. A request that changes what rline does gets a
+decision in this document.
 
-Three of them need something that rline does not offer yet:
+usql requires rline v0.15.2. On 2026-11-30 the usql session said that
+nothing in usql waits on rline. The needs that this section listed in
+September are met:
 
-1. A way for a caller to say that it left the cursor in the middle of a row
-   on purpose, so that the next prompt is drawn after that text (usql 215).
-2. A way to give the terminal to a child process, such as a pager, and to
-   take it back afterwards (usql 508).
-3. A way to ask a `Session` which completer and which highlighter it holds
-   (usql 478).
+1. The first row of a line starts where the program's output left the
+   cursor (D67, usql issue 215).
+2. `Release` gives the terminal to a child process, such as a pager, and
+   takes it back (D48, usql issue 508). The usql session checked 508 again
+   on 2026-11-30 and did not see the fault.
+3. A focus notification from the terminal is no longer read as a key, and
+   a password does not reach the session log on a system with no no-echo
+   mode.
 
-Two faults of rline's own are known. A focus notification from the terminal
-is decoded as a key press. On a system with no no-echo terminal mode, a
-password reaches the session log. [BACKLOG.md](BACKLOG.md) lists these and
-every other piece of known work. The open questions below hold the choices
-that Ken has to make before some of that work can start.
+usql issue 478 asked a `Session` to say which completer and highlighter it
+holds. rline has no such method, and usql has not asked for it again.
+[USQL.md](USQL.md) holds the detail of each usql issue.
+
+readline 8.3 is the reference for what rline does (D68), and the commands
+are written from its manual and recordings (D47). bash 5.3 on Linux amd64
+is the primary oracle, and rline behaves the same on every Unix system
+(D113). On 2026-11-30 Ken decided
+the choices that the backlog waited on, and asked for as much of the backlog
+to be cleared as can be done. Some items still wait on Ken, on a person who
+looks at a real terminal, or on a Windows host. The open questions below
+hold what is still for Ken to decide.
 
 ## Decisions
 
@@ -229,7 +281,7 @@ Ken's first commit also sets the order: "The C headers give an acyclic
 order. Port the modules from the leaves up." The order and the state of each
 module are in "Port order" in [PORT.md](PORT.md).
 
-### D4. Output recorded from the C build is the test corpus. Decided. Amended by D68.
+### D4. Output recorded from the C build is the test corpus. Decided. Amended by D68 and D135.
 
 Commits: `39330c6` (2026-09-19), `9aeab74` (2026-09-19), `2418caf`
 (2026-09-19).
@@ -264,6 +316,12 @@ carry the notice and say that it covers the package. `ansi`,
 `internal/text` and `internal/editor` also derive from the C and carry no
 notice, and the repository has no `LICENSE` file. [BACKLOG.md](BACKLOG.md)
 holds this.
+
+On 2026-11-30 Ken chose how to close the gap. The root holds a `LICENSE`
+file with the MIT License for Kenneth Shaw, then isocline's notice and a line
+that says it covers the code derived from isocline. The package comments of
+`ansi`, `internal/text` and `internal/editor` carry isocline's notice in the
+words that `key` uses.
 
 ### D6. rline runs on Linux, macOS and Windows, and on Windows in cmd.exe and PowerShell. Decided. Amended by D62.
 
@@ -752,7 +810,7 @@ which is why it is the one a new feature skips.
 
 Ken accepted the decision on 2026-10-30.
 
-### D35. usql's readline label is the queue that rline plans against. Decided.
+### D35. usql's readline label is the queue that rline plans against. Decided. Amended by D97.
 
 Commits: `1ee5929` (2026-09-23), `5630135` (2026-09-23).
 
@@ -1079,7 +1137,7 @@ The C still writes `ic-` names, so the test of the help screen renames them
 in what the C recorded before it compares. `_examples/transit` keeps the old
 names until its `go.mod` requires a release of rline with the new ones (D38).
 
-### D50. A program asks for the user's inputrc with WithUserInputrc, and Notices lists what rline does not support. Decided.
+### D50. A program asks for the user's inputrc with WithUserInputrc, and Notices lists what rline does not support. Decided. Amended by D104.
 
 D41 says that rline reads the user's inputrc, and D43 puts the reading in
 its fifth phase. These are the options that the reading needs:
@@ -1107,7 +1165,7 @@ backlog 48 holds it.
 
 Ken accepted the decision as proposed on 2026-10-29.
 
-### D51. isocline's completion menu comes back as the command rline-menu-complete, and WithCompletionMenu binds Tab to it. Decided. Amends D45.
+### D51. isocline's completion menu comes back as the command rline-menu-complete, and WithCompletionMenu binds Tab to it. Decided. Amends D45, amended by D130.
 
 Point 2 of D45 removed isocline's numbered completion menu, so that Tab
 completes as readline's Tab does. D44 said that isocline's behaviour can
@@ -1137,7 +1195,7 @@ asked on 2026-10-30 for the menu to come back:
 
 Ken accepted the decision as proposed on 2026-10-30.
 
-### D52. WithKeepInterrupted leaves a line that Ctrl-C gave up on the screen. Decided.
+### D52. WithKeepInterrupted leaves a line that Ctrl-C gave up on the screen. Decided. Amended by D119 and D122.
 
 usql asked on 2026-10-30 that Ctrl-C leave the text of the line on the
 screen, as GNU readline does under psql, and said that Ken wants psql's
@@ -1308,7 +1366,7 @@ already has, so a program cannot replace a command of readline. readline's
 `rl_add_defun` also takes a key to bind. rline takes none, and a program
 that wants a default key has no way to give one yet.
 
-### D65. rline takes the colors of the active region from terminfo, and moves none of isocline's sequences. Proposed. Amended by D66.
+### D65. rline takes the colors of the active region from terminfo, and moves none of isocline's sequences. Decided. Amended by D66.
 
 D55 adopted `github.com/xo/terminfo` and left each sequence to be
 decided on its own. rline uses v1.3.0. Since v1.2.1 it reads `$HOME`
@@ -1341,7 +1399,9 @@ The recommendation is that no sequence that rline writes moves now:
 4. Bracketed paste reads the extended capabilities `BE` and `BD` when it is
    built (backlog 7).
 
-### D66. rline keeps what is typed ahead, and reads a paste in bracketed paste mode, as readline does. Decided. Amends D65.
+Ken accepted the decision as written on 2026-11-30.
+
+### D66. rline keeps what is typed ahead, and reads a paste in bracketed paste mode, as readline does. Decided. Amends D65, amended by D107 and D119.
 
 usql found on 2026-11-04 that a paste of several lines lost every line after
 the first. Ken found it when he pasted a Cypher script into usql on Neo4j.
@@ -1386,7 +1446,7 @@ of the terminal was thrown away.
 readline also shows a paste as the active region, in standout, until the
 next key. rline does not draw the active region yet (backlog 80).
 
-### D67. rline reads every history line, draws nothing while keys wait, and draws the prompt as plain text after the program's output. Decided.
+### D67. rline reads every history line, draws nothing while keys wait, and draws the prompt as plain text after the program's output. Decided. Amended by D125.
 
 On 2026-11-04 the usql session swept the open issues of usql and found five
 faults in rline v0.5.0. It said that Ken asked for each one to be fixed in
@@ -1437,7 +1497,7 @@ read of standard input. When neither query is answered, that read takes the
 keys that the user types next. The fix is in rasterm or in usql. The
 rasterm session fixed it in rasterm on 2026-11-05.
 
-### D68. The port of isocline is done, and rline no longer keeps the behavior of the C. Decided. Amends D4.
+### D68. The port of isocline is done, and rline no longer keeps the behavior of the C. Decided. Amends D4, amended by D113.
 
 Ken said on 2026-11-05 that the port of isocline is done, that rline ports
 no later change of isocline, and that rline has moved far from what isocline
@@ -1537,7 +1597,7 @@ isocline has neither rule, so this is a departure from the C, and
 
 Ken accepted the decision on 2026-11-28.
 
-### D72. The program can keep every copy of a line in the history, and can keep the history itself. Decided.
+### D72. The program can keep every copy of a line in the history, and can keep the history itself. Decided. Amended by D99.
 
 hail asked on 2026-11-28 for a history that it keeps as bash keeps one.
 `ReadLine` added each line of two characters or more, and took out an
@@ -1661,7 +1721,7 @@ since v0.10.0, now gets a blank row when bracketed paste is on.
 
 Ken accepted the decision on 2026-11-28.
 
-### D79. WithTerminal takes the terminal from the program. Decided.
+### D79. WithTerminal takes the terminal from the program. Decided. Amended by D115.
 
 hail asked on 2026-11-28 for a terminal in a web page. hail runs there as
 GOOS=js, in a Web Worker, built with Go or TinyGo, and xterm.js draws the
@@ -1814,7 +1874,7 @@ them. Windows read the console mode each time already.
 
 Ken accepted the decision on 2026-11-29.
 
-### D89. The end of a line draws nothing more when the line is drawn as it stands. Decided.
+### D89. The end of a line draws nothing more when the line is drawn as it stands. Decided. Amended by D119.
 
 rline drew the whole line once more at the end of each line, with the prompt
 in front, even when nothing had changed. readline only moves the cursor to
@@ -1905,7 +1965,7 @@ it for a day, before 1.0, and hail was its only user.
    read returns it.
 3. What else `RunAtPrompt` asked for waits for the next line.
 
-### D95. rline compiles for WASI preview 2 with TinyGo. Decided.
+### D95. rline compiles for WASI preview 2 with TinyGo. Decided. Amended by D115.
 
 hail builds for WASI preview 2 with TinyGo 0.44.0. TinyGo builds that target
 as GOOS=linux and GOARCH=arm, with the build tag `wasip2`. So every file
@@ -1959,6 +2019,1968 @@ usql (D16). Ken accepted the design on 2026-11-30.
 5. The prompt is plain text, written in the style of the continuation
    marker, as the marker is.
 
+### D97. docs/BACKLOG.md is the queue for rline, fed by requests from usql and other sessions. Decided. Amends D35.
+
+D35 made the usql issues with the `readline` label the queue that rline
+plans against. usql takes no issues since 2026-11-04, and issues are
+switched off on `xo/usql`, so the label and its list are gone. Backlog item
+25 found this on 2026-11-30. Ken chose on 2026-11-30 what takes the place
+of the queue.
+
+1. [BACKLOG.md](BACKLOG.md) is the queue for rline. Each item says where it
+   came from.
+2. The usql session and other peer sessions send their requests to this
+   repository. A request that rline does not do at once becomes an item in
+   [BACKLOG.md](BACKLOG.md), and the item names the session that asked.
+3. The usql issues that D35 sorted stay in [USQL.md](USQL.md) as they were.
+   They are a record, and no longer a queue.
+
+### D98. rline waits for the rest of a key sequence as readline does. Decided. Amended by D109.
+
+The decoder waited 100 ms for the byte after an escape, and 10 ms for each
+byte after that. usql found on 2026-11-04 that the Delete key, `ESC [ 3 ~`,
+with its bytes 30 ms apart, became other keys, so that `select abc def`
+became `select abc DEf` (backlog 81). Ken decided on 2026-11-30 that rline
+waits as readline waits.
+
+readline's manual says this of `keyseq-timeout`: when the keys read so far
+form a complete sequence and can also start a longer one, readline waits
+that many milliseconds for more, and then uses the shorter sequence. The
+default is 500. A value of zero or less, or one that is not a number, waits
+until another key comes. Where the keys only start a longer sequence,
+readline waits for the next key however long it takes. bash 5.3, run under
+a pseudo-terminal on 2026-11-30, showed the rest:
+
+1. The bytes of the Delete key 30 ms apart and 1000 ms apart both deleted a
+   character. Esc, then f two seconds later, was M-f in emacs mode.
+2. In vi insert mode a lone Esc acted after 500 ms, after 1000 ms with
+   `keyseq-timeout` at 1000, and after 50 ms at 50. At 0, at -1 and at
+   `abc` it acted at once. An Esc then x 300 ms apart ran a binding of
+   `\ex`, and 700 ms apart they were two keys.
+3. In emacs mode, with `\C-t` and `\C-tq` both bound, `\C-t` ran after
+   500 ms. At 0, -1 and `abc` it waited for the next key.
+4. In an incremental search, Esc and f 100 ms apart were M-f, which ended
+   the search and moved forward a word. 105 ms apart, the Esc ended the
+   search and the f was typed. `keyseq-timeout` at 0, 50, 500 and 2000 did
+   not change this.
+5. bash's `bind -v` printed `keyseq-timeout` as 0 for `abc` and for -1, and
+   as 250 for `250x`.
+
+So rline does this:
+
+1. A key sequence that is bound and could go on to a longer one waits
+   `keyseq-timeout` for the next key, and then runs as it stands. A key
+   sequence that only starts a longer one waits for the next key. This
+   holds in the keymap of the line, and in the decoder after an escape,
+   because the sequences of a terminal's keys start with Esc.
+2. The decoder asks the line how long to wait after Esc, and after `ESC [`
+   and `ESC O`. In emacs mode a lone Esc only starts a sequence, so it waits
+   for the next byte, as readline waits. In vi insert mode Esc is bound, so
+   it waits `keyseq-timeout`, or acts at once when that is zero or less.
+   Each byte after `ESC [` or `ESC O` waits until it comes.
+3. An incremental search waits 100 ms after Esc for the next key, whatever
+   `keyseq-timeout` says. A command that reads the next key itself, such as
+   `quoted-insert`, and a prompt of the line's own, such as that of
+   `execute-named-command`, take a key as it comes and do not wait.
+4. What a terminal sends whole still waits 10 ms for each byte: the rest of
+   a character of UTF-8, the sequence after a second escape, and an
+   operating system command. isocline's completion menu waits 100 ms after
+   Esc, 200 ms on macOS, as before. readline has neither of these, so they
+   do not change.
+5. `keyseq-timeout` is a variable of the line. An inputrc file,
+   `Session.SetVariable` and `ParseAndBind` set it, and it is read as bash
+   reads it, so that `dump-variables` and `Session.Variables` show the wait
+   that rline uses. A Session with `WithTerminal` waits in the same way.
+
+A lone Esc in vi insert mode now acts after 500 ms, where it acted after
+100 ms, because readline acts after 500 ms. A user who wants it sooner sets
+`keyseq-timeout` lower. This closes backlog items 61, 64, 68 and 81.
+
+### D99. The history leaves lines out as bash's HISTCONTROL and HISTIGNORE do, and its file has a limit of its own. Decided. Amends D72, amended by D103.
+
+The usql session asked on 2026-11-30 for the history keys of hail's
+`config.yaml`, and Ken approved the request on that day. rline gives the
+parts that the config module of D101 needs for them. The manual of bash is
+the reference for what they do (D47).
+
+1. `WithHistoryControl` takes a `HistoryControl`. Its values are
+   `HistoryIgnoreSpace`, `HistoryIgnoreDups` and `HistoryEraseDups`, and
+   `HistoryIgnoreBoth` is the first two. Each one has the meaning of the
+   value of `HISTCONTROL` that it is named for. The zero value leaves out no
+   line. bash 5.3, run on 2026-11-30, showed that only a space counts for
+   ignorespace. A line that starts with a tab goes in.
+2. `WithHistoryFilter` takes a function of the line and of the newest
+   entry. The line goes in when the function returns true. It runs after
+   the control, as bash tests `HISTIGNORE` after `HISTCONTROL`, and the
+   newest entry is what the `&` of `HISTIGNORE` matches. rline matches no
+   pattern itself. The config module builds the function from the matcher
+   of hail (D101).
+3. The control and the filter apply to the lines that `ReadLine` adds and
+   to the lines of `AddHistory`. bash 5.3 applies them to `history -s` too,
+   which a run on 2026-11-30 showed. Under D72, `AddHistory` added every
+   line that the rule for copies kept, so this amends D72.
+4. The rest of D72 does not change. Without `WithHistoryDuplicates`, a line
+   that is in the history already moves to the end. `HistoryEraseDups`
+   takes the earlier copies out even with `WithHistoryDuplicates`. A
+   program that wants the behavior of bash gives
+   `WithHistoryDuplicates(true)` and the control.
+5. `ReadLine` takes out the entry that stands for the line, and then adds
+   the line if it keeps it. Before, it added the line and took it out
+   again. Under the rule of D72 for copies, that took an earlier copy out of
+   the history when Ctrl-C gave the line up or the line was one character.
+   `ReadLine` still adds no line shorter than two characters.
+6. `WithHistoryFileLimit` writes at most the newest n entries to the file,
+   as `HISTFILESIZE` does. A limit of zero or less writes an empty file, as
+   `WithHistoryLimit` holds nothing at zero or less. The default writes
+   every entry. rline writes the file from the history, so the file never
+   holds more entries than the history.
+7. `NoHistoryLimit` is the limit of the two options that holds every entry,
+   as a negative `HISTSIZE` or `HISTFILESIZE` does. It is `math.MaxInt`. A
+   negative limit keeps its old meaning, so no program that calls
+   `WithHistoryLimit` changes. The other form was a new switch, such as
+   `WithUnlimitedHistory`. A constant keeps one option for one setting, and
+   the parameter keeps the name of its field (D26, D27).
+
+### D100. WithInputrcLines applies lines of an inputrc file after the user's file. Decided. Amended by D104.
+
+The usql session asked on 2026-11-30 for a way to give rline the key
+bindings of `config.yaml`, and Ken approved the request on that day. The
+config module gives `editor.bindings` and `editor.vi` to rline this way
+(D101).
+
+1. `New` reads the inputrc file of `WithUserInputrc` or `WithInputrcFile`,
+   and then applies the lines of `WithInputrcLines` as one more file. So
+   the lines win over the file of the user, as hail D14 says of
+   `config.yaml`. The lines apply when there is no file too.
+2. D41 does not change. The lines come after its third step, the inputrc
+   file of the user, and its fourth step takes the editing mode that the
+   lines leave.
+3. The lines start in the keymap of the editing mode that the file left, as
+   readline reads a file in the keymap in use. The parser of inputrc starts
+   in emacs, so rline puts a line that names the keymap in front of them.
+4. A line that cannot be parsed gives a notice, with its number in the
+   lines, counted from 1. The lines after it still apply. A command or a
+   variable in the lines that rline does not support gives a notice, as it
+   does in the file. A file that a line includes gives its own name and
+   line numbers.
+5. C-x C-r reads the file again, and then applies the lines again.
+
+### D101. The module github.com/xo/rline/config holds the history and editor stanzas that usql and hail share. Decided. Amended by D102 and D106.
+
+The usql session asked on 2026-11-30 that usql and hail read the `history`
+and `editor` stanzas of their `config.yaml` from one package, with the same
+keys and the same behavior, so that the two programs cannot drift. Ken
+approved the request on 2026-11-30. hail ships these keys today, under hail
+D14, hail D27 and hail D33.
+
+1. The package is in `config/`, which is a module of its own, so that the
+   module of rline does not need transit (D7). The package requires
+   `github.com/xo/transit/styles`, and so Go 1.27.1. The module is released
+   with tags of the form `config/vX.Y.Z`. While it is developed, its
+   `go.mod` requires rline and replaces it with `../`. A release has no
+   replace directive (D38). "The config module" in [LAYOUT.md](LAYOUT.md)
+   gives the steps of a release.
+2. `History` and `Editor` are plain structs. They carry the `ox` tags that
+   hail reads `config.yaml` with, in the form of hail's `env/config.go`, and
+   the `yaml` tags that goccy/go-yaml reads, which usql uses. The package
+   imports neither library. A program built against both libraries on
+   2026-11-30 read the same file into the same values with each.
+3. The keys are these. `history.file` is a string. `history.size` and
+   `history.file_size` are counts, as a number or a string: a number below
+   zero is no limit, zero keeps none, and empty leaves the default.
+   `history.control` is a list of ignorespace, ignoredups, ignoreboth and
+   erasedups. `history.ignore` is a list of the patterns of bash.
+   `history.extglob` is a boolean that says whether `history.ignore` reads
+   the forms of extglob. It is off by default, and it is new: Ken chose it
+   on 2026-11-30. `editor.vi` and `editor.color` are booleans, and color is
+   on by default. `editor.style` is the name of a bundled style or the path
+   of a style file of transit. `editor.styles` maps a capture name to a
+   style. `editor.bindings` is a list of the lines of an inputrc file.
+4. With no `history.control`, every line goes into the history, as in bash
+   with `HISTCONTROL` unset. Ken decided this on 2026-11-30, for usql too.
+   So the options of the history always hold `WithHistoryDuplicates(true)`.
+5. Each program keeps its default for `history.file` and its variable of
+   the environment. usql has `$XDG_STATE_HOME/usql/history` and
+   `USQL_HISTORY`, and hail leaves `HISTFILE` to bash. The program gives its
+   file to the package.
+6. `editor.vi` is the line `set editing-mode vi` in `WithInputrcLines`,
+   after `editor.bindings`, so that `config.yaml` wins over the inputrc file
+   of the user. D41 does not change. The package puts the same line in
+   front of the bindings too, so that a binding goes to the keymap of vi
+   mode, as hail D27 says and as hail does today. Ken did not decide that
+   part. The fifteenth question below asks him.
+7. A bad value gives a warning of the form `config.yaml: KEY: message`, and
+   the default applies. A style that cannot be read gives a warning, and the
+   colors come from onedark. The package prints nothing. The program prints
+   the warnings.
+8. The program gives a lookup for the names of bundled styles. usql gives
+   `styles.Get`. hail gives its generated table, so that it links only the
+   entries of its captures (hail D33). The package never calls `styles.Get`,
+   and a test shows that a program that uses the package does not link the
+   bundled styles.
+9. `history.ignore` waits. hail is moving its matcher to the module
+   `github.com/xo/hail/pattern`, as `MatchHistIgnore`, and the tag
+   `pattern/v0.1.0` does not exist yet. The package reads
+   `history.ignore`, and gives a warning that it does not apply yet. When
+   the tag exists, `HistoryOptions` builds the filter of D99 from
+   `MatchHistIgnore`, at the comment that marks the place.
+10. `tools/lint/go.mod` asks for Go 1.27.1, so that the linter is built
+    with a Go that can analyze the module. CI and `tools/lint.sh` run the
+    checks inside `config/` as well.
+
+### D102. editor.vi gives set editing-mode vi before editor.bindings and after them. Decided. Amends D101.
+
+Ken answered the fifteenth question on 2026-11-30. The config module keeps
+both of the lines that point 6 of D101 describes, and backlog item 97 is
+done.
+
+1. The line `set editing-mode vi` in front of `editor.bindings` puts a
+   binding that names no keymap in the keymap of vi mode, as hail D27 says
+   and as hail does today. Without it, such a binding goes to the keymap of
+   the mode that the inputrc file of the user chose.
+2. The same line after the bindings makes vi mode win over a
+   `set editing-mode emacs` in the inputrc file of the user or in the
+   bindings, so that `config.yaml` wins, as hail D14 says.
+3. D101 left the first line to Ken, and he kept it. The case "vi with
+   bindings" of `TestViWinsOverTheUserInputrc` in `config/config_test.go`
+   holds both lines: `tools/mutate.sh` removed each line in turn, and the
+   test failed each time.
+
+### D103. With WithHistoryControl, ReadLine keeps every line that is not empty. Decided. Amends D99.
+
+Ken answered the fourteenth question on 2026-11-30, and backlog item 96 is
+done.
+
+1. A program that gives `WithHistoryControl`, at any value and the zero
+   value too, gets the rule of bash: `ReadLine` adds every line that is not
+   empty. A line of one character goes in, and so does a line of only
+   spaces. The control and the filter of D99 then decide about it, as they
+   decide about every other line.
+2. Without `WithHistoryControl`, `ReadLine` keeps the rule of isocline: a
+   line of two characters or more. So no program that does not ask for the
+   change sees it. Point 5 of D99 said that `ReadLine` adds no line shorter
+   than two characters. That now holds only without the option.
+3. bash 5.3 was run as `bash --norc -i` under a pseudo-terminal on
+   2026-11-30, with each value of `HISTCONTROL`. With `HISTCONTROL` unset,
+   empty, ignoredups or erasedups, it kept a line of one character, a line
+   of one space, a line of three spaces and a line of one tab. It left out
+   an empty line under every value. Under ignorespace and ignoreboth it
+   left out the lines of spaces, because they start with a space, and kept
+   the line of a tab. erasedups took out the earlier copy of a line of three
+   spaces. rline does the same, because its control already treats a line
+   of spaces as a line that starts with a space.
+4. An empty line never goes in, nor a line that Ctrl-C gave up.
+   `AddHistory` has no rule of length, and does not change.
+5. The config module always gives `WithHistoryControl` (D101), so usql and
+   hail keep a line of one character, as bash does.
+
+### D104. Each line of the inputrc file that cannot be parsed is a notice in the form of readline. Decided. Amends D50 and D100, amended by D108.
+
+Ken chose this on 2026-11-30 for backlog item 85, which is done in part.
+Point 5 says what is left.
+
+1. Each line of the file of `WithInputrcFile` that the parser of inputrc
+   cannot parse is a notice. `New` still succeeds, and the lines after it
+   still apply, as readline reads on past such a line. C-x C-r reads the
+   file again and gives the notices again.
+2. The form is that of readline. bash 5.3 was run on 2026-11-30 with
+   `INPUTRC` naming a file with bad lines, and printed
+   `readline: FILE: line N: MESSAGE` for each one. The notice of rline is
+   `FILE: line N: TEXT: MESSAGE`, without `readline: `, because the program
+   prints the notice under its own name. TEXT and MESSAGE are what the
+   `ParseError` of inputrc holds, so the words that say what is wrong are
+   those of inputrc, not those of readline.
+3. The notices of `WithInputrcLines` take the same form, with "the inputrc
+   lines of the program" in the place of the file, such as "the inputrc
+   lines of the program: line 2: ed: invalid editing mode". Point 4 of D100
+   had a comma after the name and no colon.
+4. The faults of the parser come first, in the order of their lines. What
+   rline does not support comes after them, sorted, as before. Before, all
+   the notices were sorted together, and that put line 10 before line 2.
+5. The file of `WithUserInputrc` gives no such notice yet. In inputrc
+   v0.9.0, `UserDefault` and `ParseFile` keep the faults of the parser and
+   return nil, and the faults of a file that `$include` reads are lost in
+   every case. rline does not find the file of the user itself to get around
+   this, because that copies the rules of `UserDefault`, and Ken wants such
+   faults fixed in inputrc. Backlog item 100 holds the change to inputrc
+   that the rest waits for.
+6. D50 said that `Notices` lists what rline does not support. It now lists
+   the lines that cannot be parsed as well.
+
+### D105. Each save of the history removes the temporary files that rline left beside it. Decided.
+
+Ken chose this on 2026-11-30 for backlog item 78, which is done.
+
+1. A save writes a temporary file beside the history file and renames it
+   over the file (D21). A program that is killed between the two steps
+   leaves the temporary file. Two `uitest` runs left one each on
+   2026-10-30.
+2. Each save now removes such files before it makes its own. It removes a
+   file only when all of these are true: the file is in the directory of
+   the history file, it is a regular file, its name is one that
+   `os.CreateTemp` makes from the pattern of the save, and it last changed
+   more than an hour ago. The pattern is a dot, the name of the history
+   file and a dot. `os.CreateTemp` puts a number of 32 bits after it, in
+   decimal, with no sign and no leading zero.
+3. The hour keeps the file of a save that another program makes at the
+   same time, such as a second usql with the same history file.
+4. rline sets no signal handler. A file that cannot be read or removed
+   stays, and the save goes on.
+5. The documentation of `os.CreateTemp` says that a random string goes in
+   place of the last `*` of the pattern, or at its end. It does not say
+   that the string is a decimal number. `TestTempNamesMatchCreateTemp`
+   makes names with `os.CreateTemp` and makes sure that rline knows each
+   one, so a change in Go fails a test and does not leave files behind.
+
+### D106. history.ignore applies, through the matcher of hail at a pseudo-version. Decided. Amends D101.
+
+hail moved its matcher of the patterns of bash to the module
+`github.com/xo/hail/pattern`, at commit 908e67b on the main branch of
+hail. The module has no tag. Ken chose on 2026-11-30 that the config module
+requires it now, as the pseudo-version
+`v0.0.0-20261129235947-908e67b186a6`. He decides before the release of
+`config/v0.1.0` whether hail tags it first. This amends point 9 of D101,
+and backlog item 98 is done.
+
+1. `HistoryOptions` gives `rline.WithHistoryFilter` when `history.ignore`
+   is not empty. The filter keeps a line that
+   `pattern.MatchHistIgnore(h.IgnoreList(), line, previous, mode)` does not
+   match. `mode` holds `pattern.ExtGlob` when `history.extglob` is on. The
+   warning "not applied yet" is gone.
+2. `mode` holds `pattern.UTF8` when the locale is UTF-8, as bash matches
+   characters in a UTF-8 locale and bytes in any other. The locale comes
+   from the first of `LC_ALL`, `LC_CTYPE` and `LANG` that is not empty, as
+   the C library takes it. It is UTF-8 when its codeset, after the dot and
+   before any `@`, is UTF-8 or utf8 in any case. macOS also takes the bare
+   name UTF-8. The package does not ask the system whether the locale
+   exists.
+3. `Program.Getenv` gives the three variables, and nil is `os.Getenv`. It
+   is the one new field. hail, a shell, gives the variables of its shell, so
+   that `LC_ALL=C` typed at its prompt applies to the next line, as in
+   bash. The locale is read again for each line for this reason. A switch
+   of UTF-8 on or off was the other form. It would make each program decide
+   the locale itself.
+4. bash 5.3 was run as `bash --norc -i` under a pseudo-terminal on
+   2026-11-30, with `HISTIGNORE` set to plain globs, `[[:space:]]*:true`,
+   `&`, `&:ls`, `a\:b:c`, `'a:b':c`, `ls::x`, extglob forms with and without
+   `-O extglob`, and `?` in several locales. `TestHistoryIgnoreMatchesAsBash`
+   in `config/config_test.go` holds what `history` printed after each run.
+   A colon inside a bracket expression or quotes does not split the list,
+   and the quotes stay in the pattern, so `'a:b'` matches only the text
+   with the quotes. `&` matches a line that is the same as the line before
+   it. An empty pattern matches nothing.
+5. One run disagrees with the matcher at 908e67b. With extglob off, bash
+   splits `@(a:b|c)` at its colon, so it leaves out the lines `@(a` and
+   `b|c)` and keeps `@(a:b|c)`. The matcher never splits inside the
+   parentheses of an extglob form, whatever the mode. The case is in the
+   test, and skips with a message that names backlog item 101 until hail
+   fixes it. The other runs agree.
+6. The pattern module asks for Go 1.27.4, so `config/go.mod` now asks for
+   Go 1.27.4, where D101 said 1.27.1. `tools/lint/go.mod` asks for 1.27.4
+   too, so that the linter can analyze the module, as point 10 of D101
+   says. The module of rline still asks for Go 1.25.0.
+7. hail fixed the disagreement of point 5 on 2026-11-30, at commit b5032a7
+   of its main branch, still with no tag: its splitter skips an extglob
+   form only with `pattern.ExtGlob`. The config module requires
+   `v0.0.0-20261130010143-b5032a75d6dd`, the case no longer skips, and
+   backlog item 101 is done.
+
+### D107. rline draws the active region as readline 8.3 does. Decided. Amends D66.
+
+Ken chose on 2026-11-30 that rline draws a paste in standout, from
+`active-region-start-color` to `active-region-end-color`, until the next
+key, while `enable-active-region` is on, and that an inputrc file can turn
+it off. He asked for the other cases of readline to follow as far as bash
+shows them. bash 5.3 was run as `bash --norc -i` under a pseudo-terminal
+with `TERM=xterm` on 2026-11-30, and its output was read for each key.
+D66 said that rline does not draw the region, and backlog item 80 is done.
+
+1. A bracketed paste makes the pasted text the active region. So does a
+   match of an incremental search while the search shows it, and the line
+   that a non-incremental search finds, with the match as the region. The
+   searches of `history-search-backward` and
+   `history-substring-search-backward` show no region, nor do `set-mark`
+   and a yank. `enable-active-region off` stops all of these.
+2. `exchange-point-and-mark` makes the region active as well, and bash
+   showed it so with `enable-active-region off` too. rline follows bash.
+3. The next command that is complete ends the region, and the line is
+   drawn again without it. A numeric argument, `universal-argument`,
+   `clear-screen` and `redraw-current-line` keep it. A key that starts a
+   longer sequence, and a command that reads a key of its own, such as
+   `quoted-insert`, keep it until the command is complete. Accepting the
+   line ends it. A search that fails, or that a key ends, shows none.
+   `clear-display` draws the region, and the region then ends.
+4. rline writes the start color, the text of the region and the end color,
+   in each row that holds part of the region, as bash does. The text of the
+   region has no color of the highlighter or of brace matching. The two
+   colors go out with color off as well, because readline writes them
+   whatever the colors of the program. The colors come from terminfo, as
+   D65 says, and an inputrc file can set them, with escapes such as `\e`
+   read. bash wrote ESC [01;33m for `"\e[01;33m"`.
+5. A terminal with no standout and no colors in an inputrc file, as every
+   Windows console is, shows no region, and the line is drawn as before.
+   A line that has no region is drawn as before in every case.
+6. A line given up with Ctrl-C keeps its region on the screen, as bash
+   left it. The next line starts with none.
+7. bash put the cursor at the start of the match of a non-incremental
+   search, and the mark at its end. rline put the cursor at the start of
+   the line and the mark at the length of the text, which agreed with the
+   corpus only because each case matched at the start of a line. The
+   probe has two new cases, `nisearch-middle` and
+   `nisearch-middle-again`, which readline 8.3 recorded as bash showed it,
+   and rline now matches them. vi mode does not change.
+8. `TestActiveRegionAsBash` in `internal/readline` holds which commands
+   start and end the region, and `TestTheActiveRegionIsDrawnAsReadline` and
+   `TestTheActiveRegionColors` hold how it is drawn.
+
+### D108. rline uses inputrc v0.11.0, and each notice of a line at fault has the words of readline. Decided. Amends D104, amended by D109.
+
+Ken chose on 2026-11-30 to move rline from github.com/xo/inputrc v0.9.0
+to v0.11.0, and to skip v0.10.0, whose API he did not accept. v0.11.0
+holds the changes to inputrc that backlog item 100 asked for, and that
+item is done. bash 5.3.20 was run on 2026-11-30 with `bind -f`, and with
+`INPUTRC` under a pseudo-terminal, on files with lines that readline
+cannot parse.
+
+1. `ParseFile`, `UserDefault`, `ParseBytes` and `Parser.Parse` return
+   every fault of a parse as one error that holds a list of them, in the
+   order of their lines. Each fault is a `*inputrc.ParseError`. The faults
+   of a file that `$include` reads are in the list too, with the name of
+   that file and its own line numbers. An error that is not a list means
+   that the file could not be read.
+2. The file of `WithUserInputrc` now gives a notice for each line that
+   cannot be parsed, as the file of `WithInputrcFile` does. A file that
+   either of them includes gives notices too, and so does a file that a
+   line of `WithInputrcLines` includes. Point 5 of D104 is done. A file
+   that cannot be read is one notice, as before, and `New` still succeeds.
+3. The notice is `FILE: line N: MESSAGE`, where MESSAGE is what
+   `ParseError.Message` returns. D104 chose `FILE: line N: TEXT: MESSAGE`
+   because inputrc had only its own words. v0.11.0 gives the words of
+   readline, so the notice is now what readline prints, without
+   `readline: `. This follows the reason of D104: the form of readline.
+   bash printed ``editing-mode: could not set value to `nothing'`` where
+   rline printed `nothing: invalid editing mode`.
+4. A variable that readline does not have is now a fault of its line, as
+   bash reports it: `nosuch: unknown variable name`. rline gave
+   `the variable nosuch is not supported` for it before. rline keeps no
+   value for such a variable, so `Variables` does not list it, as
+   `bind -v` does not. `isearch-terminators` is a variable of readline
+   that has no default, and `SetVariable` and `ParseAndBind` now take it,
+   as bash's `bind` does.
+5. inputrc now refuses `set keymap` with a keymap that readline does not
+   have, and the keymap stays as it was. bash binds the lines after it in
+   the keymap in use, and so does rline. A directive such as `$foo` is a
+   fault, and so are `set editing-mode` with no mode or a bad one, and
+   `set comment-begin` with no value. A key name with a space and no colon,
+   such as `\C-xd end-of-line`, is skipped without a word. bash showed
+   each of these.
+6. `ParseAndBind` still applies nothing when any of the line is at fault.
+   The parser stops at the first fault. A variable that readline does not
+   have still gives `ErrUnknownVariable`, as `SetVariable` gives it.
+   `ReadInputrc` returns the list of faults in its error, after the rest of
+   the file applies, and a file that cannot be read is the error alone.
+   `errors.As` finds each `*inputrc.ParseError` in it.
+7. inputrc does not yet match readline in four places, and
+   [BACKLOG.md](BACKLOG.md) holds them. rline does not work around them.
+   `TestInputrcFileNamesTheLineAtFault` and
+   `TestUsersInputrcNamesTheLineAtFault` hold the notices.
+
+### D109. rline uses inputrc v0.11.2, and takes the value of each variable from it. Decided. Amends D98 and D108, amended by D129.
+
+Ken chose on 2026-11-30 to move rline, the config module and the transit
+example from github.com/xo/inputrc v0.11.0 to v0.11.2, and to skip
+v0.11.1, which v0.11.2 followed on the same day. He also chose that
+rline gives the parser of inputrc each variable with its real type, and
+takes the value that the parser gives. rline does not read the text of a
+value itself, because his rule is that rline does not work around inputrc.
+bash 5.3.20 was run on 2026-11-30 with `INPUTRC` and with `bind`.
+
+1. rline gives the parser every variable of readline with its value now:
+   on or off as a bool, a number as an int, and text as a string. This
+   holds for all six paths: the file of `WithInputrcFile`, the file of
+   `WithUserInputrc`, `WithInputrcLines`, `ReadInputrc`, `ParseAndBind`
+   and `SetVariable`. Backlog item 104 had rline give each number variable
+   as text and read the number itself, and that part is gone.
+2. inputrc v0.11.2 reads a number as the C function atoi reads it on a
+   64-bit system. Spaces at the start are skipped, a sign can come next,
+   and the digits are read up to the first character that is not a digit.
+   A number too large for 64 bits becomes the largest or the smallest one,
+   and the low 32 bits are kept as a C int. So `12abc` is 12, `+8` is 8,
+   `1.5` is 1, `abc` is 0, `4294967297` is 1 and `2147483648` is
+   -2147483648, as bash printed them.
+3. inputrc then gives each number variable the lowest value that readline
+   gives it. `history-size` below zero is -1, so
+   `set history-size 99999999999999999999` gives -1. `keyseq-timeout`,
+   `completion-query-items` and `completion-prefix-display-length` below
+   zero are 0. `completion-display-width` has no lowest value. bash printed
+   each of these. An on or off variable with no value is on, as in bash.
+4. `keyseq-timeout` is read in the same way, and the line takes the value
+   that inputrc gives. rline no longer reads it itself, as point 5 of D98
+   said it did. `Session.Variables` and `dump-variables` still show what
+   bash's `bind -v` shows, such as 0 for `set keyseq-timeout -1`. A value
+   of zero waits for the next key, as point 2 of D98 says.
+5. An `$include` of a file that cannot be read gives no notice, and the
+   lines after it apply. bash printed nothing for a missing file or for a
+   directory. In v0.11.0 a file that existed and could not be read was a
+   notice. A file of `WithInputrcFile` or `WithUserInputrc` that cannot be
+   read is still one notice, as point 2 of D108 says.
+6. An `$include` nested deeper than 16 files is a fault of its line, with
+   the words of inputrc, `$include nesting too deep`, and the parse goes
+   on. readline has no limit: bash ended with a segmentation fault on a
+   file that includes itself. Before, inputrc called itself until the stack
+   ran out. Backlog item 103 is done.
+7. A colon or a space ends a key, in the quoted form and in the form with
+   a name. `"\C-xa" end-of-line` binds `\C-xa`, and `Control-a end-of-line`
+   binds `\C-a`, as bash's `bind` does. Point 5 of D108 said that readline
+   skips `\C-xd end-of-line`. That was wrong: bash binds `\C-x`, the key
+   before the space, and inputrc v0.11.2 does the same.
+8. A macro with no closing quote now has the words of readline:
+   `` `"abc': missing closing quote for macro ``.
+9. inputrc still differs from readline in one place, and backlog item 102
+   holds it: an empty number. bash printed 100 for
+   `set completion-query-items`, -1 for `set completion-display-width` and
+   500 for `set history-size`, and inputrc gives 0 for each.
+   `TestVariablesReadAsReadlineDoes` holds the values of bash, and skips
+   these three cases with the fault in the message. Backlog item 107, a
+   number too large for an int, is done.
+
+### D110. tty-status rings the bell on every Unix system, as bash does on Linux amd64. Decided.
+
+`tty-status` is a command of readline 8.3, and readline's manual does not
+describe it. On BSD and macOS the status character of the terminal, Ctrl-T,
+makes the kernel write a status line on the terminal: the load, the command
+in front and the time it used. Linux has no status line. Backlog item 69
+asked rline to do what readline does with `tty-status`.
+
+Ken decided on 2026-11-30, in his words: "let's make this consistent across
+\*nix, not on individual OS/platforms. what is done on Linux? follow bash on
+linux amd64 as the primary oracle". D113 states the general rule.
+
+1. `tty-status` rings the bell on every Unix system, and changes nothing in
+   the line or on the screen. It draws nothing again. A terminal from
+   `WithTerminal` gets the same.
+2. bash 5.3.20 on this Linux amd64 host, under a pseudo-terminal, wrote
+   only the bell byte, 0x07, for `"\C-xt": tty-status` after `ab` on
+   2026-11-30. It drew nothing again, and the next key went on the end of
+   the line. readline 8.3 changed nothing in the line in
+   `testdata/readline-emacs.txt`.
+3. bash on FreeBSD 14.5 and on macOS 15.8.1 asked the kernel for a status
+   line on 2026-11-30. The row it lands on differs by kernel: FreeBSD
+   starts a new row for it, and macOS runs it on after the typed text. So
+   bash does not behave the same on two Unix systems, and rline follows
+   Linux on all of them.
+4. rline makes no system call for `tty-status`. An earlier form of this
+   decision called the `TIOCSTAT` ioctl in `tty_bsd.go` on darwin and the
+   four BSDs, and drew the line again below the status line. That code and
+   its tests were never committed, and are gone.
+5. `TestTTYStatusRingsTheBell` holds point 1 on every system: the bell
+   rings once, the line is the same, and the terminal gets the same bytes as
+   when the same line is typed without `tty-status`.
+
+### D111. Each byte from a terminal that does not send UTF-8 is one character. Decided.
+
+Ken chose option A on 2026-11-30. The rest of this decision is as it was
+written before he chose, and the end of it says what was built.
+
+Backlog item 83 found that on a terminal that does not send UTF-8, two
+bytes that happen to form a UTF-8 character become one character in the
+line. `ReadLine` then drops them. Ken chose on 2026-11-30 to fix it. On
+such a terminal, bytes never merge into one character, and every byte
+typed comes back out of `ReadLine` as it was typed. Ken also asked that the
+work stop before it changes how the buffer holds such bytes. Every fix
+does that, so this decision holds the options, and nothing is built.
+
+bash 5.3.20, with readline 8.3, ran `read -e` under a pseudo-terminal on
+this Linux host on 2026-11-30, with no inputrc. The locale
+`en_US.ISO-8859-1` (Latin-1) was built with `localedef` for the test. These
+are the results:
+
+1. Each byte is one character. The bytes C3 A9, then Left, then X, gave
+   the line C3 58 A9. Backspace after C3 A9 took off A9 and left C3.
+2. readline writes each byte above 0x7f to the screen as the byte itself,
+   and gives it one column. This is also true for 0x85, a control
+   character in Latin-1. readline wrote the byte and moved back over it
+   with one backspace.
+3. The line holds exactly the bytes that were typed.
+4. The bytes E9 and FC, which are é and ü in Latin-1, are letters. Alt-B
+   stopped in front of them. In a UTF-8 locale the same bytes alone are
+   not letters.
+5. In the Big5 locale `zh_TW.big5`, the bytes A4 A4 were one character
+   of two columns. readline reads the encoding of the locale, and rline
+   has no tables for an encoding such as Big5.
+6. In the C and POSIX locales, readline read a byte above 0x7f as a key
+   with Meta. bash rang the bell and put nothing in the line. rline counts
+   C as UTF-8, as isocline does, and POSIX as not UTF-8. Backlog item 110
+   holds this.
+
+The buffer holds a byte that is not UTF-8 as the byte itself. Every
+function that walks the buffer, in `internal/text` and in
+`internal/readline`, reads it as UTF-8. Two such bytes that form UTF-8
+are therefore one character to all of them. A fix must change what the
+buffer holds for such a byte, or how the walkers read it. Both are the
+QUTF-8 format, so Ken's condition applies to each option.
+
+Option A: bytes are characters. This is the recommendation.
+
+1. The buffer holds the bytes as it does now. When the terminal does not
+   send UTF-8, every function that walks the line reads each byte as one
+   character. These are `NextOfs`, `PrevOfs` and the functions built on
+   them in `internal/text`, the layout of rows, and the walkers in
+   `internal/readline/line.go`, `vi.go` and `commands.go`.
+2. An escape sequence stays one character. A byte below 0x20, and 0x7f,
+   keep the width they have now. Every other byte takes one column.
+3. Every byte above 0x7f is a letter. That is true of the letters of
+   Latin-1 and of KOI8-R, but not of a few signs such as × and «. rline
+   cannot read the character classes of the locale.
+4. `ReadLine` returns the buffer as it is, and does not drop text through
+   `DecodeFromLocale` any more. This is a departure from the C, which
+   returns what its `fromutf8` gives.
+
+Option A does what readline does in points 1 to 4. The decoder, the
+codec, the history file and the text that a completer or a highlighter
+gets do not change: they hold the bytes, as they do today. Every corpus of
+the C replays the UTF-8 mode, so none of them changes. Option A is the
+largest change. The mode must reach about 30 calls outside
+`internal/text`. Text from the program, such as a completion in UTF-8, is
+measured one column for each byte. A terminal that reads one byte as one
+character shows it that way.
+
+Option B: the bytes are read as Latin-1.
+
+1. The decoder reads the byte b as the character U+00b, so the buffer
+   holds UTF-8 only. The QUTF-8 codec does not change.
+2. The terminal writer sends U+0080 to U+00FF back as one byte, and
+   `ReadLine` and the history file turn them back into bytes.
+
+Option B departs from the corpus `testdata/tty.txt`, which records the
+key that each byte gives on a terminal that is not UTF-8. go-runewidth
+gives U+0080 to U+009F a width of 0, and readline gives 0x80 to 0x9F one
+column. To match it, the widths that `testdata/wcwidth-delta.txt` records
+change too. A completer and a highlighter get the text as Latin-1, also
+on a terminal that sends KOI8-R. A history file written before the change
+reads back in a different way.
+
+Option C: a byte is a character of four bytes.
+
+1. `AppendRune` writes a code point of the raw plane, U+EE000 to U+EE0FF,
+   as four bytes of UTF-8, and not as the one byte it stands for.
+2. `DecodeFromLocale` and the terminal writer already turn such a code
+   point back into its byte. go-runewidth gives it one column.
+
+Option C departs from the `encode` cases of
+`internal/text/testdata/common.txt`, which record the one byte. A
+completer and a highlighter get characters of the private use area in
+place of the bytes, and the history must turn them back. A byte that is
+not UTF-8 from a UTF-8 terminal also takes four bytes, unless the decoder
+tells the two cases apart.
+
+What was built for option A:
+
+1. `internal/text` has the type `Encoding`. `UTF8` is its zero value and
+   reads the text as before. `SingleByte` makes each byte one character.
+   The functions that walk text are methods of `Encoding`, and each
+   function of the same name is the method of `UTF8`, so the corpora of
+   the C replay as before. A `Buffer` holds an encoding, and its methods
+   follow it.
+2. The edit loop gives the line, the editor and the rows below the line
+   the encoding of the terminal. `readline.Line` walks, deletes, counts
+   and moves by word with it. The prompt, the program's output and the
+   widths of the markup are measured one byte to a column on such a
+   terminal.
+3. On such a terminal every byte above 0x7f is a letter for the word
+   commands, as point 3 of option A says. bash showed this for E9 and FC
+   in Latin-1. In the C and POSIX locales no such byte is a letter (D112).
+4. The case commands change only ASCII on such a terminal. bash 5.3 left
+   E9 as it was for `upcase-word` in Latin-1 too.
+5. `ReadLine` returns the line as it was typed. The C returns what
+   `fromutf8` gives, and rline no longer calls `DecodeFromLocale`.
+6. bash 5.3 stopped `forward-word` one byte short when a run of bytes
+   above 0x7f ended the line in Latin-1: `x E9 FC`, Home and M-f twice put
+   the cursor between E9 and FC. With a byte after the run it went to the
+   end of the run. rline goes to the end of the run in both cases, as it
+   does in ASCII, where bash goes to the end too.
+
+`TestEachByteIsACharacterWithoutUTF8` replaced
+`TestBytesThatLookLikeUTF8AreMergedIntoOne` and holds the fix.
+`TestALineWithoutUTF8ComesBackAsTyped`, `TestEachByteTakesOneColumnWithoutUTF8`
+and `TestSingleByteEncoding` hold the line that `ReadLine` returns, the
+redraw and the walkers. rline still has no tables for an encoding of more
+than one byte other than UTF-8, such as Big5. On such a terminal rline reads
+each byte as one character, where readline reads the characters of the
+locale.
+
+### D112. rline follows readline in the C and POSIX locales, and with convert-meta and output-meta. Decided.
+
+Ken decided on 2026-11-30 that rline follows readline in the C and POSIX
+locales (backlog item 110). isocline counts C as UTF-8, and rline counted C
+as UTF-8 and POSIX as not.
+
+readline's manual says this of the four variables that follow the locale:
+
+1. `convert-meta`: readline reads a character with the eighth bit set as
+   ESC and the character without that bit, a key with Meta. The default is
+   on, and off when the locale has characters whose bytes can have the
+   eighth bit set.
+2. `input-meta`, also called `meta-flag`: readline keeps the eighth bit of
+   what it reads. The default is off, and on in such a locale.
+3. `output-meta`: readline shows a character with the eighth bit set as it
+   is, and not as an escape sequence. The default is off, and on in such a
+   locale.
+4. `force-meta-prefix` changes how a binding of `\M-` is read, and
+   `enable-meta-key` turns on a Meta key that the terminal can turn on.
+   rline does neither, and the notice for each says so.
+
+bash 5.3.20 with readline 8.3 ran `read -e` and `bind -v` under a
+pseudo-terminal on this Linux host on 2026-11-30. These are the results:
+
+1. In C, in POSIX and with no locale set, `bind -v` printed
+   `convert-meta on`, `input-meta off`, `meta-flag off` and
+   `output-meta off`. In C.UTF-8, en_US.UTF-8 and en_US.ISO-8859-1 it
+   printed the opposite values. An inputrc file changes each of them in
+   every locale.
+2. With `convert-meta` on, the byte E2 was M-b and moved back a word, as
+   ESC b did. E9 was M-i and rang the bell. C3 A9 rang the bell and put
+   nothing in the line. This was the same in UTF-8 and in Latin-1 with
+   `set convert-meta on`.
+3. A byte that came after Ctrl-V went into the line, and so did the
+   bytes of a bracketed paste.
+4. With `convert-meta` off, each byte went into the line, also when
+   `input-meta` was off. `input-meta` changed nothing that the test
+   saw, because the pseudo-terminal does not strip the eighth bit.
+5. With `output-meta` off, readline wrote each byte above 0x7f as a
+   backslash and three octal digits, such as `\351`, four columns wide.
+   In UTF-8 it did so for a byte that is not part of a character. A
+   character of UTF-8 was written as it is. The prompt was written as it
+   is in every case.
+6. In C, no byte above 0x7f was a letter for `backward-word`,
+   `forward-word` and `backward-kill-word`.
+7. In C, a byte above 0x7f that came in the same read as a character that
+   was typed before it went into the line, with `convert-meta` on. A byte
+   that came first, or alone, was a key with Meta. This depends on how the
+   bytes arrive.
+8. M-C is `do-lowercase-version`, which ran M-c, `capitalize-word`.
+
+What rline does:
+
+1. `localeOf` reads the locale. A name that holds UTF-8 is UTF-8, as
+   before. The names C and POSIX, and no name at all, are the C locale,
+   which is not UTF-8. Every other name is a locale of single bytes (D111).
+2. The four variables have readline's values for the locale, under what
+   terminfo and an inputrc file set. `dump-variables` shows them.
+3. With `convert-meta` on, the decoder hands each byte above 0x7f over on
+   its own, also on a terminal that sends UTF-8. `readline.Line` runs it
+   as ESC and the byte without the eighth bit. A command that reads the
+   next key itself, such as `quoted-insert`, gets the byte, and so does an
+   incremental search. A bracketed paste keeps its bytes.
+4. With `output-meta` off, the line, a hint and the rows below the line
+   show a byte above 0x7f that is a character on its own in octal, four
+   columns wide. The encoding flag `OctalMeta` measures it so. The prompt
+   and the program's output are written as they are.
+5. `input-meta` and `meta-flag` are accepted and change nothing. rline
+   reads all eight bits in raw mode.
+6. rline does not copy point 7. Each byte that is typed is a key with Meta
+   while `convert-meta` is on, however the bytes arrive.
+7. `do-lowercase-version` runs what the key in lower case is bound to
+   after the same keys before it, so M-C runs M-c and Ctrl-X U runs
+   Ctrl-X u. Before this it ran the key in lower case alone, and M-C typed
+   a c. The case `do-lowercase-version` in `tools/probe-readline.c`
+   recorded what readline does.
+
+A program that runs with no locale set now gets the C locale. There, a
+character of UTF-8 that is typed rings the bell, as in bash. A program
+cannot see whether the locale it names exists. The C library falls back to
+C for one that does not, and rline does not.
+`TestTheCLocaleReadsMetaKeys`, `TestOutputMetaShowsBytesInOctal`,
+`TestTheMetaVariablesFollowTheLocale` and `TestLocaleOf` hold this.
+
+### D113. bash 5.3 on Linux amd64 is the primary oracle, and rline behaves the same on every Unix system. Decided. Amends D68.
+
+Ken decided on 2026-11-30, in his words: "let's make this consistent across
+\*nix, not on individual OS/platforms. what is done on Linux? follow bash on
+linux amd64 as the primary oracle". He said it for `tty-status` (D110), and
+it holds for every behavior of rline.
+
+1. bash 5.3 on Linux amd64, with readline 8.3, is the primary oracle for
+   what rline does. When bash on another Unix system does something else,
+   rline does what bash does on Linux amd64.
+2. rline behaves the same on every Unix system. It does not follow the bash
+   of each system, and a run of bash on macOS or a BSD does not make rline
+   do something else there.
+3. This amends point 2 of D68. readline 8.3 is still the reference, and the
+   reference is readline as bash 5.3 runs it on Linux amd64. readline's
+   manual still comes first where it is clear (D47).
+4. The corpora of readline, `testdata/readline-emacs.txt` and
+   `testdata/readline-binds.txt`, are recorded on Linux, as are the runs of
+   bash under a pseudo-terminal that the tests name. They already fit this
+   decision, and nothing is recorded again.
+5. A behavior that exists only through a system call on some systems
+   follows Linux. If Linux has no such call, rline does what bash does on
+   Linux, and makes no call on the other systems either.
+6. A difference that the system forces stays. Examples are the ioctl
+   numbers of each family in `tty_sysv.go` and `tty_bsd.go`, and a system
+   with no `TIOCSTI`, where a read cannot be stopped from another
+   goroutine. The aim is the same behavior on the screen, not the same code.
+7. Windows is not Unix. This decision does not settle what rline does on
+   Windows.
+
+### D114. What rline keeps and changes on macOS under D113. Decided.
+
+Four behaviors of rline differed on macOS. Each one came from a compile time
+branch of isocline, and not from a run of bash. Ken decided each one on
+2026-11-30, under D113.
+
+1. The help screen keeps the key names of macOS. Three rows name other keys
+   there, in `sys_darwin.go` and `sys_nondarwin.go`. Ken did not choose to
+   change them. The help is recorded once for each branch, so
+   `testdata/darwin/help.txt` stays, and `TestHelpMatchesC` replays it on
+   macOS.
+2. The mark at the end of a wrapped row is a left arrow on every system.
+   The C draws a return symbol on macOS, and before this decision rline did
+   too. `wrapMark` is now in `prompt.go`, which has no build tag. Every
+   system replays the redraws and the menus of `testdata/default/`, which
+   are recorded on Linux. `testdata/darwin/refresh.txt` and
+   `testdata/darwin/completion-menu.txt` were removed. They differed from
+   the recordings of Linux only in the mark, so on macOS rline departs from
+   the C in the mark alone. Only Linux records the redraws and the menus
+   now.
+3. The completion menu of isocline waits 200 ms for the byte after an
+   escape on macOS, and 100 ms on every other system. Ken counts this as a
+   difference that the terminal forces, which point 6 of D113 keeps. A
+   terminal on macOS sends Option and a key as an escape and the key.
+4. The bare locale name UTF-8, with no language before it, is the C locale
+   on every system, macOS included. On Linux with glibc 2.44,
+   `LANG=UTF-8 locale charmap` printed `ANSI_X3.4-1968`, as for `LANG=C`,
+   because glibc has no locale of that name. bash 5.3 with `LANG=UTF-8` put nothing in the line
+   when é was typed alone, as with `LANG=C`, and with `HISTIGNORE='?'` it
+   kept é in the history, because `?` matched one byte. With
+   `LANG=C.UTF-8` it did neither. macOS has a locale named UTF-8, and Ken
+   chose the C locale there too. So a Mac with `LC_CTYPE=UTF-8` and no
+   other locale variable gets the C locale in rline, by Ken's choice.
+   `localeOf` in `decoder.go` and `isUTF8Locale` in `config/history.go`
+   give the same answer on every system. The same holds for the name utf8.
+
+`TestRefreshMatchesC`, `TestCompletionMenuMatchesC`,
+`TestTheWrapMarkCanBeLeftOut`, `TestEscInitialFigures`, `TestLocaleOf`,
+`TestOpenDecoderReadsTheBareLocaleNameAsC`,
+`TestUTF8LocaleNames` and `TestHistoryIgnoreMatchesAsBash` hold this.
+
+### D115. CI builds the bash example with TinyGo for js, wasip1 and wasip2. Decided. Amends D79 and D95.
+
+D79 and D95 were checked by hand with TinyGo 0.44.0, and CI had no TinyGo.
+So a change that TinyGo cannot build went unseen until hail built it
+(backlog item 86). Ken chose on 2026-11-30 a job in CI that builds
+`_examples/bash` with TinyGo 0.44.0.
+
+1. The job `tinygo` in `.github/workflows/test.yml` runs on Linux on amd64
+   only. It installs Go 1.27.4. TinyGo 0.44.0 takes Go 1.25 to Go 1.27, and
+   1.27.4 is the newest Go of that range.
+2. The job installs TinyGo 0.44.0 from the archive
+   `tinygo0.44.0.linux-amd64.tar.gz` of its GitHub release. The link for
+   wasip2 runs wasm-tools, which TinyGo does not ship. So the job installs
+   wasm-tools 1.262.0 from the archive of its GitHub release. That was the
+   newest release of wasm-tools when TinyGo 0.44.0 came out.
+3. The workflow holds the SHA-256 checksum of each archive. The job makes
+   sure that each archive matches its checksum before it unpacks it.
+4. The job runs `tinygo build` of `_examples/bash` for the targets `wasm`,
+   `wasip1` and `wasip2`. The target `wasm` is GOOS=js and GOARCH=wasm.
+   TinyGo compiles every function of a package, also a function that
+   nothing calls. So the build compiles `host.go`, though the example does
+   not call `WithTerminal`.
+5. D79 item 6 and D95 item 3 said that CI has no TinyGo. That is no longer
+   true. `TestNoSystemCallsUnderWASIP2` stays. It runs in each job of
+   `go test`, and it names the file at fault.
+
+On 2026-11-30, on the Linux host with TinyGo 0.44.0 and Go 1.27.4, the
+builds for `wasm` and `wasip1` passed. The build for `wasip2` stopped at the
+link, because wasm-tools was not on the host. A file of the package, tagged
+`tinygo`, with a function that nothing called and a `//go:wasmimport` that
+TinyGo rejects, failed the build for `wasip1`. Only CI shows that the link
+for `wasip2` passes with wasm-tools 1.262.0.
+
+### D116. A brace inside quotes does not count when braces are matched, as in readline. Decided. Amended by D117.
+
+Backlog item 119 asked whether a brace inside quotes counts when braces are
+matched. In `select ')' from t where (a)`, rline drew the `)` in the string
+as an error, as the C draws it. D113 settled it on 2026-11-30: bash 5.3 on
+Linux amd64 is the oracle, and readline's blink-matching-paren does not
+count such a brace.
+
+bash 5.3.20 ran under a pseudo-terminal, with `set blink-matching-paren on`
+in its inputrc. A line was typed, and then `)`. Its output showed whether
+readline moved the cursor back to an open paren, and to which one:
+
+1. A paren inside single quotes or inside double quotes did not count.
+   After `(a ')' b`, `(a ")" b`, `(a '(' b` and `(a "(" b`, the cursor
+   went to the first paren. After `'(' b` and `"(" b`, it did not move.
+2. A backslash escaped nothing. After `(a \) b` the cursor did not move.
+   After `\( b` it went to the paren after the backslash.
+3. Inside a quoted part, the other quote started a quoted part of its own
+   kind. After `(a "'" b`, `(a '"' b`, `(a "''" b` and `(a 'b"c"' d`, the
+   cursor did not move.
+4. Only a paren of the same kind counted. After `( [ ` and `( ] `, the
+   cursor went to `(`.
+
+The decision:
+
+1. A brace inside quotes does not count. It is not drawn as a match or as an
+   error, and the jump to the matching brace does not stop at it. It is
+   drawn as the text around it.
+2. rline finds the quotes by the rules of points 1 to 3, as readline does,
+   looking back from the end of the line. readline looks back from the
+   brace that was typed. The two differ only when a quote that is not
+   closed comes after the brace.
+3. A quote that is one of the pairs of braces is a brace, and not a quote.
+   The pairs of `WithBraceInsertion` hold quotes, and they do not change.
+4. Point 4 of the runs does not change rline here. rline still matches the
+   braces of every kind on one stack, as the C does. Backlog item 120
+   holds that question. D117 settled it: a brace of another kind does not
+   count.
+
+`TestBraceInQuotesDoesNotCount` holds the runs of bash, and
+`TestBraceInQuotesIsNotMarked` holds the line of item 119. The corpus of
+the C holds no quote, so it still matches.
+
+### D117. A closing brace goes with the nearest open brace of its own kind, as in readline. Decided. Amends D116.
+
+Backlog item 120 asked whether braces of other kinds count when braces are
+matched. Point 4 of D116 left rline to match the braces of every kind on
+one stack, as the C does. Then in `( [ )` rline found no match for the `)`,
+and drew the `[` as an error. Ken decided on 2026-11-30 that rline follows
+bash.
+
+bash 5.3.20 ran under a pseudo-terminal, with `set blink-matching-paren on`
+in its inputrc. A line was typed, and then its last brace. The cursor went
+back to these braces:
+
+1. After `([` and `)`, to the `(`. After `([)` and `]`, to the `[`.
+2. After `[(]` and `)`, to the `(`. After `(]` and `)`, to the `(`.
+3. After `{[(]` and `)`, to the `(`. After `{[(])` and `}`, to the `{`.
+4. After `)(` and `)`, to the `(`. After `a(b[c` and `)`, to the `(`.
+5. After `([)]` and `]`, the cursor did not move.
+
+The decision:
+
+1. A closing brace goes with the nearest open brace of its own kind that is
+   still open. Braces of other kinds between them do not count. This holds
+   for the jump to the matching brace, for what is drawn, and for the
+   check of balance that brace insertion makes.
+2. A line is balanced when the braces of each kind are balanced on their
+   own. So `([)]` is balanced.
+3. A closing brace with no open brace of its kind is drawn as an error. An
+   opening brace is never drawn as an error. The C drew the `[` of `([)` as
+   one, and stepped over it.
+
+This departs from the corpus of the C in the lines `([)]` and `{[(])}`,
+for the sets of braces with more than one kind. `TestHighlightMatchesC`
+leaves those lines out and counts them, and [PORT.md](PORT.md) lists the
+departure. `TestBraceMatchesOnlyItsKind` holds the runs of bash, and
+`TestBraceOfAnotherKindIsNotMarked` holds what is drawn.
+
+### D118. A step back over bytes that are not UTF-8 goes as far as readline goes. Decided.
+
+Backlog item 121 found that readline 8.3 moves back over a byte that is not
+part of a character of UTF-8 together with the bytes after it. In vi mode,
+Esc at the end of the bytes `a E9 B C3` put the cursor at 1, where rline put
+it at 3. Ken decided on 2026-11-30 that rline follows readline.
+
+`tools/probe-readline.c` recorded the motions in a locale of UTF-8, in the
+cases `invalid-*` and `vi-invalid-*` of `testdata/readline-emacs.txt`: C-b
+and C-f over each byte of 24 lines, rubout and delete-char, M-b and M-f,
+transpose-chars, and Esc, h, l, `$` and x in vi mode. They showed this:
+
+1. A step forward takes a byte that is not part of a character alone.
+   delete-char, forward-word and l step forward in the same way.
+2. A step back from a position after an ASCII byte takes that byte.
+   Otherwise it goes to the nearest lead byte before the last byte, and
+   takes every byte after it. A lead byte is one from C0 to FF. With no
+   lead byte before the last byte, the step takes the last byte alone.
+3. For a line of UTF-8 that is the step back over one character. Where the
+   line is not UTF-8, the step can go much further: in `E9 a b C3` a step
+   back from the end goes to the start.
+4. backward-char, rubout, backward-word, Esc in vi mode and `$` step back in
+   the same way. backward-word reads the character where it stepped back to
+   from there, so in `x C3 A9 b C3` the character before the end is é, a
+   letter.
+
+So rline does the same. A step forward is as before. A step back follows
+point 2, and the character before a position is read from where the step
+back goes. This holds only where a byte is not part of a character of
+UTF-8, so a line of UTF-8 moves as before. A terminal that does not send
+UTF-8 has one character in each byte, as before (D111).
+
+### D119. rline edits on a dumb terminal as readline does. Decided. Amends D52, D66 and D89, amended by D122, D123 and D131.
+
+hail ran the tests of bash-completion under hail, and found that rline did
+not edit when TERM was dumb. readline does edit there, and the tests of
+bash-completion run with TERM=dumb. hail asked on 2026-11-30 that rline
+follow bash 5.3 on Linux amd64 (D113), and Ken approved the request on that
+day. Every rule below was measured from bash 5.3.20 under a pseudo-terminal
+on 2026-11-30. None was read from readline's C (D47).
+
+1. bash decides whether to edit from TERM, INSIDE_EMACS and EMACS. It does
+   not edit when TERM is emacs. It does not edit when TERM is dumb or not
+   set, and INSIDE_EMACS is set or EMACS is t, because then it runs inside
+   Emacs. It edits as on a dumb terminal when TERM is dumb, empty or not
+   set. It edits with escape sequences for every other name, cons25
+   included. rline does the same. Before this decision, rline did not edit
+   for dumb, cons25, emacs or an empty TERM, as isocline did, and it edited
+   with escape sequences when TERM was not set.
+2. On Windows, a console has no TERM, and rline edits there with escape
+   sequences, as before. D113 does not reach Windows.
+3. bash also edits as on a dumb terminal for a name that terminfo has no
+   entry for, such as DUMB or xterm-kitty on a system without that entry.
+   rline does not look for the entry, and edits with escape sequences
+   there. Backlog item 124 holds this for Ken.
+4. On a dumb terminal the line is one row that scrolls sideways. rline
+   writes only the text, carriage returns, backspaces, spaces and
+   newlines. It writes no SGR sequence and no sequence of bracketed paste.
+5. A draw writes only what changed. The cursor goes back to the first
+   column that changed, the row is written from there, and spaces wipe
+   what is left of the old row. A move to the left is a backspace for each
+   column. When the column it goes to, plus one, is less than the number of
+   columns it moves, the move is a carriage return and a move to the right
+   from the left edge. A move to the right is a carriage return and the row
+   up to the column again, because a dumb terminal cannot move right.
+6. The row has one column less than the terminal. When the cursor would
+   pass the column before the last, the row scrolls so that the cursor
+   stands at two thirds of it. When the cursor is left of that column, the
+   row starts at the left edge of the line again. When the cursor reaches
+   the left edge of the row, the row scrolls back to a multiple of a third
+   of its width. A < in the first column says that the line goes on to the
+   left, and a > in the last column that it goes on to the right.
+7. A control character shows as ^ and a letter, a newline as ^J, and a tab
+   as spaces up to the next column that is a multiple of eight.
+8. What the prompt marks with the bytes 1 and 2 is written with the prompt
+   and takes no column, as readline writes it on a dumb terminal too.
+9. enable-bracketed-paste is off on a dumb terminal, as readline sets it,
+   and an inputrc file can turn it on. Hints, the inline help and
+   isocline's completion menu are off, because each one needs the cursor
+   to move up or right. Brace matching and the highlighter show nothing,
+   because they show the text in color.
+10. A question, a list of completions and clear-screen go on new rows, and
+    the whole row of the line follows them. A list goes below the line as
+    the screen shows it before the key, as bash writes it.
+11. When a line ends, the cursor stays where it is, and the newline goes
+    there. This amends point 1 of D89 for a dumb terminal. With
+    WithKeepInterrupted, ^C goes where the cursor is. This amends point 1
+    of D52 for a dumb terminal.
+12. readline counts the row in bytes in this mode, and cuts a character of
+    UTF-8 in two at the edge of the row. rline counts columns, and keeps
+    each character whole. This is a departure from bash, and
+    [PORT.md](PORT.md) lists it.
+13. bash-completion sets show-all-if-ambiguous, completion-query-items -1,
+    completion-display-width 0 and page-completions off. rline did not read
+    the last two. The list of completions now follows readline on every
+    terminal: completion-display-width is the width of the list when it is
+    0 or more and less than the width of the terminal, so 0 gives one
+    completion on each row. print-completions-horizontally runs the list
+    across. page-completions off shows the whole list without --More--. A
+    completion is padded to the width of its column unless it is in the
+    last column, or, across, is the last completion.
+14. Two changes reach every terminal. complete rings the bell when it puts
+    in the start that several completions share, as bash rang it for
+    `ls f/al`, which put in `p` from alpha and alps. Before, rline rang it
+    only when nothing went in. The bell rings before the line is drawn
+    again, as bash writes `\a` before `p`.
+15. With WithKeepInterrupted, keys typed ahead of Ctrl-C are not drawn on a
+    dumb terminal, as bash did not draw them.
+
+This amends D66, where bracketed paste is on unless an inputrc file turns
+it off. `TestDumbTerminalDrawsAsBash`, `TestDumbTerminalEndsLinesAsBash`,
+`TestTermKindFollowsBash` and `TestDumbTerminalOnARealTerminal` hold this
+decision against the bytes of bash.
+
+### D120. A session that does not edit writes nothing of its own. Decided.
+
+hail found that a program that rline does not edit for wrote ESC [m. The
+terminal of rline wrote it when it was made, as isocline does, and Close
+sent it. bash writes nothing of its own when it does not edit, under
+TERM=emacs or inside Emacs. Ken approved the change on 2026-11-30, at
+hail's request.
+
+1. When rline does not edit, it writes nothing that the program did not
+   write. The prompt that ReadLine writes is the program's.
+2. On a dumb terminal rline writes no SGR sequence, so it does not write
+   this one either (D119).
+3. Where rline edits with escape sequences, it writes ESC [m first, as
+   before.
+
+`TestNothingIsWrittenWhereRlineDoesNotEdit` holds this, with TERM=emacs,
+with Emacs named by INSIDE_EMACS and by EMACS, and with input from a pipe.
+
+### D121. WithManualInterruptNewline leaves the newline after Ctrl-C to the program. Decided. Amended by D122.
+
+On Ctrl-C, bash writes ^C, then the output of its SIGINT trap, then a
+newline, then the output of PROMPT_COMMAND and the prompt. A shell built on
+rline cannot do the same, because ReadLine writes the newline before it
+returns ErrInterrupted. hail asked on 2026-11-30 for an option that leaves
+the newline to the program, and Ken approved it on that day.
+
+1. `WithManualInterruptNewline(true)` leaves out the newline that ReadLine
+   writes after a line that Ctrl-C gave up. The program owns that newline,
+   and must write it after ReadLine returns ErrInterrupted. The option is
+   off by default (D26), so a program that does not give it, such as usql,
+   sees no change.
+2. Before it returns, ReadLine writes what bash writes before the trap
+   runs. With WithKeepInterrupted on, that is ^C, unless an inputrc file
+   turns echo-control-characters off. When bracketed paste mode was on, the
+   sequence that turns it off follows, which ends with a carriage return,
+   so the cursor is at the left edge of the row. On a terminal without
+   bracketed paste, such as a dumb terminal, nothing follows ^C, and the
+   cursor stays after it. bash 5.3 wrote `^CTRAP` there with TERM=dumb, and
+   rline follows bash rather than writing a carriage return.
+3. The default differs from bash, and stays as it is. Without
+   WithKeepInterrupted, rline erases the line and writes no ^C, as isocline
+   does (D52). bash keeps the line and writes ^C where the cursor is.
+   With WithKeepInterrupted and escape sequences, rline moves the cursor to
+   the end of the line before ^C (D52), and bash writes ^C where the cursor
+   is. Backlog item 129 holds that difference.
+
+`TestDumbTerminalEndsLinesAsBash`, `TestDumbTerminalOnARealTerminal` and
+`TestManualInterruptNewlineWithBracketedPaste` hold this decision.
+
+### D122. Ctrl-C leaves the line on the screen as bash does. Decided. Amends D52, D119 and D121, amended by D134.
+
+Before this decision, ReadLine erased a line that Ctrl-C gave up, as
+isocline erases it, unless the program gave WithKeepInterrupted (D52). With
+the option, the cursor went to the end of the line before ^C. bash 5.3
+keeps the line and writes ^C where the cursor is. Ken chose on 2026-11-30
+that rline follows bash by default (backlog item 129). Every rule below was
+measured from bash 5.3.20 under a pseudo-terminal on Linux amd64 on
+2026-12-01 (D113). None was read from readline's C (D47).
+
+1. The line stays on the screen as the last draw showed it. ^C goes where
+   the cursor is, over the text after it. This holds in the middle of a
+   line, in vi's command mode and under a prompt of several lines.
+2. When the line goes on below the cursor, the cursor then goes down to the
+   left edge of the last row of the line, with a newline for each row and a
+   carriage return. Then bracketed paste mode goes off and the newline
+   follows, so that the next prompt starts below the whole line.
+3. bash counts those rows from where the cursor was before ^C. When the
+   cursor was in the last column, the terminal takes the C to the next row,
+   and so an empty row stays below the line. rline does the same.
+4. Keys that came after the last draw are not drawn. The terminal throws
+   them away when it sends bash the signal. Point 15 of D119 said this for
+   a dumb terminal, and it now holds on every terminal.
+5. A hint and a highlighted brace go, as D89 takes them off a finished
+   line. The line is drawn once more for that, as the last draw showed it.
+6. In an incremental search, bash draws its own prompt in place of the
+   prompt of the search, with the entry that the search found and the
+   cursor where the search found it. rline does the same, on a dumb
+   terminal too.
+7. At the question before a list of completions, ^C goes after the
+   question. rline shows the question below the line, so the cursor goes to
+   the end of the question first.
+8. At --More--, ^C goes after --More--, and the line is given up there.
+   Before, Ctrl-C at --More-- stopped the list, and the line went on.
+9. With isocline's completion menu open, Ctrl-C closes the menu as any
+   other key closes it, and then gives the line up (D51).
+10. echo-control-characters off leaves out ^C, and the rest stays the same.
+11. ReadLine returns ErrInterrupted with an empty string, and the history
+    does not keep the line (D13).
+12. WithKeepInterrupted changes nothing now, and is deprecated. usql and
+    hail give WithKeepInterrupted(true), so the name stays. No option
+    brings the erase back, because no program asked for it. D26 still
+    holds: there is no switch whose zero value is on.
+13. WithManualInterruptNewline (D121) still leaves the newline to the
+    program. Before ReadLine returns, it writes ^C, the move of point 2 and
+    the sequence that turns bracketed paste off. This amends point 2 of
+    D121, where ^C came only with WithKeepInterrupted, and point 3, which
+    described the old default. It amends points 11 and 15 of D119, which
+    named WithKeepInterrupted, so that they hold for every program.
+
+After ^C, bash turns bracketed paste mode on and off once more. That
+changes nothing on the screen, and rline leaves it out.
+`TestInterruptLeavesTheLineAsBash` holds this decision against the bytes of
+bash, and `TestTheEndOfALineDrawsNothingMore` holds points 4 and 5.
+
+### D123. rline edits with escape sequences when terminfo has no entry for TERM. Decided. Amends D119, amended by D124.
+
+bash 5.3 edits as on a dumb terminal when terminfo has no entry for the
+name in TERM, such as DUMB, CONS25, or xterm-kitty on a host without that
+entry. Ken chose on 2026-11-30 that rline edits with escape sequences there
+(backlog item 124). This is a departure from bash (D113), and settles point
+3 of D119.
+
+1. ANSI escape sequences work in nearly every terminal that is in use. An
+   entry that is missing is common over SSH, when the remote host has no
+   entry for the terminal that the user runs. bash then edits in one row
+   that scrolls sideways, and rline edits as it does on that terminal.
+2. github.com/xo/terminfo does not read every database that ncurses reads,
+   such as the termcap database of FreeBSD. If rline follows bash, a
+   terminal whose entry is only in such a database edits as a dumb one.
+3. rline edits as on a dumb terminal only for the names in point 1 of
+   D119: dumb, an empty TERM, and no TERM.
+
+[PORT.md](PORT.md) lists the departure.
+`TestATerminalWithNoEntryEditsWithEscapeSequences` holds it with TERM set to
+DUMB, CONS25 and rline-no-such-terminal, where bash 5.3.20 wrote no
+sequence of bracketed paste on 2026-12-01.
+
+### D124. rline edits with escape sequences when the terminfo entry cannot move the cursor up. Decided. Amends D123.
+
+bash 5.3 edits as on a dumb terminal when the terminfo entry for TERM has
+no sequence that moves the cursor up, such as `glasstty` or `lpr`. It still
+turns bracketed paste mode on there. bash 5.3.20 did this under a
+pseudo-terminal on Linux amd64 on 2026-12-01. On a row of 20 columns, it
+wrote `\r<mnopqrstuvwij\b\b` when the line passed the edge, as on a dumb
+terminal. Ken chose on 2026-11-30 that rline edits with escape sequences
+there (backlog item 125). This is a departure from bash (D113).
+
+1. rline does not look at what the terminfo entry can do. It edits as on a
+   dumb terminal only for the names in point 1 of D119, as point 3 of D123
+   says.
+2. The reason is the reason of D123. ANSI escape sequences work in nearly
+   every terminal that is in use. A name such as `glasstty` set on a
+   terminal emulator still gives a line that edits as the user expects.
+3. Point 3 of D123 already gave this result, but D123 named only an entry
+   that is missing. This decision records that bash also differs for an
+   entry that cannot move the cursor up, and that rline keeps its way.
+
+[PORT.md](PORT.md) lists the departure.
+`TestATerminalThatCannotMoveUpEditsWithEscapeSequences` holds it with TERM
+set to `glasstty` and `lpr`.
+
+### D125. rline draws once when no keys wait, where bash draws after some steps. Decided. Amends D67.
+
+Point 4 of D67 says that rline draws the line only when no more keys wait,
+as readline skips its redisplay while keys are typed ahead. bash 5.3 skips
+it for keys that insert text, but it draws the steps of some commands even
+when more keys wait. bash 5.3.20 did this under a pseudo-terminal on Linux
+amd64 on 2026-12-01, with all the keys sent in one write:
+
+1. Esc 1 5 x showed `(arg: 1)`, then `(arg: 15)`, then the prompt and 15
+   copies of x.
+2. C-r and `bet` showed the prompt of the search four times: empty, then
+   with `b`, `be` and `bet`.
+3. When the prompt of a numeric argument goes, bash draws the line before
+   the command moves the cursor (D119 found this).
+
+rline draws once, after the last key that waits, and the screen ends the
+same. Only the bytes differ. Ken chose on 2026-11-30 to keep D67 (backlog
+item 128). This is a departure from bash (D113).
+
+1. The reason is the reason of D67. The highlighter runs in the draw. A
+   paste without bracketed paste, which the Windows console sends, ran it
+   once for each key. A draw for each step brings that cost back for a
+   count or a search that is typed ahead.
+2. This amends the reason that point 4 of D67 gives. readline does not
+   skip every draw while keys wait. rline does, by its own choice.
+
+[PORT.md](PORT.md) lists the departure. `TestAPasteIsDrawnOnceItIsAllRead`
+holds D67.
+
+### D126. horizontal-scroll-mode draws the line in one row that scrolls sideways, with escape sequences. Decided. Amended by D131 and D132.
+
+readline's variable `horizontal-scroll-mode` makes bash draw the line in one
+row of the screen. The row scrolls sideways as the cursor moves, on any
+terminal. rline reads the variable and does nothing with it (backlog item
+126). Ken asked on 2026-11-30 for the design before anything is built.
+Every rule below was measured from bash 5.3.20 under a pseudo-terminal on
+Linux amd64 on 2026-12-01, with TERM=xterm, a terminal of 20 columns and
+`set horizontal-scroll-mode on`. None was read from readline's C (D47).
+
+What bash does:
+
+1. The row is laid out as on a dumb terminal (points 6 to 8 of D119). The
+   prompt and the text share one row, one column narrower than the
+   terminal. When the cursor passes the column before the last, the row
+   scrolls so that the cursor stands at two thirds of it. A `<` in the
+   first column and a `>` in the last say that the line goes on. With the
+   prompt `$ ` and 26 letters, the row showed `<pqrstuvwxyz` with the
+   cursor at the end, and `$ abcdefghijklmnop>` after C-a.
+2. The prompt scrolls with the text. A prompt of 28 columns showed as
+   `<rstuvwxyz> ` before the first key. The lines of a prompt before its
+   last line are written once, above the row.
+3. What the prompt marks with `\[` and `\]` is written with the prompt, and
+   goes off the row with the columns of the prompt. The prompt
+   `\[\e[1;32m\]db=>\[\e[0m\] ` was written with its colors after C-a, and
+   not at all while the row had scrolled past it.
+4. A newline in the line shows as ^J, and a control character as a caret
+   and a letter, as on a dumb terminal. `select a,`, C-v C-j and `b from t`
+   showed `<,^Jb from t`.
+5. Escape sequences move the cursor and clear the row. A move to the right
+   is ESC [ C for each column. A move to the left is a backspace for each
+   column. After bash writes the whole row again, it goes to the left edge
+   with a carriage return and moves right to the cursor. ESC [ K clears
+   what is left of the old row.
+6. Color shows. An incremental search drew the match in reverse video in
+   the row. A paste drew the active region in reverse video, and the `<`
+   took the color of the column that it covers.
+7. Bracketed paste mode stays on.
+8. A list of completions, and the question before a long list, go below the
+   row as on any terminal. The row is then drawn again below them, scrolled
+   as it was. colored-completion-prefix colors the list.
+9. Enter and Ctrl-C end the line where the cursor is, as on a dumb terminal
+   (point 11 of D119, and D122).
+
+What the mode can take from `dumb.go` (D119):
+
+- `dumbMargin` and `dumbWindow` serve as they are. They hold the rules of
+  points 1 and 2.
+- `dumbCells` serves with one change: each column also carries its
+  attributes, so that the highlighter, brace matching, the active region
+  and a hint show.
+- The compare in `refreshDumb` that finds the first column that changed
+  serves as it is. The writes change: ESC [ C in place of the text written
+  again, ESC [ K in place of spaces, and SGR sequences around the columns.
+- The path for a list, a question and clear-screen (point 10 of D119)
+  serves as it is.
+- `setDumb` does not apply. Color, bracketed paste, hints and the menu stay
+  as on any terminal with escape sequences.
+- rline counts columns where readline counts bytes (point 12 of D119), and
+  that departure holds here too.
+
+About two thirds of the logic of `dumb.go` serves the mode. A line taller
+than the terminal (backlog items 122, 123 and 132) cannot occur in the
+mode, because the line is always one row.
+
+The choices for Ken, each with a recommendation:
+
+A. How the mode turns on. Recommended: only by the variable, as in bash,
+   from an inputrc file, `WithInputrcLines`, `SetVariable` or
+   `ParseAndBind`. A change takes effect at the next line. No option is
+   added. The alternative is an option `WithHorizontalScroll`.
+B. Hints. Recommended: a hint shows in the row after the cursor, in the
+   style `rline-hint`, and the `>` covers what passes the edge. The
+   alternative is no hints, as on a dumb terminal.
+C. isocline's numbered menu (`WithCompletionMenu`, D51) and the inline
+   help. Recommended: both stay, below the row, as they show below the
+   rows of a line now. The terminal can move the cursor back up to the
+   row. The alternative is both off, as on a dumb terminal.
+D. Highlighting and brace matching. Recommended: both show, through the
+   attributes that `dumbCells` carries. The alternative is both off, as on
+   a dumb terminal.
+E. The row prompts of `WithRowPrompt` (D96) and the rows that
+   `WithContinue` starts. Recommended: a newline shows as ^J, as bash
+   shows it, and rline does not call the function of `WithRowPrompt`. A
+   statement of usql on three rows then shows as one row, such as
+   `select a,^Jfrom t^Jwhere`. The alternative is the row prompt after
+   each ^J inside the row, which bash does not do.
+F. The wrap mark (D86, D91). Recommended: no row wraps in the mode, so no
+   wrap mark shows, and `WithWrapMark` changes nothing. The `<` and `>` of
+   bash show on every terminal. The alternative is isocline's mark in
+   place of the `>`.
+G. The color of `<` and `>`. Recommended: each takes the attributes of the
+   column that it covers, as bash drew the `<` in the active region. The
+   alternative is no attributes.
+H. A resize. bash was not measured. Recommended: the row is written again
+   from the left edge at the new width, and the margin is worked out
+   again. Measure bash before this is built.
+
+A tab is not a choice. bash expands a tab in the row in a way that changes
+with where the row scrolled, and backlog item 133 holds it.
+
+Ken decided on 2026-12-01 with every recommendation: only the variable turns
+the mode on, a hint shows in the row, isocline's menu and the inline help
+stay below the row, highlighting and brace matching show, a newline shows as
+^J and rline does not call the function of `WithRowPrompt`, the marks of
+bash take the place of the wrap mark, each mark is shown as the column that
+it covers, and a resize writes the row again at the new width.
+
+bash 5.3.20 was run again on 2026-12-02, as above, and showed more rules:
+
+1. A resize wipes the row with a carriage return and ESC [ K, and writes it
+   again from the left edge. The margin is worked out again from the left
+   edge of the line.
+2. After the first resize, bash uses every column of the terminal for the
+   row, and a third of the terminal as the third of the row. Before the
+   first resize, the row is one column narrower. So after a resize to 30
+   columns, bash showed `<ijklmnopqrstuvwxyzx` for a line that shows as
+   `<klmnopqrstuvwxyzx` at 30 columns from the start. On a dumb terminal
+   the row stays one column narrower after a resize.
+3. When the old row and the new row are equally long, bash does not write
+   again the columns at their end that did not change. After it writes the
+   `>` at the end of the row, it goes back to the cursor with a carriage
+   return and ESC [ C, also when backspaces would be shorter.
+4. bash inserts and deletes characters in the row with ESC [ @ and
+   ESC [ P. rline writes the row from the first column that changed, and
+   the screen shows the same.
+5. After a list of completions and after clear-screen, bash works the
+   margin out again from the left edge of the line. clear-screen writes
+   ESC [ H and ESC [ 2 J, and then the row at the top of the screen.
+6. The question before a long list goes on a row of its own below the row,
+   with the cursor after it, as on a dumb terminal. After the answer, the
+   row is written again below the list.
+7. bash counts the escape sequences of a prompt as columns of the old row
+   when it decides whether to clear the row. rline counts only the columns,
+   and the screen shows the same.
+
+What rline does:
+
+- `set horizontal-scroll-mode on`, from an inputrc file, `WithInputrcLines`,
+  `SetVariable` or `ParseAndBind`, draws the next line in one row. rline
+  gives no notice for the variable, and `Variables` and dump-variables show
+  it. Off again, the next line is drawn in rows.
+- `dumb.go` draws the row on a dumb terminal and in the mode. In the mode
+  each column is written in its attributes, the active region between its
+  two colors, and a hint after the cursor. isocline's menu and the inline
+  help of a hint show on the rows below the row, and the cursor goes back
+  up to the row.
+- Enter and Ctrl-C end the line where the cursor is.
+- After a resize, rline keeps the row one column narrower than the
+  terminal, as before the resize and as bash keeps it on a dumb terminal.
+  This departs from point 2, and [PORT.md](PORT.md) lists it. A row as wide
+  as the terminal puts the `>` in the last column, and a terminal that
+  wraps at once after the last column then moves the cursor to the next
+  row. The twentieth open question asks Ken about it.
+
+`TestHorizontalScrollModeDrawsAsBash`, `TestHorizontalScrollModeEndsLinesAsBash`,
+`TestARowIsDrawnAgainOnAResize`, `TestHorizontalScrollModeShowsWhatRlineAdds`
+and `TestHorizontalScrollModeCanBeSet` hold this decision.
+
+### D127. A completer says that a completion names a directory, and rline marks it as readline does. Decided. Amended by D130.
+
+bash's filename completion puts a `/` after a directory. readline treats
+the `/` as a mark, not as text. rline cannot know that a completion is a
+directory. A completer such as hail's gives the `/` in `Suffix` and in
+`Display`, so rline measures the `/` in a list and inserts it as text
+(backlog item 127). Every rule below was measured from bash 5.3.20 under a
+pseudo-terminal on Linux amd64 on 2026-12-01. show-all-if-ambiguous was on.
+The folder held the folders `alpha` and `alps`, the file `alpine.txt`, and
+`link`, a symbolic link to `alpha`. None was read from readline's C (D47).
+
+What bash does:
+
+1. The only completion of a directory gets `/` and no space: `ls alph` and
+   Tab gave `ls alpha/`. With mark-directories off it gave `ls alpha`, with
+   no `/` and no space.
+2. A symbolic link to a directory gets no `/` and no space while
+   mark-symlinked-directories is off, which is its default: `ls lin` and
+   Tab gave `ls link`. A second Tab put in the `/`. With the variable on,
+   the first Tab gave `ls link/`. menu-complete does the same.
+3. When the text after the cursor starts with `/`, no second `/` goes in,
+   and the cursor stays before the `/` that is there. `ls alph/x` with the
+   cursor after `alph` gave `ls alpha/x`, and a Z typed next went in
+   before the `/`. When the text after the cursor does not start with `/`,
+   the mark goes in: `ls alphx` with the cursor before `x` gave
+   `ls alpha/x`, with the cursor before `x`.
+4. A `/` that the user types after the mark is text, as any key is.
+   `alpha/` and a typed `/` gave `alpha//`.
+5. A list shows the mark after each directory, and measures each column
+   without it. `alpha/`, `alps/` and `beta/` were seven columns wide: the
+   width of `alpha` and two spaces. With mark-directories off, the list
+   showed no mark.
+6. menu-complete puts in each completion with its mark: `alpha/`, then
+   `alpine.txt ` with a space, then `alps/`.
+7. insert-completions (M-*) puts in the names with no mark:
+   `alpha alpine.txt alps `.
+8. The start that several completions share gets no mark: `al` and Tab gave
+   `alp`.
+
+The smallest API is one field on `Candidate`:
+
+```go
+// Mode is the mode of the file that Replacement names, as
+// fs.FileInfo.Mode gives it after a symbolic link is followed, with
+// fs.ModeSymlink also set when the name is a symbolic link. The zero Mode
+// says that the completion gets no mark.
+Mode fs.FileMode
+```
+
+What rline does with it:
+
+- A Mode that `IsDir` makes the completion a directory. rline puts the `/`
+  in as points 1 to 8 say, from mark-directories and
+  mark-symlinked-directories. `Suffix` is not used for a directory.
+  `Display` holds the name without the mark, and rline adds the mark.
+- `Add` sets no Mode, so every completer of today sees no change.
+- hail stops putting `/` in `Display` and `Suffix`, and sets `Mode` from
+  the file that it found.
+
+The choices for Ken, each with a recommendation:
+
+A. The shape. Recommended: `Mode fs.FileMode` on `Candidate`. It is a type
+   of the standard library. Later, visible-stats (`*`, `@`, `=` and `|`)
+   and colored-stats can use the same field with no new API. The cost is
+   that `os.Stat` never gives `ModeDir` and `ModeSymlink` together, so the
+   program sets both for a link to a directory, and the comment says so.
+   The first alternative is two fields, `Dir bool` and `Link bool`, which
+   say only what this decision needs. The second alternative is
+   `Mark bool`, which says that `Suffix` is a mark. rline then shows the
+   suffix after the name in a list, measures without it, does not double
+   it, and leaves it out of insert-completions. The program reads
+   mark-directories and mark-symlinked-directories itself, with
+   `Variables`.
+B. The second Tab on a link to a directory (point 2). Recommended: follow
+   bash. When the only completion is a link to a directory and the word is
+   already that completion, the mark goes in. The alternative is that the
+   link never gets a mark while the variable is off.
+C. A `/` typed after the mark (point 4). Recommended: follow bash, and do
+   nothing special. The alternative is rline's own rule, which drops the
+   second `/`.
+
+Ken decided on 2026-12-01 with every recommendation: the field
+`Mode fs.FileMode` on `Candidate`, a link to a directory that sets
+`ModeDir` and `ModeSymlink`, the mark from mark-directories and
+mark-symlinked-directories, a second Tab that puts the mark after a link
+to a directory, and a typed `/` after the mark that is plain text.
+
+bash 5.3.20 was run again on 2026-12-02, in the same folder, and showed
+four more rules that rline follows:
+
+1. A list and export-completions show the mark after a link to a
+   directory too, while mark-directories is on, whatever
+   mark-symlinked-directories says. With mark-directories off, they show
+   no mark, and a link never gets one.
+2. A link gets its mark from the first Tab when its whole name is already
+   in the line: `ls link` and Tab gave `ls link/`. The second Tab of point
+   2 is this rule. `ls linx`, with the cursor before `x`, gave `ls linkx`
+   and then `ls link/x`.
+3. menu-complete over several completions puts in a link with no mark.
+4. export-completions prints the mark after each directory, but not after
+   the start that the completions share.
+
+`TestCompletionMarksADirectory`, `TestTheListMarksADirectory` and
+`TestExportCompletionsMarksADirectory` in `comp_test.go` hold what bash
+did. isocline's numbered menu does not read `Mode`, and backlog item 135
+holds it.
+
+### D128. A highlighter can ask how the line changed since it was last called. Decided.
+
+rline hands a `Highlighter` the whole line on each draw. A highlighter that
+parses the line again from its last tree, as transit does, must say which
+bytes changed. `editBetween` in `_examples/transit/main.go` finds them. It
+compares the text with the text before, from the start and from the end.
+Each such program must keep the old text and write the same compare
+(backlog item 27). Ken decided on 2026-11-30 to add an API, and asked for
+the design first.
+
+Facts that shape the design:
+
+1. rline calls the highlighter once for each draw, and draws only when no
+   keys wait (D67, D125). So one call can follow many edits: a paste, keys
+   typed ahead, an undo, a recall from the history or a completion. One
+   call needs one range that covers them all.
+2. Two editors change the line: `internal/readline` for readline's
+   commands, and `internal/editor` for isocline's menu and hints. A
+   program command changes it through `Line.Replace` and `Line.Insert`.
+3. The edit of tree-sitter, which transit takes, has a start, an old end
+   and a new end, in bytes and as rows and columns. The row and the column
+   of the old end need the old text.
+4. An edit found by a compare is always correct for an incremental parser,
+   even when it is not where the key went. A typed `a` in `aa` gives a
+   range at the end, and the tree is the same.
+5. The transit example also parses in its completer and in its function
+   for `WithContinue`. With keys typed ahead, the completer can parse a
+   text that rline never drew. So the tree of a highlighter is not always
+   the tree of the text that rline handed it last.
+
+The design:
+
+```go
+// Edit is how the line changed: the bytes from Start to OldEnd of Before
+// became the bytes from Start to NewEnd of the line.
+type Edit struct {
+	Start, OldEnd, NewEnd int
+	Before                string
+}
+
+// Edit returns how the line changed since this Session last called the
+// highlighter. It reports false on the first call after the highlighter
+// was set.
+func (l *LineStyle) Edit() (Edit, bool)
+```
+
+What rline passes for each kind of change:
+
+- A typed key, a kill, a yank, a transpose, a completion or a program
+  command: the range of bytes that differ between Before and the line, as
+  `editBetween` finds it. No end is inside a character.
+- A paste or keys typed ahead: one range that covers every change, because
+  there is one call.
+- An undo or a redo: the range that differs, as for any other change.
+- A recall from the history or a search: the range that differs between
+  the old line and the entry. It is often the whole line.
+- A move of the cursor alone: an Edit with Start, OldEnd and NewEnd equal.
+- The first draw of the next line: the range from the last text of the
+  line before to the new text. The new text is empty unless
+  `ReadLineWith` gave text.
+- The first call after `SetHighlighter` or `WithHighlighter`: false,
+  because rline handed nothing before.
+
+A highlighter that also parses in other places, as the transit example
+does, compares Before with its own old text. When they differ, it uses its
+own compare.
+
+The choices for Ken, each with a recommendation:
+
+A. The shape. Recommended: the method `LineStyle.Edit` and the type
+   `Edit`. Every highlighter keeps working. The alternative is an
+   interface `EditHighlighter` with `HighlightEdit(l *LineStyle, e Edit)`,
+   which rline calls in place of `Highlight` when a highlighter has it.
+B. Where the range comes from. Recommended: rline compares the text that
+   it handed last with the text now, as `editBetween` does. The two
+   editors do not change, and point 4 makes the result correct. The cost
+   is one pass over the line for each draw. The alternative is that rline
+   records each change in both editors and in `Line`, and joins them into
+   one range. The range is then where the keys went, at the cost of a hook
+   in every place that changes the line.
+C. Rows and columns. Recommended: the Edit carries `Before`, and the
+   highlighter works out the rows and the columns, as `pointAt` in the
+   example does. The alternative is that the Edit also carries the three
+   rows and columns, as the edit of tree-sitter does, in a `Point` type of
+   rline.
+D. A new line. Recommended: the edit runs on from the line before, so that
+   the old tree still serves. The alternative is that each line starts
+   with false.
+
+Ken decided on 2026-12-01 with every recommendation: the method
+`LineStyle.Edit` and the type `Edit`, a range that rline finds by a
+compare of the text that it handed last with the text now, `Before` in
+place of rows and columns, and a first edit of a new line that runs on
+from the line before.
+
+`bbcode.go` builds it. The Session keeps the text that its highlighter was
+handed last. `SetHighlighter` forgets it, so the next call reports false.
+rline hands the highlighter no empty line, as before, so an Edit can span
+a line that was emptied. `TestTheHighlighterSeesHowTheLineChanged` and
+`TestSetHighlighterStartsWithNoEdit` in `bbcode_test.go` hold typing, a
+delete, a paste, a kill and its undo, a recall from the history, a change
+inside a character and a new line. The transit example takes the Edit when
+its Before is the text of its last parse, and compares the texts with its
+own `editBetween` otherwise, because its completer and its function for
+`WithContinue` also parse. `TestTheEditOfRlineGivesTheTreeOfOneParse` in
+the example types a line through rline, and holds that every parse took
+the Edit and built the tree of one parse.
+
+### D129. rline uses inputrc v0.11.3, which reads an empty number and a text value as readline does. Decided. Amends D109.
+
+Ken chose on 2026-12-01 to move rline, the config module and the transit
+example from github.com/xo/inputrc v0.11.2 to v0.11.3, which was released
+on that day. rline still takes the value of each variable from inputrc, as
+D109 says. bash 5.3.20 was run with `INPUTRC` and `bind -v` on 2026-12-02.
+
+1. A number variable set with no value takes the value that readline gives
+   it. bash printed 100 for `set completion-query-items`, -1 for
+   `set completion-display-width`, 500 for `set history-size`, 0 for
+   `set keyseq-timeout` and 0 for
+   `set completion-prefix-display-length`, and inputrc now gives the same.
+   Point 9 of D109 is no longer true, and backlog item 102 is done.
+2. A text variable takes the rest of the line. The spaces at its end are
+   dropped, the spaces inside it stay, and a `#` is part of it:
+   `set comment-begin a  b # c` gives `a  b # c`. A value that starts with
+   a double quote ends at the closing quote: `"a b" c` gives `a b`. A
+   double quote that is not closed starts the value: `"a b` gives `a b`.
+   Backlog item 108 is done.
+3. bell-style is a text variable. `set bell-style none # c` is an error in
+   bash, and the style stays as it was. inputrc does the same.
+4. `TestVariablesReadAsReadlineDoes` and the case `rc-string-spaces` of
+   `TestEmacsCommandsMatchReadline` no longer skip. Each case failed with
+   v0.11.2 and passes with v0.11.3.
+5. inputrc still differs from readline in two places, and backlog item 134
+   holds them with what bash printed. bash takes one word for
+   `isearch-terminators`, and inputrc takes the rest of the line. bash
+   keeps the single quotes around a text value, and inputrc removes them.
+
+### D130. isocline's menu shows and puts in the mark of a directory. Decided. Amends D51 and D127, amended by D133.
+
+D127 gave `Candidate` the field `Mode`, and readline's commands mark a
+directory from it. isocline's numbered menu of `WithCompletionMenu` (D51)
+did not read `Mode`, and showed a directory with no slash (backlog item
+135). bash has no such menu. Ken decided on 2026-12-01 that the menu shows a
+directory as readline's list shows it, and that an entry taken from the menu
+gets what readline puts in for that completion.
+
+1. The menu shows a slash after a directory, and after a link to one, while
+   mark-directories is on, as readline's list shows them (point 1 of the
+   rules of 2026-12-02 in D127). The list that PageDown shows does the same.
+   The columns of the menu are measured with the slash, so that no slash is
+   cut off.
+2. An entry taken from the menu gets the mark that readline's menu-complete
+   puts after it: a slash after a directory while mark-directories is on,
+   and after a link to a directory only while mark-symlinked-directories is
+   on too (point 6 of D127, and point 3 of its rules of 2026-12-02).
+3. The only completion, which Tab puts in with no menu, gets the mark that
+   readline's complete puts after it. A link to a directory gets its mark
+   once its whole name is in the line, so a second Tab puts it in (points 1
+   and 2 of D127).
+4. When the text after the cursor starts with a slash, no second slash goes
+   in, and the cursor stays before it (point 3 of D127).
+5. A file taken from the menu gets no `Suffix`, as before. readline's
+   menu-complete puts a space after a file, but this decision is about a
+   directory, and the corpus of the C holds the menu without it.
+
+This amends D127, which said that the menu does not read `Mode`, and D51,
+whose menu now shows the mark. `TestTheMenuMarksADirectory` in
+`comp_test.go` holds this decision against the lines that bash left in
+`TestCompletionMarksADirectory`.
+
+### D131. A tab in one row stops where bash stops it, and the margin starts again after a list. Decided. Amends D119 and D126.
+
+Backlog item 133 found that bash expands a tab in a row that scrolls
+sideways in a way that changes with where the row scrolled. bash 5.3.20 was
+run on 2026-12-02 under a pseudo-terminal on Linux amd64, with TERM=dumb,
+and with TERM=xterm and horizontal-scroll-mode on. The terminal was 20 or 30
+columns wide, and the prompt was `$ `, `test$ ` or 28 columns wide. A tab
+was typed after 0 to 59 letters, and after other tabs. Both terminals showed
+the same rules. None was read from readline's C (D47). Ken asked on
+2026-12-01 that rline follow bash in both.
+
+1. bash cuts the line, prompt included, into pieces as wide as the row,
+   which is one column less than the terminal. A tab goes to the next
+   column that is a multiple of eight, counted from the start of the piece
+   that the tab starts in. A tab that goes past the end of a piece does not
+   move the pieces after it. At 20 columns the pieces start at the columns
+   0, 19 and 38 of the line. So a tab that starts at a column from 19 to 26
+   ends at the column 27, and a tab at the column 38 ends at 46. Before,
+   rline counted from the start of the line. This amends point 7 of D119,
+   and the paragraph of D126 that left the tab to the backlog.
+2. Where the row scrolled does not change a tab. The backlog saw a change
+   because a tab in the second piece is on the screen only after the row
+   has scrolled.
+3. After a list of completions and after clear-screen, bash works the
+   margin out again from the left edge of the line, as for a new line.
+   rline kept the margin of the row before. This amends point 10 of D119.
+4. When the terminal changes width, bash on a dumb terminal writes a
+   carriage return, spaces as wide as the new row and a carriage return,
+   and then the row from the left edge, with the margin worked out again.
+   rline wrote only what changed before. D126 gives the same rule with
+   ESC [ K for horizontal-scroll-mode.
+
+`TestDumbTerminalDrawsAsBash`, `TestHorizontalScrollModeDrawsAsBash` and
+`TestARowIsDrawnAgainOnAResize` hold this decision.
+
+### D132. The row of horizontal-scroll-mode stays one column narrower than the terminal after a resize. Decided. Amends D126.
+
+bash 5.3 with horizontal-scroll-mode uses one column less than the terminal
+for the row until the first resize, and every column after it (point 2 of
+the rules of 2026-12-02 in D126). rline keeps the row one column narrower
+than the terminal after a resize too, as bash does on a dumb terminal. The
+twentieth open question asked Ken whether rline follows bash there
+(backlog item 138).
+
+Ken chose on 2026-12-01 to keep the row one column narrower than the
+terminal, before and after a resize. A row as wide as the terminal puts the
+`>` in the last column. A terminal that wraps at once after its last column
+then moves the cursor to the next row. A row one column narrower never
+writes in the last column.
+
+This departs from bash, not from the C. [PORT.md](PORT.md) lists it,
+`resizeDumb` in `dumb.go` carries the comment, and
+`TestARowIsDrawnAgainOnAResize` holds it.
+
+### D133. isocline's menu puts in the suffix of an entry as menu-complete does. Decided. Amends D130.
+
+Point 5 of D130 said that a file taken from isocline's numbered menu gets
+no `Suffix`, where readline's menu-complete puts a space after it. Ken
+chose on 2026-12-01 to measure menu-complete in bash and to follow it, for
+a plain file, a directory, a link to a directory and a completion that is
+not a file.
+
+bash 5.3.20 was run as `bash --norc --noprofile -i` under a
+pseudo-terminal on Linux amd64 on 2026-12-02, in the folder of D127, with
+`complete -W "alpha alpine beta" foo` and
+`complete -o nospace -W "alpha alpine beta" bar`. menu-complete did this:
+
+1. A file at the end of the line gets a space: `ls al` gave
+   `ls alpine.txt ` on its second press. The only completion gets the same
+   space: `ls alpi` gave `ls alpine.txt `.
+2. A file before other text gets no space. This holds when the text after
+   it starts with a space, as in `ls alpine.txt x`, and when it does not,
+   as in `ls alpine.txtx`.
+3. A directory gets its mark and no space: `ls alpha/`, and
+   `ls alpha/ x` before a space.
+4. A link to a directory gets no mark and no space while
+   mark-symlinked-directories is off: `ls link`.
+5. A completion that is not a file follows the same rule as a file: a space
+   at the end of the line, as in `foo alpha `, and none before other text,
+   as in `foo alpha x` and `foo alphax`. With `-o nospace` no space goes
+   in: `bar alpha`.
+
+rline's `Candidate` has no kind of completion other than `Mode`. A file and
+a word that is not a file both have the zero `Mode`, and the program gives
+the space in `Suffix`, as `Completion.Add` does (D56). So the menu follows
+one rule for both:
+
+- An entry taken from the menu, and the only completion that Tab puts in
+  with no menu, get their `Suffix` when the word reached the end of the
+  line. A directory gets the mark of D130 and no `Suffix`.
+- A preview of the selected entry shows the `Suffix` too, because the
+  preview shows what taking the entry does.
+- A hint is taken with no `Suffix`. The hint does not show one, and bash
+  has no hint, so rline keeps what it did.
+- With `WithAutoTab`, an entry that its `Suffix` ended is not completed
+  again. Before, a file got no space, and the completion that came next
+  found the same file and changed nothing. With the space, the completion
+  that comes next would open the menu of the next word at once. A
+  directory, which gets no space, is completed again as before.
+
+The corpus of the C gives no `Suffix`, so it still matches.
+`TestTheMenuPutsInTheSuffixAsMenuCompleteDoes` and
+`TestTheMenuMarksADirectory` in `comp_test.go` hold what bash did, and
+`TestAutoTabStopsAfterASuffix` holds the last point.
+
+### D134. The question before a list goes on a row of its own, and Ctrl-C goes below the screen, as bash does. Decided. Amends D122, amended by D136.
+
+D113 makes bash 5.3 on Linux amd64 the oracle for what rline does. bash
+5.3.20 was run under a pseudo-terminal on Linux amd64 on 2026-12-02, with
+TERM=xterm, `PS1='test$ '` and no inputrc but the lines named. None was
+read from readline's C (D47).
+
+The question before a long list of completions (backlog item 131), with
+`set completion-query-items 2`:
+
+1. bash goes to the last row of the line, and writes a newline and the
+   question on a row of its own. The cursor stays after the question.
+2. After y, bash writes a newline, the list, and the prompt and the line
+   below the list, with the cursor where it was in the line.
+3. After n, bash writes a newline, and the prompt and the line below the
+   question.
+4. Another key rings the bell, and bash waits for the answer.
+5. Ctrl-C writes ^C after the question, as point 7 of D122 says.
+
+Before, rline showed the question below the line in the style
+`rline-info`, and the cursor stayed in the line. It now does as bash does,
+and writes the question with no style. On a dumb terminal and with
+horizontal-scroll-mode, rline did so already (D119, D126). This amends
+point 7 of D122, which moved the cursor to the end of the question first.
+
+Ctrl-C on a line taller than the terminal (backlog item 132), with a
+terminal of 20 columns and 5 or 6 rows and a line of 6, 8 or 13 rows:
+
+6. When the last row of the line is on the screen, bash goes down to it,
+   as point 2 of D122 says.
+7. When the line goes on below the screen, bash goes down to the row below
+   the last row that the screen shows. The screen scrolls one row, and that
+   row stays empty. Then the newline follows, and the next prompt starts
+   below the empty row. After C-a on a line of 8 rows on a terminal of 5,
+   bash went down 5 rows from the first.
+
+Before, rline went down to the last row that the screen shows. It now goes
+one row further, as bash does. This amends point 2 of D122.
+
+`TestInterruptLeavesTheLineAsBash` holds this decision against the bytes
+of bash.
+
+### D135. A session recorded on Windows is the screen of the console after each step. Decided. Amends D4.
+
+D4 compares the bytes that the C demo writes with the bytes that the port
+writes. Linux and macOS record those bytes under a pseudo-terminal. Windows
+has no pseudo-terminal. Its pseudo console, from `CreatePseudoConsole`, does
+not pass on the bytes of the program. conhost, the program that keeps the
+console, draws its own copy of the screen and writes its own escape
+sequences for it when its renderer runs. So a recording of those bytes holds
+conhost's drawing, which can change with timing from one run to the next.
+
+Ken decided on 2026-12-01 that a recording on Windows compares the screen
+of the console after each step: the text, and the colors when the recorder
+can read them. It does not compare bytes. This amends D4 for Windows only.
+Linux and macOS still record and compare bytes.
+
+What was built on 2026-12-02 (backlog item 19):
+
+1. `RecordScreens` in `internal/capture/record_windows.go` frees the
+   console of the process, makes a new one with `AllocConsole` of the size
+   of the session, and starts the program on it. It types the bytes of each
+   step as the key events that a console delivers for those keys, with
+   `WriteConsoleInputW`. It reads the screen every 20 milliseconds with
+   `ReadConsoleOutputW`, and takes the screen when it has stayed the same for
+   the quiet period of the step. It does not use a pseudo console: the
+   console of its own is the one that `sys_windows_test.go` already runs on
+   over SSH, and its screen can be read directly.
+2. A recording is the type `Screens`, and its text format starts with
+   `# rline capture screens v1`. Each step holds the keys that it sent, every
+   row of the screen, the cursor, and the console attribute of each cell
+   where it is not the default. The attribute is the 16 colors and the flags
+   that `ReadConsoleOutputW` gives, so a color of 256 colors or of 24 bits
+   is compared as the console approximates it.
+3. The recordings of the C demo go in `internal/capture/testdata/windows/`,
+   with the names of the sessions of Linux and macOS.
+   `TestGoldenSetIsPresent` holds them as it holds those of the other two.
+4. `_examples/isocline` is the sample program of isocline written with
+   rline. `TestExampleMatchesTheC` records the same sessions from it and
+   compares the screen after each step with the screen of the C. The steps
+   where rline departs from the C on purpose are listed in
+   `exampleDepartures`, each with its reason, and such a step must differ,
+   so that a departure that is gone does not stay in the list.
+
+`Record`, which records bytes, still returns `ErrUnsupported` on Windows,
+and `RecordScreens` returns it on every other system.
+
+The run on Windows 11, on 2026-12-02:
+
+5. The recorder recorded the 13 sessions of the C demo, and two more
+   recordings of each were the same, so the recordings are stable. They are
+   in `internal/capture/testdata/windows/` as the recorder wrote them, and
+   CI no longer skips `TestGoldenSetIsPresent` on Windows.
+6. The first comparison found that rline wrote its escape sequences as text
+   on a console that the program had not set up, because it turned them on
+   only while a line was read. `outputMode` in `sys_windows.go` fixed it
+   (backlog item 141), and `TestConsoleOutputReadsEscapeSequences` passed
+   there, while three builds broken on purpose failed it.
+7. After the fix every session matched the C, except the steps in
+   `exampleDepartures`. The step of `hangul-jamo` came out of that list,
+   because the Windows console shows the same screen for both demos.
+
+### D136. A resize while the question before a list waits draws the line over the question, as bash does. Decided. Amends D134.
+
+D134 put the question before a long list of completions on a row of its
+own, and until the answer a draw wrote nothing. A resize then drew nothing
+either, and the cursor stayed after the question (backlog item 139). D113
+makes bash 5.3 the oracle. bash 5.3.20 was run under a pseudo-terminal on
+Linux amd64 on 2026-12-02, with TERM=xterm, `PS1='test$ '`,
+`set completion-query-items 2`, and a line of one row and of two rows. The
+kernel sent bash SIGWINCH for each change of size. None of it was read from
+readline's C (D47).
+
+1. bash clears the row of the question, and the rows above it, as many as
+   the line had below its first row. It draws the prompt and the line from
+   the top one, with the cursor where it was in the line. So the question
+   goes from the screen, and the line shows twice when it had one row.
+2. It does so for a change of the width and for a change of the rows alone.
+3. The question still waits. y writes a newline, the list and the line from
+   the cursor in the line, not from below its last row. So when the cursor
+   is not on the last row, the list goes over the rows of the line below
+   it. n writes a newline and the line from the cursor in the same way.
+4. A key that answers nothing rings the bell, as before.
+5. Ctrl-C after the resize ends the line as it ends any line: ^C at the
+   cursor, and the cursor goes down to the last row of the line (D122).
+6. A second resize draws the line as a resize draws it at any time.
+
+Ken decided on 2026-12-02 that rline does the same, except in one place:
+after y, rline goes down to the last row of the line before it writes the
+list, as it does before any other list, so that nothing of the line is
+overwritten. This is a departure from bash, and [PORT.md](PORT.md) lists it.
+n still writes from the cursor, as bash does.
+
+`resizeAtQuestion` in `prompt.go` carries the comment, and `TestAResizeAtTheQuestionDrawsTheLineAsBash` holds it against
+the bytes of bash, read as screens on xterm and on a terminal that reflows
+its rows. Where the list starts after y, the test adds the move to the last
+row of the line to the bytes of bash. On a terminal that reflows, a line of two rows that gets wider
+still differs, because rline ends each full row with a line break where
+bash lets the terminal wrap it (D91, backlog item 145).
+
+### D137. After a raw byte above 0x7f, the cursor moves right by writing the text again, as readline does. Decided.
+
+In a locale whose characters are one byte each, with output-meta on, rline
+writes a byte above 0x7f as it is (D111, D112). It counts one column for
+each byte, but the terminal decides how many columns the bytes take. A
+terminal that reads UTF-8 shows the two bytes of é in one column.
+
+uitest ran the session `c-locale-meta` on 2026-12-02 in kitty, ghostty,
+wezterm, gnome-terminal, tmux and foot (backlog item 112). It runs the C
+locale, the four meta variables of /etc/inputrc, and the keys c, a, f, é,
+" ok", M-b, M-b and C-e. rline put the cursor at the column that it
+counted, with a carriage return and ESC [ n C, so the cursor was one column
+to the right of where it belonged after é. GNU bash 5.3.20 kept its cursor
+on the text in every terminal. Its log shows that it moves left with
+backspaces or a carriage return, and moves right by writing the text again.
+The cursor then stays where the terminal put it. None of this was read from
+readline's C (D47).
+
+Ken decided on 2026-12-03 that this is a fault, and that rline fixes it.
+When the text before the cursor on its row holds a byte above 0x7f that goes
+out as it is, rline moves to the left edge of the row and the end of the
+prompt, as before, and writes that text again in its colors, in place of
+ESC [ n C. Everywhere else the move is unchanged, so no recording changes.
+
+`cursorTo` in `prompt.go` carries the comment, and
+`TestTheCursorFollowsTheTerminalAfterARawByte` holds it on a screen that
+reads UTF-8. Two cases are not fixed, and backlog item 150 holds them: the
+row of horizontal-scroll-mode (D126) still moves right with ESC [ C, and a
+prompt is measured one column for each byte in such a locale too.
+
 ## Open questions for Ken
 
 The first eight came from the old plan, in its words. The rest were found
@@ -1982,6 +4004,16 @@ Ken answered most of them on 2026-10-30:
   which gives isocline's answer inside a cluster, and Ken's two pull
   requests on go-runewidth change none of the three kinds.
 - The third is open.
+- The fourteenth is answered by D103, and the fifteenth by D102. Both
+  came from D99 and D101 on 2026-11-30, and Ken answered them on that day.
+- The sixteenth is answered by D111: Ken chose option A on 2026-11-30.
+- The eighteenth is answered by D127, and the nineteenth by D128. Ken
+  chose every recommendation of both on 2026-12-01.
+- The seventeenth is answered by D126. Ken chose every recommendation of
+  it on 2026-12-01.
+- The twentieth is answered by D132. Ken chose on 2026-12-01 to keep the
+  row of horizontal-scroll-mode one column narrower than the terminal
+  after a resize.
 
 First, does `rline` adopt `github.com/xo/terminfo`? isocline contains no
 terminfo code. `term.c` reads the `TERM`, `COLORTERM`, `NO_COLOR`,
@@ -2103,3 +4135,48 @@ Thirteenth, does the cross-vet loop keep all 47 pairs on every push? Gemini
 and DeepSeek think it is too much. The loop caught two real faults that a
 check of three systems did not. [TESTING.md](TESTING.md) records both sides
 and says that the choice is Ken's.
+
+Fourteenth, does `ReadLine` keep a line of one character? It adds no line
+shorter than two characters, as isocline does. bash keeps such a line, such
+as `w`. D101 says that with no `history.control` every line goes into the
+history, as in bash with `HISTCONTROL` unset, and D99 keeps the rule of two
+characters, because nothing asked to change it. Backlog item 96 waits on
+the answer.
+
+Fifteenth, does `editor.vi` also come before `editor.bindings`? The request
+of 2026-11-30 put the line `set editing-mode vi` after the bindings. A
+binding with no keymap then goes to the keymap of the mode that the inputrc
+file of the user chose, which is emacs unless the file says vi. hail D27
+says that a binding goes to the keymap of vi mode when `editor.vi` is on,
+and hail binds it there today. So the config module puts the line in front
+of the bindings too, and after them, and both hold (D101). Backlog item 97
+waits on the answer.
+
+Sixteenth, how does the line hold a byte from a terminal that does not
+send UTF-8? D111 gives three options for backlog item 83, and recommends
+option A, where each byte is one character when the terminal does not
+send UTF-8. Each option changes the QUTF-8 format, so nothing is built.
+
+Seventeenth, how does rline draw with horizontal-scroll-mode? D126 holds
+what bash 5.3 does and eight choices: how the mode turns on, hints, the
+numbered menu, highlighting, the row prompts, the wrap mark, the color of
+the marks and a resize. Each has a recommendation. Backlog item 126 waits
+on the answer.
+
+Eighteenth, how does a completer say that a completion names a directory?
+D127 recommends a field `Mode fs.FileMode` on `Candidate`, and asks two
+more choices about a link to a directory and a typed `/`. Backlog item
+127 waits on the answer.
+
+Nineteenth, what shape does the API take that tells a highlighter what
+changed? D128 recommends the method `LineStyle.Edit`, a range that rline
+finds by a compare, the old text in place of rows and columns, and an edit
+that runs on from the line before. Backlog item 27 waits on the answer.
+
+Twentieth, does the row of horizontal-scroll-mode take every column of the
+terminal after a resize, as bash 5.3 does? bash uses one column less than
+the terminal until the first resize, and every column after it, so the `>`
+goes in the last column. rline keeps one column less, as bash does on a
+dumb terminal, because a terminal that wraps at once after its last column
+moves the cursor to the next row there. D126 holds what bash did, and
+backlog item 138 waits on the answer.
