@@ -728,7 +728,9 @@ func TestOutputMetaShowsBytesInOctal(t *testing.T) {
 				t.Errorf("the screen shows %q with the cursor in column %d, want %q in column %d",
 					got.rows, got.col, test.want, test.col)
 			}
-			if test.opt.Highlighter != nil && !strings.Contains(raw, "\x1b[91maX\\205\x1b[39m") {
+			// Red is ESC [ 91 m on Linux and macOS, and ESC [ 38;5;196 m on
+			// Windows, where the terminal of the test takes more colors.
+			if test.opt.Highlighter != nil && !regexp.MustCompile(`\x1b\[[0-9;]*maX\\205\x1b\[39m`).MatchString(raw) {
 				t.Errorf("the four bytes are not written in the color of X: %q", raw)
 			}
 		})
@@ -775,7 +777,9 @@ func TestTheCursorFollowsTheTerminalAfterARawByte(t *testing.T) {
 				t.Errorf("the screen shows %q with the cursor in column %d, want %q in column %d",
 					got.rows, got.col, test.want, test.col)
 			}
-			if test.opt.Highlighter != nil && !strings.HasSuffix(raw, "\r\x1b[2C\x1b[91mcaf\xc3\xa9 \x1b[39m") {
+			// Red is ESC [ 91 m on Linux and macOS, and ESC [ 38;5;196 m on
+			// Windows, where the terminal of the test takes more colors.
+			if test.opt.Highlighter != nil && !regexp.MustCompile(`\r\x1b\[2C\x1b\[[0-9;]*mcafé \x1b\[39m$`).MatchString(raw) {
 				t.Errorf("the text before the cursor is not written again in its color: %q", raw)
 			}
 		})

@@ -8,6 +8,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"runtime"
 	"slices"
 	"strings"
 	"testing"
@@ -349,6 +350,11 @@ func TestHistorySaveRemovesLeftovers(t *testing.T) {
 		t.Fatal(err)
 	}
 	want := slices.Concat(kept, []string{recent, folder, "hist"})
+	if runtime.GOOS == "windows" {
+		// Windows takes the dot off the end of a file name, so ".hist."
+		// is made as ".hist". That name is kept too.
+		want[slices.Index(want, ".hist.")] = ".hist"
+	}
 
 	h := &history{max: 8, name: filepath.Join(dir, "hist")}
 	h.push("a line")
