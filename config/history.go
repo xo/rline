@@ -21,11 +21,19 @@ import (
 // rline.WithHistoryControl too, so that a line of one character goes in as
 // it does in bash (rline D103).
 //
-// A non-empty history.ignore gives rline.WithHistoryFilter, which leaves out
-// a line that a pattern of HISTIGNORE matches, as bash does (rline D106).
-// The patterns match characters of UTF-8 when the locale is UTF-8, and
-// bytes when it is not, as in bash. The locale is decided again for each
-// line, from LC_ALL, LC_CTYPE and LANG, which Program.Getenv gives.
+// The options always hold rline.WithHistoryLimit, rline.WithHistoryFileLimit
+// and rline.WithHistoryFilter, for history.size, history.file_size and
+// history.ignore. An empty value, or a value that is not a number, gives
+// the default of rline: rline.DefaultHistoryEntries, rline.NoHistoryLimit
+// and no filter. So New does with an empty value what it does with no
+// option, and Session.Set goes back to the default (rline D145). These
+// options win over the same options that come before them.
+//
+// A non-empty history.ignore gives a filter that leaves out a line that a
+// pattern of HISTIGNORE matches, as bash does (rline D106). The patterns
+// match characters of UTF-8 when the locale is UTF-8, and bytes when it is
+// not, as in bash. The locale is decided again for each line, from LC_ALL,
+// LC_CTYPE and LANG, which Program.Getenv gives.
 func HistoryOptions(h History, p Program) ([]rline.Option, []string) {
 	var warnings []string
 	opts := []rline.Option{rline.WithHistoryDuplicates(true)}
@@ -42,21 +50,24 @@ func HistoryOptions(h History, p Program) ([]rline.Option, []string) {
 			opts = append(opts, rline.WithHistoryFile(f))
 		}
 	}
+	size, fileSize := rline.DefaultHistoryEntries, rline.NoHistoryLimit
 	if n, ok, err := parseCount(h.Size); err != nil {
 		warnings = append(warnings, warning("history.size", "%v", err))
 	} else if ok {
-		opts = append(opts, rline.WithHistoryLimit(n))
+		size = n
 	}
 	if n, ok, err := parseCount(h.FileSize); err != nil {
 		warnings = append(warnings, warning("history.file_size", "%v", err))
 	} else if ok {
-		opts = append(opts, rline.WithHistoryFileLimit(n))
+		fileSize = n
 	}
+	opts = append(opts, rline.WithHistoryLimit(size), rline.WithHistoryFileLimit(fileSize))
 	control, bad := parseControl(h.Control)
 	for _, v := range bad {
 		warnings = append(warnings, warning("history.control", "%q is not ignorespace, ignoredups, ignoreboth or erasedups", v))
 	}
 	opts = append(opts, rline.WithHistoryControl(control))
+	var filter func(line, previous string) bool
 	if ignore := h.IgnoreList(); ignore != "" {
 		var mode pattern.Mode
 		if h.ExtGlob {
@@ -66,15 +77,15 @@ func HistoryOptions(h History, p Program) ([]rline.Option, []string) {
 		if getenv == nil {
 			getenv = os.Getenv
 		}
-		opts = append(opts, rline.WithHistoryFilter(func(line, previous string) bool {
+		filter = func(line, previous string) bool {
 			m := mode
 			if isUTF8Locale(getenv) {
 				m |= pattern.UTF8
 			}
 			return !pattern.MatchHistIgnore(ignore, line, previous, m)
-		}))
+		}
 	}
-	return opts, warnings
+	return append(opts, rline.WithHistoryFilter(filter)), warnings
 }
 
 // IgnoreList returns the patterns of history.ignore as the value of
@@ -88,7 +99,7 @@ func (h History) IgnoreList() string {
 
 // parseCount reads a count of history.size or history.file_size, as bash
 // reads HISTSIZE and HISTFILESIZE. A number below zero is no limit, and
-// zero holds nothing. ok is false for an empty value, which leaves the
+// zero holds nothing. ok is false for an empty value, which gives the
 // default.
 func parseCount(value string) (int, bool, error) {
 	value = strings.TrimSpace(value)

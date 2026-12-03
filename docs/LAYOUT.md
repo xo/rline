@@ -277,9 +277,9 @@ with `../`, so that it builds against the code beside it. A release has no
 replace directive (D38). Release the two modules in this order:
 
 1. Tag the release of rline that has what the config module uses, such as
-   `v0.16.0`, and push the tag. The module requires
-   `github.com/xo/hail/pattern` at a pseudo-version, and Ken decides first
-   whether hail tags it (D106).
+   `v0.16.0`, and push the tag. The module also requires a tagged release
+   of `github.com/xo/hail/pattern`, such as `v0.1.0`. config/v0.1.0 was
+   the first release, on 2026-12-03.
 2. In `config/go.mod`, require that version of rline, and remove the line
    `replace github.com/xo/rline => ../`. Run `go mod tidy` in `config/`.
 3. Run the checks in `config/`, and commit the change.

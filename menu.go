@@ -329,7 +329,7 @@ func (ev *env) menuKey(e *editor.Editor, c key.Code) {
 func (ev *env) showAllCompletions(e *editor.Editor, count *int, moreAvailable bool) {
 	if moreAvailable {
 		// Ask for the rest of them before showing the list.
-		*count = ev.completions.generate(e.Input.String(), e.Pos, maxCompletionsToShow)
+		*count = ev.generateInRow(e, maxCompletionsToShow)
 	}
 	promptw, cpromptw := ev.promptWidth(e, false)
 	_, rc := ev.rowColAt(&e.Input, e.TermW, promptw, cpromptw, e.Pos)

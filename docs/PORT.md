@@ -584,6 +584,39 @@ This departs from bash, not from the C.
 `resizeDumb` in `dumb.go` carries the comment, and
 `TestARowIsDrawnAgainOnAResize` holds it.
 
+In one row, bash finishes a line that is not complete at Enter, and reads
+the next line after PS2 in a row of its own. With horizontal-scroll-mode it
+turns bracketed paste off and on between the two lines. rline writes the
+newline and the prompt of the new row, as bash does, but keeps the rows in
+one line, as `WithContinue` says (D139). So rline does not turn bracketed
+paste off and on there. Enter in the middle of the row breaks the line at
+the cursor. No key goes back before the newline, as in bash (D143). bash
+also puts the line before the newline in its history at once, so that its
+history keys in the row find it first, and rline does not (backlog item
+159). This departs from bash, not from the C, which has no dumb terminal.
+`breakRow` and `endRow` in `dumb.go` carry the comments.
+
+Without horizontal-scroll-mode, in a locale whose characters are one byte
+each, bash 5.3 moves the cursor left with one backspace (0x08) for each byte
+(D138). A terminal that reads UTF-8 shows the two bytes of é, C3 A9, in one
+column, so a backspace over é takes the cursor of bash one column too far
+left. Five C-b from the end of `café ok` wrote five backspaces, one for each
+byte of ` ok` and of é, and left the cursor on f. The next C-f wrote C3 alone
+over f, and the next wrote A9, and the screen showed `caé  ok`. rline goes
+back with a carriage return and writes the text again (D137), so its cursor
+stays on the text. Ken chose this on 2026-12-03 (D142). This departs from
+bash, not from the C, and `cursorTo` in `prompt.go` carries the comment.
+
+In bash, an assignment to `HISTFILESIZE` cuts the history file at once.
+bash 5.3.20 read a file of four lines with `history -r` on 2026-12-03, and
+`HISTFILESIZE=2` then left the last two lines in the file. `Session.Set`
+with `WithHistoryFileLimit` changes the limit, and rline cuts the file at
+the next save (D141). `ReadLine` saves after each line, and `SaveHistory`
+saves at once. A save writes the whole file from the history, so it holds
+the newest entries of the history and not the last lines of the old file.
+This departs from bash, not from the C, which has no such limit. `Set` in
+`rline.go` carries the comment.
+
 bash edits as on a dumb terminal when terminfo has no entry for the name in
 `TERM`, such as `DUMB` or `xterm-kitty` on a host without that entry. rline
 edits with escape sequences there, because they work in nearly every

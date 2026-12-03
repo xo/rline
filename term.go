@@ -315,6 +315,15 @@ func (t *term) updateDim() bool {
 	return changed
 }
 
+// colors returns the palette that t writes color in. It is ansi.PaletteMono
+// when color is off, because t then writes no color (D140).
+func (t *term) colors() ansi.Palette {
+	if !t.color {
+		return ansi.PaletteMono
+	}
+	return t.palette
+}
+
 // colorBits returns how many bits of color the terminal takes.
 func (t *term) colorBits() int { return t.palette.Bits() }
 

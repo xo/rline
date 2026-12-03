@@ -862,7 +862,7 @@ func (ev *env) generateCompletions(e *editor.Editor, autoTab bool) {
 	if e.Pos < 0 {
 		return
 	}
-	count := ev.completions.generate(e.Input.String(), e.Pos, maxCompletionsToTry)
+	count := ev.generateInRow(e, maxCompletionsToTry)
 	// The completer was asked to stop once it had this many, so reaching the
 	// limit means there are probably others it never offered.
 	moreAvailable := count >= maxCompletionsToTry

@@ -144,6 +144,91 @@ func TestDumbTerminalOnARealTerminal(t *testing.T) {
 	}
 }
 
+// TestALineThatGoesOnOnARealTerminal reads a line that the function of
+// WithContinue says goes on, with TERM=dumb under a pseudo-terminal, through
+// New and ReadLine, as hail reads one (D139). hail found on 2026-12-03 that
+// rline v0.16.0 wrote "if true^J" here. The want is what bash 5.3.20 wrote for
+// the same keys on 2026-12-03, run as for TestDumbTerminalOnARealTerminal
+// with PS2='> ' and 80 columns. bash printed yes after the line, and the
+// program here prints it. ReadLine returns both rows as one text, and the
+// history holds them as one entry, as on any terminal.
+func TestALineThatGoesOnOnARealTerminal(t *testing.T) {
+	t.Setenv("TERM", "dumb")
+	leader, follower, err := capture.OpenPTY()
+	if err != nil {
+		t.Skipf("no pseudo-terminal available, so a line that goes on was not checked on a dumb terminal: %v", err)
+	}
+	t.Cleanup(func() {
+		_ = leader.Close()
+		_ = follower.Close()
+	})
+	out := readPTY(leader)
+	s, err := New(WithStdin(follower), WithStdout(follower), WithPrompt("", ""),
+		WithContinue(shIncomplete))
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = s.Close() })
+	s.SetPrompt("", "> ")
+	type result struct {
+		text string
+		err  error
+	}
+	done := make(chan result, 1)
+	finished := make(chan struct{})
+	go func() {
+		defer close(finished)
+		text, err := s.ReadLine("test$ ")
+		if err == nil {
+			_, _ = s.WriteString("yes\n")
+		}
+		done <- result{text, err}
+		_, _ = s.ReadLine("test$ ")
+	}()
+	steps := []struct{ key, want string }{
+		{"", "test$ "},
+		{"if true", "if true"},
+		{"\r", "\r\n> "},
+		{"then echo yes; fi", "then echo yes; fi"},
+		{"\r", "\r\nyes\r\ntest$ "},
+	}
+	var want strings.Builder
+	for _, step := range steps {
+		if step.key != "" {
+			if _, err := leader.WriteString(step.key); err != nil {
+				t.Fatal(err)
+			}
+		}
+		want.WriteString(step.want)
+		if !out.waitFor(want.String(), 3*time.Second) {
+			t.Fatalf("after %q the terminal got\n%q\nand bash wrote\n%q", step.key, out.String(), want.String())
+		}
+	}
+	const line = "if true\nthen echo yes; fi"
+	select {
+	case r := <-done:
+		if r.err != nil || r.text != line {
+			t.Errorf("ReadLine returned %q, %v, want %q", r.text, r.err, line)
+		}
+	case <-time.After(3 * time.Second):
+		t.Fatal("ReadLine did not return")
+	}
+	if h := s.History(); len(h) != 1 || h[0] != line {
+		t.Errorf("the history holds %q, want %q", h, []string{line})
+	}
+	if got := out.String(); got != want.String() {
+		t.Errorf("the terminal got\n%q\nand bash wrote\n%q", got, want.String())
+	}
+	if _, err := leader.WriteString("\x04"); err != nil {
+		t.Fatal(err)
+	}
+	select {
+	case <-finished:
+	case <-time.After(3 * time.Second):
+		t.Fatal("Ctrl-D on an empty line did not end ReadLine")
+	}
+}
+
 // TestManualInterruptNewlineWithBracketedPaste checks where the cursor is
 // when ReadLine returns ErrInterrupted on a terminal with bracketed paste
 // mode, with and without WithManualInterruptNewline (D121). bash 5.3.20,

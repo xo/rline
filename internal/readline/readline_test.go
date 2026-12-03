@@ -870,3 +870,73 @@ func TestUndoTakesBackEveryEdit(t *testing.T) {
 		}
 	}
 }
+
+// TestRestartStartsTheNextLine checks what Restart keeps and what it starts
+// again (D143). Each want is what bash 5.3.20 did on 2026-12-03 in the line
+// that it read after PS2, under a pseudo-terminal: a yank brought back what
+// C-w killed in the line before, undo and revert-line rang the bell, Up found
+// the newest entry, a character typed at the start of the line went in
+// before the text after overwrite-mode was turned on in the line before, and
+// in vi mode the line started in insert mode. The cursor and the mark start
+// at the start of the line, as they do in a line that New makes.
+func TestRestartStartsTheNextLine(t *testing.T) {
+	t.Parallel()
+	const up = "\x1b[A"
+	emacs := bindKeymap(defaultBindings(t, "emacs"))
+	viIns := bindKeymap(defaultBindings(t, "vi-insert"))
+	viCmd := bindKeymap(defaultBindings(t, "vi-command"))
+	for _, tc := range []struct {
+		name         string
+		vi           bool
+		before       string
+		overwrite    bool
+		text         string
+		after        string
+		want         string
+		point, bells int
+		mode         string
+		mark         bool
+	}{
+		{name: "the cursor and the mark", before: "abc\x00\x01", text: "xy", want: "xy", mode: "emacs", mark: true},
+		{name: "the kill ring stays", before: "if true foo\x17", after: "\x19", want: "foo", point: 3, mode: "emacs"},
+		{name: "undo finds nothing", before: "abc", after: "\x1f", want: "", bells: 1, mode: "emacs"},
+		{name: "revert-line finds nothing", before: "abc", text: "xy", after: "\x1br", want: "xy", bells: 1, mode: "emacs"},
+		{name: "the history walk starts again", before: up + up, after: up, want: "echo two", point: 8, mode: "emacs"},
+		{name: "overwrite mode is off", before: "ab", overwrite: true, text: "ab", after: "c", want: "cab", point: 1, mode: "emacs"},
+		{name: "vi starts in insert mode", vi: true, before: "ab\x1b", text: "xy", after: "c", want: "cxy", point: 1, mode: "vi-insert"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			h := &History{}
+			h.Add("echo one")
+			h.Add("echo two")
+			l := New(emacs, h)
+			l.SetKeymaps(emacs, viIns, viCmd)
+			l.Configure(map[string]any{"keyseq-timeout": 0})
+			l.SetEditingMode(tc.vi)
+			for _, k := range keysOf(tc.before) {
+				l.Key(k)
+			}
+			if tc.vi {
+				// Esc waits for the rest of a sequence until a key
+				// that does not go on with it, or a timeout.
+				l.Timeout()
+			}
+			if tc.overwrite {
+				l.Run("overwrite-mode", 0)
+			}
+			bells := l.Bells()
+			l.Restart(tc.text)
+			if tc.mark && (l.Point() != 0 || l.Mark() != 0) {
+				t.Errorf("the cursor is at %d and the mark at %d, want both at 0", l.Point(), l.Mark())
+			}
+			for _, k := range keysOf(tc.after) {
+				l.Key(k)
+			}
+			if got := l.Text(); got != tc.want || l.Point() != tc.point || l.Bells()-bells != tc.bells || l.Mode() != tc.mode {
+				t.Errorf("the line is %q at %d with %d bells in %s, want %q at %d with %d in %s",
+					got, l.Point(), l.Bells()-bells, l.Mode(), tc.want, tc.point, tc.bells, tc.mode)
+			}
+		})
+	}
+}

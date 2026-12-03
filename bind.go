@@ -134,19 +134,56 @@ func (ev *env) historyChanged() {
 }
 
 // showLine copies the line and the cursor from l into e, and reports whether
-// either changed.
-func showLine(e *editor.Editor, l *readline.Line) bool {
+// either changed. In one row, after a newline that Enter put in, l holds only
+// the row after the newline, and e holds the rows before it too (D143).
+func (ev *env) showLine(e *editor.Editor, l *readline.Line) bool {
 	changed := false
-	if text := l.Text(); text != e.Input.String() {
+	s := e.Input.String()
+	floor := min(ev.rowFloor, len(s))
+	if text := s[:floor] + l.Text(); text != s {
 		e.Input.Replace(text)
 		e.Modified = true
 		changed = true
 	}
-	if e.Pos != l.Point() {
-		e.Pos = l.Point()
+	if pos := floor + l.Point(); e.Pos != pos {
+		e.Pos = pos
 		changed = true
 	}
 	return changed
+}
+
+// handLine hands the line and the cursor in e back to l, after a command of
+// rline's changed them in e, so that undo sees the change. l gets only the
+// row after the floor (D143).
+func (ev *env) handLine(e *editor.Editor, l *readline.Line) {
+	row, pos := ev.rowInput(e)
+	l.Edit(row, pos)
+}
+
+// rowInput returns the text of the line that the keys edit, and the cursor in
+// it. That is the whole line, except in one row after a newline that Enter
+// put in, where it is the row after the newline, as bash reads the line after
+// PS2 on its own (D143).
+func (ev *env) rowInput(e *editor.Editor) (string, int) {
+	s := e.Input.String()
+	floor := min(ev.rowFloor, len(s))
+	return s[floor:], max(e.Pos-floor, 0)
+}
+
+// generateInRow asks the completer what can follow the row up to the
+// cursor, as rowInput gives them, and returns how many it offered. A
+// completion that would take away text before the row is dropped, so that
+// isocline's menu and a hint stop at the newline too, as readline's commands
+// that complete stop there (D143).
+func (ev *env) generateInRow(e *editor.Editor, maxOffers int) int {
+	row, pos := ev.rowInput(e)
+	n := ev.completions.generate(row, pos, maxOffers)
+	if ev.rowFloor == 0 {
+		return n
+	}
+	items := ev.completions.items
+	ev.completions.items = slices.DeleteFunc(items, func(cm completion) bool { return cm.deleteBefore > pos })
+	return n - (len(items) - len(ev.completions.items))
 }
 
 // command runs a command that belongs to rline rather than to the line: one
@@ -155,7 +192,7 @@ func showLine(e *editor.Editor, l *readline.Line) bool {
 // changes the line here hands the change back to l with Edit, so that undo
 // sees it.
 func (ev *env) command(e *editor.Editor, l *readline.Line, name string, c key.Code) bool {
-	showLine(e, l)
+	ev.showLine(e, l)
 	switch name {
 	case "accept-line":
 		if !ev.multiline || ev.released {
@@ -167,14 +204,14 @@ func (ev *env) command(e *editor.Editor, l *readline.Line, name string, c key.Co
 		// real line break rather than finishing the line.
 		if e.Pos > 0 && e.Input.CharAt(e.Pos-1) == ev.opts.MultilineEOL && ev.posIsAtRowEnd(e) {
 			e.MultilineEOL()
-			l.Edit(e.Input.String(), e.Pos)
+			ev.breakRow(e, l)
 			return true
 		}
 		// The caller may say the line is not finished, which starts another
 		// row instead of handing it back.
 		if ev.cont != nil && ev.cont(e.Input.String()) {
 			e.InsertChar('\n')
-			l.Edit(e.Input.String(), e.Pos)
+			ev.breakRow(e, l)
 			return true
 		}
 		return false
@@ -185,13 +222,13 @@ func (ev *env) command(e *editor.Editor, l *readline.Line, name string, c key.Co
 			return false
 		}
 		l.Default()
-		showLine(e, l)
+		ev.showLine(e, l)
 		e.AutoPair(chr)
-		l.Edit(e.Input.String(), e.Pos)
+		ev.handLine(e, l)
 		return true
 	case "rline-accept-hint":
 		ev.acceptHint(e)
-		l.Edit(e.Input.String(), e.Pos)
+		ev.handLine(e, l)
 		return true
 	case "clear-screen", "clear-display":
 		ev.clearScreen(e)
@@ -204,7 +241,7 @@ func (ev *env) command(e *editor.Editor, l *readline.Line, name string, c key.Co
 		return true
 	case "rline-menu-complete":
 		ev.generateCompletions(e, false)
-		l.Edit(e.Input.String(), e.Pos)
+		ev.handLine(e, l)
 		return true
 	case "bracketed-paste-begin":
 		// The decoder reads the paste as bytes, so that what is in it stays
@@ -246,7 +283,10 @@ type CommandFunc func(l *Line)
 func (f CommandFunc) Run(l *Line) { f(l) }
 
 // Line is the line being edited, as a Command sees it and changes it. Every
-// position is a byte offset, as everywhere in this package.
+// position is a byte offset, as everywhere in this package. In one row, on a
+// dumb terminal or with horizontal-scroll-mode, after Enter put in a newline
+// because the line goes on, the line is the row after that newline, as bash
+// gives bind -x only the line after PS2 (D143).
 //
 // A change to the line, the mark or the kill ring happens at once, and undo
 // takes back everything that the command changed as one step. Run and
@@ -351,7 +391,7 @@ func (l *Line) Release(fn func(rw io.ReadWriter) error) error {
 // it, and draws the prompt and the line again below the text, as bash's
 // display-shell-version does (D85).
 func (l *Line) Print(text string) {
-	showLine(l.e, l.rl)
+	l.ev.showLine(l.e, l.rl)
 	l.ev.refresh(l.e)
 	l.ev.showOutput(l.e, text)
 }
@@ -420,7 +460,7 @@ func (ev *env) runPending(l *readline.Line, c key.Code, last string) {
 // acceptHint puts in the only completion, which is what a hint shows. With
 // WithAutoTab it asks for the next one as well.
 func (ev *env) acceptHint(e *editor.Editor) {
-	if ev.completions.generate(e.Input.String(), e.Pos, 2) != 1 {
+	if ev.generateInRow(e, 2) != 1 {
 		return
 	}
 	if changed, _ := ev.complete(e, 0, false); changed && ev.completeAutoTab {

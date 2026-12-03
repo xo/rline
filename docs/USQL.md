@@ -152,6 +152,9 @@ usql does these things to use it:
    `Result.Warnings`. When `Result.Styles` is not nil, call its `Define` on
    the Prompt after `rline.New`, or read `Styles.Spec` of each capture in
    the highlighter of usql, which defines its styles as it goes.
+   `Styles.SpecLanguage` gives the spec of a capture in the language of the
+   database, such as `keyword` in `postgres`, from an entry of the style for
+   that language when it has one (D144).
 
 With no `history.control`, usql keeps every line from now on, as bash does
 with `HISTCONTROL` unset, and no longer moves a repeated line to the end
@@ -159,6 +162,21 @@ with `HISTCONTROL` unset, and no longer moves a repeated line to the end
 because the config module always gives `WithHistoryControl` (D103).
 `history.ignore` leaves out the lines that its patterns match, as
 `HISTIGNORE` does in bash, with the matcher of hail (D106).
+
+When `\config` changes a key of the `history` stanza while usql runs, usql
+gives the options of `config.HistoryOptions` to `Session.Set` (D141). Set
+takes every option that `HistoryOptions` returns, and each option does what
+it does in `New`. A lower `history.size` drops the oldest entries, as a
+lower `HISTSIZE` does in bash, and `history.file_size` applies at the next
+save. An empty `history.size`, `history.file_size` or `history.ignore`
+gives the default of rline, so through Set it goes back to the default
+(D145). Call Set between two reads, or from the function of
+`RunAtPrompt`.
+
+usql colors what `\p`, `\sv` and `\sf` print with escape codes of its own.
+`Session.Palette` gives the colors that rline writes to the terminal, and
+`ansi.PaletteMono` when rline writes no color (D140). `ansi.Format` formats
+a color for that palette.
 
 ## What usql needs, and who moves first
 

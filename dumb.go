@@ -5,6 +5,7 @@ import (
 
 	"github.com/xo/rline/ansi"
 	"github.com/xo/rline/internal/editor"
+	"github.com/xo/rline/internal/readline"
 	"github.com/xo/rline/internal/text"
 )
 
@@ -47,9 +48,13 @@ type dumbState struct {
 	// col is the column of the cursor.
 	col int
 
-	// margin is the column of the whole line, prompt included, that the
-	// left edge of the screen shows.
+	// margin is the column of the row, prompt included, that the left edge
+	// of the screen shows.
 	margin int
+
+	// start is where the row starts in the text of the line: 0, or after
+	// the newline that Enter put in last when the line goes on (D139).
+	start int
 
 	// extra says that the screen shows text below the line, such as a
 	// question, and that the cursor is at the end of it.
@@ -68,6 +73,52 @@ func (ev *env) dumbFresh() {
 	ev.dumbShown = dumbState{}
 }
 
+// breakRow hands to l the newline that Enter put in before the cursor,
+// because the function of WithContinue said that the line goes on, or in
+// place of a line continuation character. On a terminal that draws rows, l
+// gets the whole line, and the rows are one line for its commands (D46). In
+// one row, bash 5.3 finishes the line at Enter, writes a newline, and reads
+// the next line after PS2 in a row of its own (D139). No key goes back before
+// the newline there: Backspace and C-b ring the bell at the start of the row,
+// and C-a stays there. So l starts again with the text after the newline, as
+// readline starts the next line, and the text before it stays in e only
+// (D143). The next draw ends the row and starts a new one after the newline.
+// It does not happen at once, because Ctrl-C typed ahead with Enter gives the
+// line up as the screen shows it, and bash then wrote no newline (D122).
+func (ev *env) breakRow(e *editor.Editor, l *readline.Line) {
+	if !ev.oneRow {
+		ev.handLine(e, l)
+		return
+	}
+	ev.rowFloor, ev.rowBreakNew = e.Pos, true
+	l.Restart(e.Input.String()[e.Pos:])
+}
+
+// endRow ends the row that the screen shows at the newline before start, and
+// starts the row after it, as bash ends a line at Enter and reads the next
+// line in a row of its own (D139). The row is drawn first as it ends,
+// without the text after the newline, without a hint and without a
+// highlighted brace, as D89 ends a line. Then the newline is written. bash
+// also turns bracketed paste off and on between the two lines, and rline
+// does not, because the line goes on.
+func (ev *env) endRow(e *editor.Editor, start int) {
+	ev.rowBreakNew = false
+	now, nowPos := e.Input.String(), e.Pos
+	hint := e.Hint.String()
+	e.Hint.Reset()
+	e.Input.Replace(now[:start-1])
+	e.Pos = start - 1
+	was := ev.braceMatching
+	ev.braceMatching = false
+	ev.drawRow(e, ev.dumbShown.start)
+	ev.braceMatching = was
+	e.Input.Replace(now)
+	e.Pos = nowPos
+	e.Hint.WriteString(hint)
+	ev.term.writeln("")
+	ev.dumbFresh()
+}
+
 // horizontalScroll reports whether readline's variable horizontal-scroll-mode
 // is on (D126).
 func (ev *env) horizontalScroll() bool {
@@ -78,7 +129,10 @@ func (ev *env) horizontalScroll() bool {
 // dumbCells returns the columns of the prompt and the line together, as the
 // row shows them, and the column of the cursor among them. width is how many
 // columns the row has. attrs holds the attribute of each byte of the line,
-// or is nil when the line is shown plain.
+// or is nil when the line is shown plain. start is where the row starts in
+// the line. A row that starts after a newline has the mode string and the
+// prompt of a row after the first in front of it, as bash wrote the mode
+// string and PS2 (D139).
 //
 // A control character is shown as a caret and a letter, as ^A, and a newline
 // as ^J, as readline shows them in one row. bash cuts the line, prompt
@@ -86,7 +140,7 @@ func (ev *env) horizontalScroll() bool {
 // column that is a multiple of eight from the start of the piece that the tab
 // starts in. So a tab that starts in the second piece of a row of 19 columns
 // ends at the column 27 of the line, and not at 24 (D131).
-func (ev *env) dumbCells(e *editor.Editor, width int, attrs []ansi.Attr) ([]dumbCell, int) {
+func (ev *env) dumbCells(e *editor.Editor, width int, attrs []ansi.Attr, start int) ([]dumbCell, int) {
 	var cells []dumbCell
 	add := func(enc text.Encoding, s []byte, look func(i int) dumbCell) {
 		for pos := 0; pos < len(s); {
@@ -144,7 +198,11 @@ func (ev *env) dumbCells(e *editor.Editor, width int, attrs []ansi.Attr) ([]dumb
 		prompt.attr = ev.bb.style("rline-prompt")
 	}
 	hidden := ""
-	promptParts(ev.modeString+e.PromptText+ev.promptMarker, func(part string, shown bool) {
+	promptText := e.PromptText + ev.promptMarker
+	if start > 0 && !ev.ownPrompt {
+		promptText, _ = ev.rowPromptOf(e, text.RowCol{Row: 1, RowStart: start})
+	}
+	promptParts(ev.modeString+promptText, func(part string, shown bool) {
 		switch {
 		case !shown && len(cells) > 0:
 			cells[len(cells)-1].text += part
@@ -172,7 +230,7 @@ func (ev *env) dumbCells(e *editor.Editor, width int, attrs []ansi.Attr) ([]dumb
 			return cell
 		}
 	}
-	add(e.Input.Encoding(), b[:pos], look(0))
+	add(e.Input.Encoding(), b[start:pos], look(start))
 	cursor := len(cells)
 	add(e.Input.Encoding(), b[pos:], look(pos))
 	return cells, cursor
@@ -268,6 +326,16 @@ func (ev *env) refreshDumb(e *editor.Editor) {
 		ev.dumbFresh()
 	}
 
+	start := ev.rowFloor
+	if start > 0 && ev.rowBreakNew {
+		ev.endRow(e, start)
+	}
+	ev.drawRow(e, start)
+}
+
+// drawRow draws the row as refreshDumb says. The row starts at the byte
+// start of the line.
+func (ev *env) drawRow(e *editor.Editor, start int) {
 	width := max(e.TermW-1, 1)
 	var attrs []ansi.Attr
 	var extra *text.Buffer
@@ -279,8 +347,14 @@ func (ev *env) refreshDumb(e *editor.Editor) {
 			e.AttrsExtra.Clear()
 		}()
 	}
-	cells, cursor := ev.dumbCells(e, width, attrs)
-	margin := dumbMargin(cursor, width, ev.dumbShown.margin)
+	cells, cursor := ev.dumbCells(e, width, attrs, start)
+	// A row that starts elsewhere in the line has its margin worked out
+	// again from its left edge.
+	margin := ev.dumbShown.margin
+	if start != ev.dumbShown.start {
+		margin = 0
+	}
+	margin = dumbMargin(cursor, width, margin)
 	row := dumbWindow(cells, margin, width)
 	col := cursor - margin
 
@@ -323,9 +397,9 @@ func (ev *env) refreshDumb(e *editor.Editor) {
 	}
 	ev.dumbMove(row, at, col)
 	below := ev.dumbShown.below
-	ev.dumbShown = dumbState{row: row, col: col, margin: margin}
+	ev.dumbShown = dumbState{row: row, col: col, margin: margin, start: start}
 	if !ev.dumb {
-		ev.dumbShown.below = ev.drawBelow(e, extra, col, below)
+		ev.dumbShown.below = ev.drawBelow(e, extra, row, col, below)
 	}
 }
 
@@ -361,9 +435,10 @@ func (ev *env) rowAttrs(e *editor.Editor) ([]ansi.Attr, *text.Buffer) {
 
 // drawBelow draws extra on the rows below the row, wipes the rows that the
 // last draw used below it and this one does not, and puts the cursor back in
-// the row at the column col. before is how many rows the last draw used
-// below the row. It returns how many rows extra takes (D126).
-func (ev *env) drawBelow(e *editor.Editor, extra *text.Buffer, col, before int) int {
+// the row at the column col. row holds the columns of the row. before is how
+// many rows the last draw used below the row. It returns how many rows extra
+// takes (D126).
+func (ev *env) drawBelow(e *editor.Editor, extra *text.Buffer, row []dumbCell, col, before int) int {
 	rows := 0
 	if extra != nil {
 		rows, _ = ev.rowColAt(extra, e.TermW, 0, 0, 0)
@@ -383,7 +458,7 @@ func (ev *env) drawBelow(e *editor.Editor, extra *text.Buffer, col, before int) 
 	}
 	ev.term.up(max(rows, before))
 	ev.term.startOfLine()
-	ev.dumbRight(col)
+	ev.dumbFromEdge(row, col)
 	return rows
 }
 
@@ -399,6 +474,9 @@ func (ev *env) clearBelow() {
 	}
 	ev.term.up(ev.dumbShown.below)
 	ev.term.startOfLine()
+	// Each caller next ends the row, clears it or draws it again from the
+	// left edge, so this column is not seen, and ESC [ C serves in every
+	// locale (D138).
 	ev.dumbRight(ev.dumbShown.col)
 	ev.dumbShown.below = 0
 }
@@ -452,7 +530,8 @@ func (ev *env) refreshDumbAs(e *editor.Editor, line string, pos int) {
 }
 
 // dumbMove moves the cursor on the row from the column from to the column to.
-// A move right is ESC [ C for each column with horizontal-scroll-mode.
+// A move right is ESC [ C for each column with horizontal-scroll-mode, or
+// the columns written again on a terminal that does not send UTF-8 (D138).
 //
 // A move left is a backspace for each column, or a carriage return and a
 // move right from the left edge when that is shorter, as bash chose: when
@@ -464,6 +543,8 @@ func (ev *env) dumbMove(row []dumbCell, from, to int) {
 	case to > from && ev.dumb:
 		ev.term.write("\r")
 		ev.writeCells(row[:min(to, len(row))])
+	case to > from && ev.rightByText():
+		ev.writeCells(row[min(from, len(row)):min(to, len(row))])
 	case to > from:
 		ev.dumbRight(to - from)
 	case to+1 < from-to:
@@ -475,15 +556,36 @@ func (ev *env) dumbMove(row []dumbCell, from, to int) {
 			ev.term.write("\r")
 			ev.writeCells(row[:min(to, len(row))])
 		} else {
-			ev.dumbRight(to)
+			ev.dumbFromEdge(row, to)
 		}
 	default:
 		ev.term.write(strings.Repeat("\b", from-to))
 	}
 }
 
+// dumbFromEdge moves the cursor from the left edge of the row to the column
+// col with horizontal-scroll-mode. row holds the columns of the row.
+func (ev *env) dumbFromEdge(row []dumbCell, col int) {
+	if ev.rightByText() {
+		ev.writeCells(row[:min(col, len(row))])
+		return
+	}
+	ev.dumbRight(col)
+}
+
+// rightByText reports whether a move right in the row writes the columns
+// again, and not ESC [ C. bash 5.3 wrote the columns again in the C locale,
+// in POSIX and in Latin-1, with or without a byte above 0x7f in the row, and
+// ESC [ C in UTF-8. In a locale of single bytes, the terminal decides how
+// many columns a byte above 0x7f takes, and a terminal that reads UTF-8 shows
+// the two bytes of é in one column. The cursor then stays where the terminal
+// put it (D138).
+func (ev *env) rightByText() bool {
+	return !ev.ttyIsUTF8()
+}
+
 // dumbRight moves the cursor n columns right with horizontal-scroll-mode,
-// with ESC [ C for each column, as bash moves it.
+// with ESC [ C for each column, as bash moves it in UTF-8.
 func (ev *env) dumbRight(n int) {
 	if n > 0 {
 		ev.term.write(strings.Repeat(ansi.CSI+"C", n))

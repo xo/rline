@@ -17,6 +17,13 @@ the queue in their place. A request from the usql session goes in this
 section and names the session. [USQL.md](USQL.md) sorts the old issues as
 they were. None of them waits on rline on 2026-11-30.
 
+usql started W90 on config/v0.1.0 on 2026-12-03, and asked for three
+things. None of them blocks usql, which works around each one. D140 gave
+`Session.Palette` for item 154, D141 gave `Session.Set` for item 155, and
+D144 gave `Styles.SpecLanguage` for item 153. D145 did item 158, which came
+from D141. usql gets the last two with the next release of the config
+module, and `Set` with the next release of rline.
+
 ## Faults of rline's own
 
 134. inputrc v0.11.3 reads two kinds of value in another way than
@@ -147,14 +154,6 @@ they were. None of them waits on rline on 2026-11-30.
     /tmp/claude-1000/-home-ken-src-go-src-github-com-xo-rline/24c6c66d-619c-4aa6-b561-4fefea54517f/scratchpad/uitest/123/.
     The item waits for Ken to look at them.
 
-## Found while TinyGo came into CI
-
-114. Make sure that the first run of the job `tinygo` in CI passes, and
-    then delete this item. Nobody ran the build for wasip2 to its end. The
-    host had no wasm-tools, and the build stopped at the link. Nobody ran
-    the steps that download TinyGo and wasm-tools either. If the link
-    fails, look at the version of wasm-tools first. From: D115.
-
 ## Found while the consumer contract layer was built
 
 
@@ -249,21 +248,39 @@ with the recorder that waits out the query of the demo.
     replay these recordings. Nothing fails until a Mac with other folders
     records the set again. From: item 148.
 
-## Found while the cursor learned to follow the terminal
+## Found while the row and the prompt learned to follow the terminal
 
-These came from backlog item 112 and D137, on 2026-12-03.
+These came from backlog item 150 and D138, on 2026-12-03.
 
-150. Two places still count one column for each byte above 0x7f in a
-    locale of single bytes, where a terminal that reads UTF-8 shows é in
-    one column. First, the row of horizontal-scroll-mode (D126) moves right
-    with ESC [ C for each column. In C with the four meta variables of
-    /etc/inputrc, the keys "caf", é, " ok", M-b, M-b and C-e leave the
-    cursor in column 10 of the screen model, where the text ends in
-    column 9. bash moves the same way there (D126), but nothing measured
-    what bash does with such a byte in that mode, so run bash 5.3 first.
-    Second, a prompt that holds such bytes is measured one column for each
-    byte, and every row is drawn from the column that this gives. From:
-    D137.
+152. A prompt with a byte above 0x7f that fills rows of its own, wider than
+    the terminal, is not written again to move the cursor (D138). rline
+    still moves past its last row with ESC [ n C, and counts a column for
+    each byte, so on a terminal that reads UTF-8 the cursor can be one
+    column right of the text there. bash counts the bytes of such a prompt
+    too, and was not measured with one. From: D138.
+
+## Found while the keys came to stop at the newline
+
+These came from backlog item 157 and D143, on 2026-12-03.
+
+159. In the row after PS2, bash finds in its history the line before the
+    newline first, because bash puts each line that it reads in its history
+    at once. rline puts a line in its history when `ReadLine` returns it,
+    so previous-history, M-. and C-r in the row find only finished lines.
+    The twenty-second open question in [PLAN.md](PLAN.md) asks Ken. From:
+    D143.
+160. In vi command mode the cursor is on a character, and Enter on a line
+    that goes on puts the newline before that character, as Enter puts it
+    at the cursor (D139). So `if true`, Esc and Enter make the rows `if tru`
+    and `e`. bash finishes the whole line at Enter wherever the cursor is.
+    This holds on every terminal. From: D143.
+161. The prompt of a non-incremental search, such as the `:` of M-p, takes
+    the place of the prompt in rline. bash 5.3.20 wrote it after the
+    prompt, as `$ :` on the first line and `> :` after PS2, on a dumb
+    terminal and with horizontal-scroll-mode on 2026-12-03. A terminal that
+    draws rows was not measured. From: D143.
+162. In vi command mode, bash 5.3.20 rang the bell for w and W on the last
+    word of the line on 2026-12-03, and rline rings none. From: D143.
 
 ## Known and not asked for
 

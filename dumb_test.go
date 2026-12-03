@@ -2,13 +2,18 @@ package rline
 
 import (
 	"bytes"
+	"fmt"
+	"maps"
 	"os"
 	"path/filepath"
 	"regexp"
 	"slices"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/xo/inputrc"
 
 	"github.com/xo/rline/ansi"
 )
@@ -362,6 +367,161 @@ func TestDumbTerminalEndsLinesAsBash(t *testing.T) {
 	}
 }
 
+// shIncomplete answers as a shell does for the lines of the tests of a line
+// that goes on: a line that starts an if is not finished until it ends with
+// fi.
+func shIncomplete(text string) bool {
+	return strings.HasPrefix(text, "if ") && !strings.HasSuffix(text, "fi")
+}
+
+// TestDumbTerminalContinuesLinesAsBash checks what rline writes on a dumb
+// terminal when the function of WithContinue says that the line goes on
+// (D139). Each want is what bash 5.3.20 wrote for the same keys on
+// 2026-12-03, run as for TestDumbTerminalDrawsAsBash with PS2='> ', and each
+// key sent alone. bash finishes the line at Enter, writes a newline, and
+// reads the next line after PS2 in a row of its own. rline keeps the rows in
+// one buffer, and draws the row after the newline as bash draws that line.
+//
+// The keys of each case end with Ctrl-C, and bash wrote ^C where the cursor
+// was, as for TestDumbTerminalDrawsAsBash. A case with text ends with Enter,
+// and text is what ReadLine returns.
+func TestDumbTerminalContinuesLinesAsBash(t *testing.T) {
+	t.Parallel()
+	const (
+		bs = "\b"
+		cr = "\r"
+	)
+	bsn := func(n int) string { return strings.Repeat(bs, n) }
+	sp := func(n int) string { return strings.Repeat(" ", n) }
+	for _, tc := range []struct {
+		name    string
+		width   int
+		inputrc []string
+		keys    string
+		want    string
+		// prompt holds the lines of PS1 before its last line, and start is
+		// what bash wrote for the prompt, when it is not bashDumbPrompt.
+		prompt, start string
+		// text is what ReadLine returns, for a case that ends with Enter.
+		text string
+		// lines is how many lines are read, when it is more than one.
+		// Ctrl-C ends each line but the last that ends with Enter.
+		lines int
+		// typeahead sends the keys after the first pause at once, and
+		// pause is where the keys pause, so that the line is drawn there.
+		typeahead bool
+		pause     int
+	}{
+		{
+			name:  "the row after the newline",
+			width: 20,
+			keys:  "if true" + kEnter + "echo" + strings.Repeat(kCtrlB, 4) + kCtrlE + kLeft + kBackspace,
+			want: "if true\r\n> " + "echo" + bsn(4) + cr + "> echo" + bs +
+				bs + "o " + bsn(2) + "^C",
+		},
+		{
+			name:  "scrolling in the row after the newline",
+			width: 20,
+			keys: "if true" + kEnter + "abcdefghijklmnopqrstuvwxyz" + strings.Repeat(kCtrlB, 26) +
+				kCtrlE + kEnter,
+			want: "if true\r\n> " + "abcdefghijklmno" +
+				cr + "<fghijklmnop" + sp(5) + bsn(5) + "qrstu" +
+				cr + cr + "<lmnopqrstuv" + sp(5) + bsn(5) + "wxyz" +
+				bsn(11) + cr + "> abcdefghijklmnop>" + bsn(3) + bsn(14) +
+				cr + "<pqrstuvwxyz" + sp(7) + bsn(7) +
+				"\r\n> " + "^C",
+		},
+		{
+			name:  "a quoted newline and a clear in the row after the newline",
+			width: 80,
+			keys:  "if true" + kEnter + "a\x16\nb\x0c",
+			want:  "if true\r\n> " + "a^Jb" + "\r\n> a^Jb" + "^C",
+		},
+		{
+			// PS2 has no lines before its last line, and bash wrote none
+			// of PS1 after the clear.
+			name:   "the lines of the prompt",
+			width:  80,
+			prompt: "top\n",
+			start:  "top\r\n" + bashDumbPrompt,
+			keys:   "if true" + kEnter + "a\x0c\x03",
+			lines:  2,
+			want:   "if true\r\n> " + "a" + "\r\n> a" + "^C\r\ntop\r\ntest$ " + "^C",
+		},
+		{
+			// The tty sent SIGINT at once, and bash did not read Enter.
+			// rline reads Enter and a and b, and draws none of them before
+			// ^C (D122).
+			name:      "Ctrl-C typed ahead with Enter",
+			width:     80,
+			typeahead: true,
+			pause:     len("if true"),
+			keys:      "if true" + kEnter + "ab",
+			want:      "if true" + "^C",
+		},
+		{
+			// The second line starts its row with the line, and shows a
+			// quoted newline as ^J.
+			name:  "a quoted newline on the next line",
+			width: 80,
+			lines: 2,
+			keys:  "if true" + kEnter + "\x03" + "if true\x16\nab",
+			want:  "if true\r\n> " + "^C\r\n" + bashDumbPrompt + "if true^Jab" + "^C",
+		},
+		{
+			name:    "the mode string",
+			width:   20,
+			inputrc: []string{"set show-mode-in-prompt on"},
+			start:   "@" + bashDumbPrompt,
+			keys:    "if true" + kEnter + "a",
+			want:    "if true\r\n@> " + "a" + "^C",
+		},
+		{
+			name:  "the line ends after the newline",
+			width: 20,
+			keys:  "if true" + kEnter + "then echo yes; fi" + kEnter,
+			want: "if true\r\n> " + "then echo yes; " +
+				cr + "<echo yes; f" + sp(5) + bsn(5) + "i" + "\r\n",
+			text: "if true\nthen echo yes; fi",
+		},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			keys := tc.keys
+			if tc.text == "" {
+				keys += "\x03"
+			}
+			opts := feedOpts{Inputrc: tc.inputrc, Typeahead: tc.typeahead}
+			if tc.pause > 0 {
+				opts.Pauses = map[int]bool{tc.pause: true}
+			}
+			ev, sink := dumbEnv(t, keys, tc.width, opts)
+			ev.cont = shIncomplete
+			ev.cpromptMarker = "> "
+			start := bashDumbPrompt
+			if tc.start != "" {
+				start = tc.start
+			}
+			var text string
+			var err error
+			for range max(tc.lines, 1) {
+				text, _, err = ev.readLine(tc.prompt)
+			}
+			if tc.text != "" && (err != nil || text != tc.text) {
+				t.Errorf("ReadLine returned %q, %v, and bash read %q", text, err, tc.text)
+			}
+			want := start + tc.want
+			if tc.text == "" {
+				// ReadLine writes the newline after ^C.
+				want += "\r\n"
+			}
+			if got := onlcr(sink.String()); got != want {
+				t.Errorf("rline wrote\n%q\nbash wrote\n%q", got, want)
+			}
+		})
+	}
+}
+
 // TestTermKindFollowsBash checks how rline decides to edit, from TERM,
 // INSIDE_EMACS and EMACS (D119). Each want on Linux is what bash 5.3.20 did
 // under a pseudo-terminal on 2026-11-30, with the variables of the case and
@@ -496,6 +656,15 @@ type rowCase struct {
 	// dumb edits as on a dumb terminal, with no
 	// set horizontal-scroll-mode on.
 	dumb bool
+	// cLocale runs the C locale, and the screen still reads UTF-8.
+	cLocale bool
+	// cont reads the line with shIncomplete as the function of
+	// WithContinue, and "> " as the continuation prompt, as bash ran with
+	// PS2='> ' (D139).
+	cont bool
+	// history holds the entries of the history, oldest first, as bash read
+	// them as lines before the case.
+	history []string
 	// start is what bash wrote before the first key, and steps the keys
 	// and what bash wrote for them.
 	start string
@@ -523,6 +692,7 @@ func runRowCase(t *testing.T, tc rowCase) {
 	ev, sink := feedEnv(t, "", feedOpts{
 		Inputrc:   inputrc,
 		Completer: filesCompleter(tc.files...),
+		CLocale:   tc.cLocale,
 	})
 	ev.term.stderr = sink
 	ev.term.beep = true
@@ -534,6 +704,13 @@ func runRowCase(t *testing.T, tc rowCase) {
 		ev.setDumb()
 	}
 	ev.promptMarker = ""
+	if tc.cont {
+		ev.cont = shIncomplete
+		ev.cpromptMarker = "> "
+	}
+	for _, h := range tc.history {
+		ev.history.add(h)
+	}
 	// bash shows the prompt as PS1 has it, and the active region between
 	// the standout sequences of xterm's terminfo entry.
 	ev.bb.styleDef("rline-prompt", "")
@@ -553,7 +730,9 @@ func runRowCase(t *testing.T, tc rowCase) {
 		}
 		return ok
 	}
+	isUTF8, cLocale := ev.keys.isUTF8, ev.keys.cLocale
 	ev.keys = newDecoder(keys)
+	ev.keys.isUTF8, ev.keys.cLocale = isUTF8, cLocale
 	_, _, _ = ev.editLine(prompt)
 	out := sink.String()
 	if len(keys.marks) != len(tc.steps)+1 {
@@ -939,6 +1118,139 @@ func TestARowIsDrawnAgainOnAResize(t *testing.T) {
 	}
 }
 
+// metaInputrc holds the lines of /etc/inputrc that set the four meta
+// variables, so that a byte above 0x7f goes into the line and out to the
+// terminal as it is in the C locale (D112).
+var metaInputrc = []string{"set meta-flag on", "set input-meta on", "set convert-meta off", "set output-meta on"}
+
+// TestHorizontalScrollModeWritesTheRowToMoveRight checks the row of
+// horizontal-scroll-mode in a locale of single bytes, on a screen that reads
+// UTF-8 (D138). Each case is what bash 5.3.20 wrote, run as
+// bash --norc --noprofile -i under a pseudo-terminal on Linux amd64 on
+// 2026-12-03, with TERM=xterm, LC_ALL=C, a terminal of 20 columns, an inputrc
+// file with the lines of the case and horizontal-scroll-mode on, and the PS1
+// of the case. bash moved right by writing the columns again, also in ASCII
+// and with output-meta off. The screen shows the two bytes of é in one
+// column, so the cursor stays on the text where rline counted two columns
+// and moved right with ESC [ C.
+//
+// bash moves left with a backspace for each byte, and a backspace over é
+// takes the cursor one column too far left on such a screen. The next move
+// right writes the bytes from there, over the text. rline writes the same
+// bytes, and the screen shows what bash's showed.
+func TestHorizontalScrollModeWritesTheRowToMoveRight(t *testing.T) {
+	t.Parallel()
+	const cafe = "caf\xc3\xa9> "
+	for _, tc := range []rowCase{
+		{
+			// The keys of backlog item 150 and of the uitest session
+			// c-locale-meta.
+			name:    "after é",
+			cLocale: true,
+			inputrc: metaInputrc,
+			start:   "\x1b[?2004h$ ",
+			steps: []rowStep{
+				{"c", "c"},
+				{"a", "a"},
+				{"f", "f"},
+				{"\xc3\xa9", "\xc3\xa9"},
+				{" ok", " ok"},
+				{"\x1bb", "\b\b"},
+				{"\x1bb", "\r$ "},
+				{"\x05", "caf\xc3\xa9 ok"},
+				{"\x02", "\b"},
+				{"\x02", "\b"},
+				{"\x02", "\b"},
+				{"\x02", "\b"},
+				{"\x02", "\b"},
+				{"\x06", "\xc3"},
+				{"\x06", "\xa9"},
+				{"\x06", " "},
+				{"\x01", "\r$ "},
+				{"\x06\x06\x06\x06", "caf\xc3"},
+			},
+		},
+		{
+			name:    "ASCII with output-meta off",
+			cLocale: true,
+			start:   "\x1b[?2004h$ ",
+			steps: []rowStep{
+				{"cafe ok", "cafe ok"},
+				{"\x1bb", "\b\b"},
+				{"\x1bb", "\r$ "},
+				{"\x05", "cafe ok"},
+				{"\x01", "\r$ "},
+				{"\x06", "c"},
+				{"\x06\x06\x06", "afe"},
+			},
+		},
+		{
+			name:    "a prompt with é",
+			cLocale: true,
+			inputrc: metaInputrc,
+			prompt:  cafe,
+			start:   "\x1b[?2004h" + cafe,
+			steps: []rowStep{
+				{"ab", "ab"},
+				{"\x02", "\b"},
+				{"\x02", "\b"},
+				{"\x06", "a"},
+				{"\x01", "\b"},
+				{"\x05", "ab"},
+				{"\x1bb", "\b\b"},
+				{"cd", "\x1b[2@cd"},
+				{"\x01", "\b\b"},
+				{"\x06", "c"},
+			},
+		},
+		{
+			// A carriage return and the prompt written again take the
+			// cursor to the start of the text.
+			name:    "back past a prompt with é",
+			cLocale: true,
+			inputrc: metaInputrc,
+			prompt:  cafe,
+			start:   "\x1b[?2004h" + cafe,
+			steps: []rowStep{
+				{"0123456789", "0123456789"},
+				{"\x01", "\r" + cafe},
+				{"\x05", "0123456789"},
+			},
+		},
+		{
+			// bash counts a column for each byte of the prompt, so the row
+			// scrolls one key sooner than the screen needs, and the > is
+			// one column short of the end of the row.
+			name:    "a prompt with é in a row that scrolls",
+			cLocale: true,
+			inputrc: metaInputrc,
+			prompt:  cafe,
+			start:   "\x1b[?2004h" + cafe,
+			steps: []rowStep{
+				{"abcdefghij", "abcdefghij"},
+				{"k", "\r\x1b[5P<abcdefghijk\x1b[K"},
+				{"lmnop", "lmnop"},
+				{"q", "\r<ghijklmnopq\x1b[K"},
+				{"rstuv", "rstuv"},
+				{"w", "\r<mnopqrstuvw\x1b[K"},
+				{"xyz", "xyz"},
+				{"\x01", "\r" + cafe + "abcdefghijk>\r" + cafe},
+				{"\x05", "\r<pqrstuvwxyz\x1b[K"},
+				{"\x02", "\b"},
+				{"\x1bb", "\r" + cafe + "abcdefghijk>\r" + cafe},
+				{"\x01", ""},
+				{"\x06", "a"},
+				{"\x1bf", "\r<pqrstuvwxyz\x1b[K"},
+			},
+		},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			runRowCase(t, tc)
+		})
+	}
+}
+
 // TestHorizontalScrollModeEndsLinesAsBash checks where the cursor is when a
 // line ends with horizontal-scroll-mode on (D126). bash 5.3.20 wrote the
 // newline after Enter, and ^C after Ctrl-C, where the cursor was, and left
@@ -987,6 +1299,547 @@ func TestHorizontalScrollModeEndsLinesAsBash(t *testing.T) {
 	}
 }
 
+// TestOneRowContinuesLinesAsBash checks the row after a newline that Enter
+// put in because the function of WithContinue said that the line goes on,
+// on a dumb terminal and with horizontal-scroll-mode on (D139). Each case is
+// what bash 5.3.20 wrote on 2026-12-03, run as for
+// TestHorizontalScrollModeDrawsAsBash with PS1='$ ' and PS2='> ', or with
+// TERM=dumb and no inputrc file. bash finishes the line at Enter and reads
+// the next one after PS2 in a row of its own.
+func TestOneRowContinuesLinesAsBash(t *testing.T) {
+	t.Parallel()
+	const (
+		// bash finished the line and started the next one, and turned
+		// bracketed paste off and on between them, with a carriage return.
+		// rline goes on with the same line, and writes the newline and the
+		// prompt only.
+		pasteSteps = "bash turned bracketed paste off and on between two lines"
+		// bash drew the row after each key of a step, and rline draws it
+		// once when no key waits (D125).
+		onceSteps = "bash drew the row after each key of the step"
+	)
+	for _, tc := range []rowCase{
+		{
+			name:       "with horizontal-scroll-mode",
+			cont:       true,
+			start:      "\x1b[?2004h$ ",
+			screenOnly: map[int]string{1: pasteSteps, 3: onceSteps, 8: pasteSteps},
+			steps: []rowStep{
+				{"if true", "if true"},
+				{"\r", "\r\n\x1b[?2004l\r\x1b[?2004h> "},
+				{"abcdefghijklmnopqrstuvwxyz", "\r<pqrstuvwxyz"},
+				{strings.Repeat("\x02", 12), strings.Repeat("\b", 11) + "\r> abcdefghijklmnop>\r" +
+					strings.Repeat("\x1b[C", 16)},
+				{"\x05", "\r<pqrstuvwxyz\x1b[K"},
+				{"\x02", "\b"},
+				{"\x7f", "\b\x1b[1Pz\x1b[K\b"},
+				{"\x05", "\x1b[C"},
+				{"\r", "\r\n\x1b[?2004l\r\x1b[?2004h> "},
+				{"a\x16\nb", "a^Jb"},
+				{"\x0c", "\x1b[H\x1b[2J> a^Jb"},
+			},
+		},
+		{
+			name:       "on a dumb terminal",
+			dumb:       true,
+			cont:       true,
+			start:      "$ ",
+			screenOnly: map[int]string{3: onceSteps},
+			steps: []rowStep{
+				{"if true", "if true"},
+				{"\r", "\r\n> "},
+				{"abcdefghijklmnopqrstuvwxyz", "\r<pqrstuvwxyz"},
+				{strings.Repeat("\x02", 12), strings.Repeat("\b", 11) + "\r> abcdefghijklmnop>\b\b\b"},
+				{"\x05", "\r<pqrstuvwxyz       " + strings.Repeat("\b", 7)},
+				{"\x02", "\b"},
+				{"\x7f", "\bz \b\b"},
+				{"\x05", "\r<pqrstuvwxz"},
+				{"\r", "\r\n> "},
+				{"a\x16\nb", "a^Jb"},
+				{"\x0c", "\r\n> a^Jb"},
+			},
+		},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			runRowCase(t, tc)
+		})
+	}
+}
+
+// stepPair is a step of keys, and what bash wrote for it on a dumb terminal
+// and with horizontal-scroll-mode.
+type stepPair struct {
+	keys, dumb, hscroll string
+}
+
+// same is a step for which bash wrote the same bytes in both ways.
+func same(keys, wrote string) stepPair { return stepPair{keys, wrote, wrote} }
+
+// TestKeysStopAtTheNewlineAsBash checks the keys in the row after a newline
+// that Enter put in because the function of WithContinue said that the line
+// goes on, on a dumb terminal and with horizontal-scroll-mode on (D143). Each
+// case is what bash 5.3.20 wrote on 2026-12-03, run as for
+// TestOneRowContinuesLinesAsBash, on a terminal 20 columns wide. bash
+// finishes the line at Enter, and reads the next line after PS2. No key goes
+// back before the newline: a key that moves or deletes back rings the bell
+// at the start of the row, or does nothing, as at the start of a line. Undo
+// and revert-line find nothing to take back, the kill ring stays, and the
+// history keys and the search change the row only. In vi mode the row starts
+// in insert mode, and overwrite mode is off in it.
+//
+// The history of the case with the history keys holds two lines, which bash
+// read before the case. bash also put "if true" in its history when it read
+// that line, so that previous-history in the row finds it first. rline keeps
+// only finished lines in the history, so the case does not use
+// previous-history, and the search looks for text that "if true" does not
+// hold.
+func TestKeysStopAtTheNewlineAsBash(t *testing.T) {
+	t.Parallel()
+	// bash finished the line and started the next one, and turned
+	// bracketed paste off and on between them, with a carriage return. rline
+	// goes on with the same line, and writes the newline and the prompt only.
+	const pasteSteps = "bash turned bracketed paste off and on between two lines"
+	// bash drew the row after each key of a step, and rline draws it once
+	// when no key waits (D125).
+	const onceSteps = "bash drew the row after each key of the step"
+	enter := stepPair{"\r", "\r\n> ", "\r\n\x1b[?2004l\r\x1b[?2004h> "}
+	for _, tc := range []struct {
+		name    string
+		inputrc []string
+		history []string
+		files   []string
+		steps   []stepPair
+		// screenOnly are the steps whose bytes are not compared, only the
+		// screen, and why.
+		screenOnly map[int]string
+	}{
+		{
+			name: "moves and kills at the start of the row",
+			steps: []stepPair{
+				same("if true", "if true"),
+				enter,
+				same(kCtrlB, "\a"),
+				same(kLeft, "\a"),
+				same(kBackspace, "\a"),
+				same(kCtrlA, ""),
+				same(kHome, ""),
+				same("\x1bb", ""),
+				same("\x17", "\a"),
+				same("\x1b\x7f", ""),
+				same("\x15", "\a"),
+				same("\x18\x7f", "\a"),
+				same("\x14", "\a"),
+				same("\x1bt", "\a"),
+				same("ab", "ab"),
+				same(kCtrlA, "\b\b"),
+				same(kCtrlB, "\a"),
+				same(kBackspace, "\a"),
+				same("\x1bb", ""),
+				same("\x17", "\a"),
+				same("\x15", "\a"),
+				same("\x14", "\a"),
+			},
+		},
+		{
+			name: "undo and a yank",
+			steps: []stepPair{
+				same("if true foo", "if true foo"),
+				{"\x17", "\b\b\b   \b\b\b", "\b\b\b\x1b[K"},
+				enter,
+				same("\x1f", "\a"),
+				same("\x1br", "\a"),
+				same("\x19", "foo"),
+				{"\x1f", "\b\b\b   \b\b\b", "\b\b\b\x1b[K"},
+				same("\x1f", "\a"),
+				same("ab", "ab"),
+				{"\x1br", "\b\b  \b\b", "\b\b\x1b[K"},
+				same("\x1br", "\a"),
+			},
+		},
+		{
+			name:    "the history and a search",
+			history: []string{"echo one", "echo two"},
+			steps: []stepPair{
+				same("if true", "if true"),
+				enter,
+				same("ab", "ab"),
+				same("\x1b<", "\b\becho one"),
+				same("\x0e", "\b\b\btwo"),
+				{"\x12", "\r<': echo two", "\r\x1b[2@<':" + strings.Repeat("\x1b[C", 9)},
+				{"o", "\r\r<o': echo two\b", "\r\x1b[Co': echo tw\x1b[7mo\x1b[27m\b"},
+				{"n", "\r\r<on': echo one\b\b\b", "\r\x1b[C\x1b[Cn': echo \x1b[7mon\x1b[27me\b\b\b"},
+				{"\x07", "\r> echo two    \b\b\b\b", "\r\x1b[4P> echo two\x1b[K"},
+				{"\x1b>", "\r\r> ab      \r\r> ab", "\r\x1b[C\x1b[Cab\x1b[K"},
+			},
+		},
+		{
+			name:  "completion",
+			files: []string{"alpha.txt", "alpine", "pine.txt"},
+			steps: []stepPair{
+				same("if true", "if true"),
+				enter,
+				same("cat f/al", "cat f/al"),
+				same("\t", "\ap"),
+				same("\t", "\a"),
+				same("\t", "\r\nalpha.txt\r\nalpine\r\n> cat f/alp"),
+				{"\x15", "\r\r>          \r\r> ", "\r\x1b[C\x1b[C\x1b[K"},
+				same("cat f/p", "cat f/p"),
+				same("\t", "ine.txt "),
+			},
+		},
+		{
+			// The keys of the last step came at once. Before the list,
+			// rline draws the row as it was before the last key (D119).
+			name:       "a list typed ahead",
+			files:      []string{"alpha.txt", "alpine", "pine.txt"},
+			screenOnly: map[int]string{2: onceSteps},
+			steps: []stepPair{
+				same("if true", "if true"),
+				enter,
+				same("cat f/al\t\t\t", "cat f/al\ap\a\r\nalpha.txt\r\nalpine\r\n> cat f/alp"),
+			},
+		},
+		{
+			// After Esc, bash waits for the rest of a key sequence for
+			// keyseq-timeout, 500 ms. The next step came 400 ms after
+			// Esc, and bash wrote what Esc did with it. rline does the
+			// same, because the pause ends its wait when it reads the
+			// next step (D98).
+			name:    "vi mode",
+			inputrc: []string{"set editing-mode vi"},
+			steps: []stepPair{
+				same("if true", "if true"),
+				enter,
+				same("ab", "ab"),
+				same("\x1b", ""),
+				same("0", "\b\b"),
+				same("h", "\a"),
+				same("b", "\a"),
+				same("B", "\a"),
+				same(kBackspace, "\a"),
+				{"x", "b \b\b", "\x1b[1Pb\x1b[K\b"},
+			},
+		},
+		{
+			name:    "overwrite mode",
+			inputrc: []string{`"\C-o": overwrite-mode`},
+			steps: []stepPair{
+				same("if true", "if true"),
+				same("\x0f", ""),
+				enter,
+				same("ab", "ab"),
+				same(kCtrlA, "\b\b"),
+				{"c", "cab\b\b", "\x1b[1@c"},
+			},
+		},
+	} {
+		for _, dumb := range []bool{true, false} {
+			rc := rowCase{
+				name:    tc.name + ", with horizontal-scroll-mode",
+				inputrc: tc.inputrc,
+				files:   tc.files,
+				dumb:    dumb,
+				cont:    true,
+				history: tc.history,
+				start:   "\x1b[?2004h$ ",
+			}
+			if dumb {
+				rc.name, rc.start = tc.name+", on a dumb terminal", "$ "
+			}
+			rc.screenOnly = maps.Clone(tc.screenOnly)
+			for i, s := range tc.steps {
+				wrote := s.hscroll
+				if dumb {
+					wrote = s.dumb
+				}
+				rc.steps = append(rc.steps, rowStep{s.keys, wrote})
+				if !dumb && strings.Contains(s.hscroll, "\x1b[?2004l") {
+					if rc.screenOnly == nil {
+						rc.screenOnly = map[int]string{}
+					}
+					rc.screenOnly[i] = pasteSteps
+				}
+			}
+			t.Run(rc.name, func(t *testing.T) {
+				t.Parallel()
+				runRowCase(t, rc)
+			})
+		}
+	}
+}
+
+// TestTheRowIsTheLineAfterANewline checks what the program sees and gets
+// back in one row after a newline that Enter put in because the line goes on
+// (D143), and that a terminal that draws rows does as before.
+//
+// In one row, the keys edit the row after the newline only, as bash reads
+// the line after PS2 on its own. bash 5.3.20 showed on 2026-12-03 that
+// completion there sees that line only: after echo "x and Enter, al
+// completed as a word with no quote, and that bind -x saw only that line in
+// READLINE_LINE. So the completer and a Command see the row. The history
+// keys change the row, and undo finds nothing before it. Ctrl-D on an empty
+// row ends the input, as readline gave bash the end of the input there, and
+// bash wrote nothing for it on a dumb terminal. ReadLine returns every row
+// as one text, as D139 says.
+//
+// On a terminal that draws rows, the rows are one line for the keys (D46),
+// and each want is what rline did before D143.
+func TestTheRowIsTheLineAfterANewline(t *testing.T) {
+	t.Parallel()
+	for _, tc := range []struct {
+		name    string
+		keys    string
+		history []string
+		// text and ok are what ReadLine returns in one row, and rows and
+		// rowsOK on a terminal that draws rows.
+		text, rows   string
+		ok, rowsOK   bool
+		seen, rowsAt string
+	}{
+		{
+			name: "the completer",
+			keys: "if true" + kEnter + "ab" + kTab + kEnter + "fi" + kEnter,
+			text: "if true\nab\nfi", ok: true, seen: "ab|ab",
+			rows: "if true\nab\nfi", rowsOK: true, rowsAt: "if true\nab|if true\nab",
+		},
+		{
+			name: "a command of the program",
+			keys: "if true" + kEnter + "ab\x18r" + kEnter + "fi" + kEnter,
+			text: "if true\nab\nfi", ok: true, seen: "ab|2",
+			rows: "if true\nab\nfi", rowsOK: true, rowsAt: "if true\nab|10",
+		},
+		{
+			name:    "the history",
+			keys:    "if true" + kEnter + "ab" + kUp + kEnter + "fi" + kEnter,
+			history: []string{"echo one", "echo two"},
+			text:    "if true\necho two\nfi", ok: true,
+			rows: "echo two", rowsOK: true,
+		},
+		{
+			name: "undo",
+			keys: "if true" + kEnter + kUndo + "fi" + kEnter,
+			text: "if true\nfi", ok: true,
+			rows: "if truefi", rowsOK: true,
+		},
+		{
+			name: "Ctrl-D on an empty row",
+			keys: "if true" + kEnter + kCtrlD + "fi" + kEnter,
+			text: "", ok: false,
+			rows: "if true\nfi", rowsOK: true,
+		},
+	} {
+		for _, oneRow := range []bool{true, false} {
+			name := tc.name + ", on a dumb terminal"
+			if !oneRow {
+				name = tc.name + ", on a terminal that draws rows"
+			}
+			t.Run(name, func(t *testing.T) {
+				t.Parallel()
+				var seen []string
+				rec := CompleterFunc(func(c *Completion, prefix string) {
+					seen = append(seen, prefix, c.Text())
+				})
+				opts := feedOpts{Continue: shIncomplete, Completer: rec}
+				var ev *env
+				var sink *bytes.Buffer
+				if oneRow {
+					ev, sink = dumbEnv(t, tc.keys, 80, opts)
+				} else {
+					ev, sink = feedEnv(t, tc.keys, opts)
+				}
+				ev.promptMarker = "$ "
+				ev.cpromptMarker = "> "
+				ev.commands = map[string]Command{
+					"test-record": CommandFunc(func(l *Line) {
+						seen = append(seen, l.Text(), strconv.Itoa(l.Cursor()))
+					}),
+				}
+				ev.keymap = emacsKeymap()
+				bindAll(ev.keymap, map[string]inputrc.Bind{"\x18r": {Action: "test-record"}})
+				for _, h := range tc.history {
+					ev.history.add(h)
+				}
+				text, ok, err := ev.readLine("")
+				want, wantOK, wantSeen := tc.text, tc.ok, tc.seen
+				if !oneRow {
+					want, wantOK, wantSeen = tc.rows, tc.rowsOK, tc.rowsAt
+				}
+				if err != nil || text != want || ok != wantOK {
+					t.Errorf("ReadLine returned %q, %v, %v, want %q, %v", text, ok, err, want, wantOK)
+				}
+				if got := strings.Join(seen, "|"); got != wantSeen {
+					t.Errorf("the program saw %q, want %q", got, wantSeen)
+				}
+				if oneRow && !ok {
+					// bash wrote nothing after the prompt of the row.
+					if got, bash := onlcr(sink.String()), "$ if true\r\n> "; got != bash {
+						t.Errorf("rline wrote %q, bash wrote %q", got, bash)
+					}
+				}
+			})
+		}
+	}
+}
+
+// TestACompletionStopsAtTheNewline checks isocline's menu and a hint in the
+// row after a newline that Enter put in, with horizontal-scroll-mode (D143).
+// They ask the completer about the row only, as readline's commands do, and
+// a completion that would take away text before the row goes, so that no key
+// reaches back before the newline, as in bash.
+//
+// The completer here offers the word with a c after it, while the word is
+// shorter than three bytes, and a completion that takes away more than it
+// was given. The second goes, the first is the hint, and Tab or Right puts
+// it in. With WithAutoTab the hint and Right go on completing, and find
+// nothing more. For w it offers 300 words, more than isocline's menu shows,
+// and Page Down asks for all of them.
+func TestACompletionStopsAtTheNewline(t *testing.T) {
+	t.Parallel()
+	for _, tc := range []struct {
+		name string
+		keys string
+		opts feedOpts
+		// want is the screen, or nil when the test looks only at what the
+		// completer saw.
+		want *shownScreen
+	}{
+		{
+			name: "isocline's menu and a hint",
+			keys: "if true" + kEnter + "ab" + kTab,
+			opts: feedOpts{CompletionMenu: true, Hints: true},
+			want: &shownScreen{[]string{"$ if true", "> abc"}, 1, 5},
+		},
+		{
+			name: "Right takes the hint",
+			keys: "if true" + kEnter + "ab" + kRight,
+			opts: feedOpts{Hints: true, AutoTab: true},
+			want: &shownScreen{[]string{"$ if true", "> abc"}, 1, 5},
+		},
+		{
+			name: "all the completions of isocline's menu",
+			keys: "if true" + kEnter + "w" + kTab + kPageDown,
+			opts: feedOpts{CompletionMenu: true},
+		},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			var seen []string
+			tc.opts.Continue = shIncomplete
+			tc.opts.Completer = CompleterFunc(func(c *Completion, prefix string) {
+				seen = append(seen, prefix, c.Text())
+				word := prefix[strings.LastIndexAny(prefix, " \n")+1:]
+				switch {
+				case word == "w":
+					for i := range 300 {
+						c.AddCandidate(Candidate{Replacement: fmt.Sprintf("w%03d", i), DeleteBefore: 1})
+					}
+				case len(word) < 3:
+					c.AddCandidate(Candidate{Replacement: word + "c", DeleteBefore: len(word)})
+				}
+				c.AddCandidate(Candidate{Replacement: "zz", DeleteBefore: len(prefix) + 1})
+			})
+			got, out := rowScreen(t, 20, tc.keys, tc.opts, nil)
+			if w := tc.want; w != nil && (!slices.Equal(got.rows, w.rows) || got.row != w.row || got.col != w.col) {
+				t.Errorf("the screen shows\n%q\nwith the cursor at %d,%d, want\n%q\nat %d,%d\nrline wrote %q",
+					got.rows, got.row, got.col, w.rows, w.row, w.col, out)
+			}
+			if len(seen) == 0 {
+				t.Fatal("the completer was not asked")
+			}
+			for _, s := range seen {
+				if strings.Contains(s, "\n") {
+					t.Errorf("the completer saw %q, which reaches back before the newline", s)
+				}
+			}
+		})
+	}
+}
+
+// TestARowAfterANewlineThatEnterPutIn checks what bash does not do, for a
+// line in one row that the function of WithContinue says goes on (D139).
+// Enter in the middle of the row breaks it at the cursor, as WithContinue
+// says, and a line continuation character turns into the newline. Each case
+// runs with horizontal-scroll-mode and on a dumb terminal, and the screens
+// are the same.
+func TestARowAfterANewlineThatEnterPutIn(t *testing.T) {
+	t.Parallel()
+	for _, tc := range []struct {
+		name string
+		keys string
+		want shownScreen
+	}{
+		{
+			name: "Enter in the middle of the row",
+			keys: "if trux" + kCtrlB + kEnter,
+			want: shownScreen{[]string{"$ if tru", "> x"}, 1, 2},
+		},
+		{
+			// The line continuation character at the end of the row
+			// turns into the newline, and goes from the screen.
+			name: "a line continuation character",
+			keys: "echo a \\" + kEnter + "b",
+			want: shownScreen{[]string{"$ echo a", "> b"}, 1, 3},
+		},
+	} {
+		for _, dumb := range []bool{false, true} {
+			name := tc.name + ", with horizontal-scroll-mode"
+			if dumb {
+				name = tc.name + ", on a dumb terminal"
+			}
+			t.Run(name, func(t *testing.T) {
+				t.Parallel()
+				got, out := rowScreen(t, 20, tc.keys, feedOpts{Continue: shIncomplete}, func(ev *env) {
+					if dumb {
+						ev.setDumb()
+					}
+				})
+				if !slices.Equal(got.rows, tc.want.rows) || got.row != tc.want.row || got.col != tc.want.col {
+					t.Errorf("the screen shows\n%q\nwith the cursor at %d,%d, want\n%q\nat %d,%d\nrline wrote %q",
+						got.rows, got.row, got.col, tc.want.rows, tc.want.row, tc.want.col, out)
+				}
+			})
+		}
+	}
+}
+
+// TestAHintGoesToTheRowAfterTheNewline checks that a hint for the row that
+// Enter starts shows in that row, and not at the end of the row that Enter
+// ends, with horizontal-scroll-mode (D139).
+func TestAHintGoesToTheRowAfterTheNewline(t *testing.T) {
+	t.Parallel()
+	hintZZ := CompleterFunc(func(c *Completion, _ string) {
+		c.AddCandidate(Candidate{Replacement: "zz"})
+	})
+	// The keys come at once, so that the row is drawn once, with the hint.
+	got, out := rowScreen(t, 20, "if true"+kEnter+"x",
+		feedOpts{Continue: shIncomplete, Hints: true, Completer: hintZZ, Typeahead: true}, nil)
+	want := shownScreen{[]string{"$ if true", "> xzz"}, 1, 3}
+	if !slices.Equal(got.rows, want.rows) || got.row != want.row || got.col != want.col {
+		t.Errorf("the screen shows\n%q\nwith the cursor at %d,%d, want\n%q\nat %d,%d\nrline wrote %q",
+			got.rows, got.row, got.col, want.rows, want.row, want.col, out)
+	}
+}
+
+// TestABraceGoesFromTheRowThatEnterEnds checks that a brace that brace
+// matching highlights is drawn plain when Enter ends its row because the
+// line goes on, as D89 draws it plain when the line ends (D139).
+func TestABraceGoesFromTheRowThatEnterEnds(t *testing.T) {
+	t.Parallel()
+	// The style rline-bracematch is ansi-white.
+	const brace = "\x1b[97m("
+	_, out := rowScreen(t, 20, "if (x)"+kEnter, feedOpts{Continue: shIncomplete},
+		func(ev *env) { ev.braceMatching = true })
+	at := strings.LastIndex(out, brace)
+	nl := strings.LastIndex(out, "\n")
+	if at < 0 || nl < at {
+		t.Fatalf("rline highlighted no brace before the newline:\n%q", out)
+	}
+	if !strings.Contains(out[at+len(brace):nl], "(") {
+		t.Errorf("the brace stays highlighted on the row that Enter ended:\n%q", out)
+	}
+}
+
 // rowScreen reads a line with horizontal-scroll-mode on, on a terminal width
 // columns wide with the 16 colors of ANSI and rline's styles, and returns
 // what the screen shows when keys are read and the line waits for the next
@@ -1018,7 +1871,9 @@ func rowScreen(t *testing.T, width int, keys string, opts feedOpts, setup func(e
 		ev.term.flush()
 		out = sink.String()
 	}
+	isUTF8, cLocale := ev.keys.isUTF8, ev.keys.cLocale
 	ev.keys = newDecoder(src)
+	ev.keys.isUTF8, ev.keys.cLocale = isUTF8, cLocale
 	_, _, _ = ev.editLine("$ ")
 	if !src.snapped {
 		t.Fatalf("the line ended before the keys %q ran out", keys)
@@ -1030,18 +1885,32 @@ func rowScreen(t *testing.T, width int, keys string, opts feedOpts, setup func(e
 	return shownScreen{rows, row, col}, out
 }
 
+// setMeta sets the four meta variables of /etc/inputrc, after the options
+// built the keymaps.
+func setMeta(ev *env) {
+	for _, l := range metaInputrc {
+		if err := ev.parseAndBind(l); err != nil {
+			panic(err)
+		}
+	}
+}
+
 // TestHorizontalScrollModeShowsWhatRlineAdds checks what rline shows with
 // horizontal-scroll-mode that bash does not have, as Ken chose on 2026-12-01
 // (D126): a hint in the row, in its style, isocline's menu below the row,
-// the colors of the highlighter and of brace matching in the row, and a
-// newline as ^J, with no prompt of a row and no wrap mark.
+// the colors of the highlighter and of brace matching in the row, a quoted
+// newline as ^J with no prompt of a row, and no wrap mark. A newline that
+// Enter put in because the line goes on starts a row of its own, with the
+// prompt of a row (D139).
 func TestHorizontalScrollModeShowsWhatRlineAdds(t *testing.T) {
 	t.Parallel()
 	// The style rline-hint is ansi-darkgray, and rline-bracematch is
 	// ansi-white.
 	const hint, brace = "\x1b[90m", "\x1b[97m"
 	for _, tc := range []struct {
-		name  string
+		name string
+		// width is the width of the terminal, 20 when it is 0.
+		width int
 		keys  string
 		opts  feedOpts
 		setup func(ev *env)
@@ -1082,6 +1951,25 @@ func TestHorizontalScrollModeShowsWhatRlineAdds(t *testing.T) {
 			want: shownScreen{[]string{"<ghijkl f/alps"}, 0, 15},
 		},
 		{
+			// In the C locale the cursor goes back to the row by writing
+			// the row again, so the two bytes of é that the screen shows
+			// in one column leave it on the text (D138).
+			name:  "the menu below a row with é",
+			width: 30,
+			keys:  "echo caf\xc3\xa9 f/alp\t",
+			opts:  feedOpts{CLocale: true, CompletionMenu: true, Completer: filesCompleter("alpha", "alps")},
+			setup: setMeta,
+			want:  shownScreen{[]string{"$ echo café f/alp", " 1 alps", " 2 alpha"}, 0, 17},
+		},
+		{
+			name:  "the menu taken away from a row with é",
+			width: 30,
+			keys:  "echo caf\xc3\xa9 f/alp\t\x1b[B\r",
+			opts:  feedOpts{CLocale: true, CompletionMenu: true, Completer: filesCompleter("alpha", "alps")},
+			setup: setMeta,
+			want:  shownScreen{[]string{"$ echo café f/alps"}, 0, 19},
+		},
+		{
 			name: "the colors of the highlighter",
 			keys: "select 1",
 			opts: feedOpts{
@@ -1093,6 +1981,21 @@ func TestHorizontalScrollModeShowsWhatRlineAdds(t *testing.T) {
 			has: []string{"\x1b[32m$ ", "\x1b[91mselect\x1b[39m 1"},
 		},
 		{
+			name: "the colors of the highlighter in a row after a newline",
+			keys: "if true" + kEnter + "select 1",
+			opts: feedOpts{
+				Typeahead: true,
+				Continue:  shIncomplete,
+				Highlighter: HighlighterFunc(func(l *LineStyle) {
+					if i := strings.Index(l.Text(), "select"); i >= 0 {
+						l.Style(i, 6, "ansi-red")
+					}
+				}),
+			},
+			want: shownScreen{[]string{"$ if true", "> select 1"}, 1, 10},
+			has:  []string{"\x1b[91mselect\x1b[39m 1"},
+		},
+		{
 			name:  "brace matching",
 			keys:  "f(x)",
 			setup: func(ev *env) { ev.braceMatching = true },
@@ -1100,8 +2003,8 @@ func TestHorizontalScrollModeShowsWhatRlineAdds(t *testing.T) {
 			has:   []string{brace + "("},
 		},
 		{
-			name: "a newline as ^J, with no prompt of a row",
-			keys: "select a," + kEnter + "from t",
+			name: "a quoted newline as ^J, with no prompt of a row",
+			keys: "select a,\x16\nfrom t",
 			opts: feedOpts{Continue: func(string) bool { return true }},
 			setup: func(ev *env) {
 				ev.rowPrompt = func(string) string {
@@ -1109,6 +2012,15 @@ func TestHorizontalScrollModeShowsWhatRlineAdds(t *testing.T) {
 				}
 			},
 			want: shownScreen{[]string{"<t a,^Jfrom t"}, 0, 13},
+		},
+		{
+			name: "a row that Enter starts, with the prompt of a row",
+			keys: "select a," + kEnter + "from t",
+			opts: feedOpts{Continue: func(string) bool { return true }},
+			setup: func(ev *env) {
+				ev.rowPrompt = func(string) string { return "-> " }
+			},
+			want: shownScreen{[]string{"$ select a,", "-> from t"}, 1, 9},
 		},
 		{
 			name:   "no wrap mark",
@@ -1119,7 +2031,11 @@ func TestHorizontalScrollModeShowsWhatRlineAdds(t *testing.T) {
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
-			got, out := rowScreen(t, 20, tc.keys, tc.opts, tc.setup)
+			width := tc.width
+			if width == 0 {
+				width = 20
+			}
+			got, out := rowScreen(t, width, tc.keys, tc.opts, tc.setup)
 			if !slices.Equal(got.rows, tc.want.rows) || got.row != tc.want.row || got.col != tc.want.col {
 				t.Errorf("the screen shows\n%q\nwith the cursor at %d,%d, want\n%q\nat %d,%d\nrline wrote %q",
 					got.rows, got.row, got.col, tc.want.rows, tc.want.row, tc.want.col, out)

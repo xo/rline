@@ -79,7 +79,7 @@ that holds it.
 | [D43](#d43-key-bindings-arrive-in-seven-phases-from-a-command-table-to-vi-modes-decided-amended-by-d44-and-d46) | Key bindings arrive in seven phases, from a command table to vi modes | Decided. Amended by D44 and D46 |
 | [D44](#d44-key-handling-follows-gnu-readline-only-and-isoclines-key-behaviour-waits-decided-amends-d43-amended-by-d45) | Key handling follows GNU readline only, and isocline's key behaviour waits | Decided. Amends D43, amended by D45 |
 | [D45](#d45-readlines-keys-commands-completion-and-search-are-checked-against-gnu-readline-and-rlines-renderer-and-features-stay-decided-amends-d13-and-d44-amended-by-d51) | readline's keys, commands, completion and search are checked against GNU readline, and rline's renderer and features stay | Decided. Amends D13 and D44, amended by D51 |
-| [D46](#d46-the-readline-work-records-against-readline-83-treats-esc-as-a-prefix-and-starts-with-the-whole-emacs-command-set-decided-amends-d43) | The readline work records against readline 8.3, treats Esc as a prefix, and starts with the whole emacs command set | Decided. Amends D43 |
+| [D46](#d46-the-readline-work-records-against-readline-83-treats-esc-as-a-prefix-and-starts-with-the-whole-emacs-command-set-decided-amends-d43-amended-by-d143) | The readline work records against readline 8.3, treats Esc as a prefix, and starts with the whole emacs command set | Decided. Amends D43, amended by D143 |
 | [D47](#d47-the-readline-commands-are-written-from-readlines-manual-and-recordings-never-from-its-c-decided) | The readline commands are written from readline's manual and recordings, never from its C | Decided |
 | [D48](#d48-a-session-gives-the-terminal-to-another-program-with-release-and-watches-the-stop-signals-only-in-raw-mode-decided) | A Session gives the terminal to another program with Release, and watches the stop signals only in raw mode | Decided |
 | [D49](#d49-the-style-names-start-with-rline--and-not-with-ic--decided) | The style names start with rline- and not with ic- | Decided |
@@ -134,7 +134,7 @@ that holds it.
 | [D98](#d98-rline-waits-for-the-rest-of-a-key-sequence-as-readline-does-decided-amended-by-d109) | rline waits for the rest of a key sequence as readline does | Decided. Amended by D109 |
 | [D99](#d99-the-history-leaves-lines-out-as-bashs-histcontrol-and-histignore-do-and-its-file-has-a-limit-of-its-own-decided-amends-d72-amended-by-d103) | The history leaves lines out as bash's HISTCONTROL and HISTIGNORE do, and its file has a limit of its own | Decided. Amends D72, amended by D103 |
 | [D100](#d100-withinputrclines-applies-lines-of-an-inputrc-file-after-the-users-file-decided-amended-by-d104) | WithInputrcLines applies lines of an inputrc file after the user's file | Decided. Amended by D104 |
-| [D101](#d101-the-module-githubcomxorlineconfig-holds-the-history-and-editor-stanzas-that-usql-and-hail-share-decided-amended-by-d102-and-d106) | The module github.com/xo/rline/config holds the history and editor stanzas that usql and hail share | Decided. Amended by D102 and D106 |
+| [D101](#d101-the-module-githubcomxorlineconfig-holds-the-history-and-editor-stanzas-that-usql-and-hail-share-decided-amended-by-d102-d106-and-d145) | The module github.com/xo/rline/config holds the history and editor stanzas that usql and hail share | Decided. Amended by D102, D106 and D145 |
 | [D102](#d102-editorvi-gives-set-editing-mode-vi-before-editorbindings-and-after-them-decided-amends-d101) | editor.vi gives set editing-mode vi before editor.bindings and after them | Decided. Amends D101 |
 | [D103](#d103-with-withhistorycontrol-readline-keeps-every-line-that-is-not-empty-decided-amends-d99) | With WithHistoryControl, ReadLine keeps every line that is not empty | Decided. Amends D99 |
 | [D104](#d104-each-line-of-the-inputrc-file-that-cannot-be-parsed-is-a-notice-in-the-form-of-readline-decided-amends-d50-and-d100-amended-by-d108) | Each line of the inputrc file that cannot be parsed is a notice in the form of readline | Decided. Amends D50 and D100, amended by D108 |
@@ -152,14 +152,14 @@ that holds it.
 | [D116](#d116-a-brace-inside-quotes-does-not-count-when-braces-are-matched-as-in-readline-decided-amended-by-d117) | A brace inside quotes does not count when braces are matched, as in readline | Decided. Amended by D117 |
 | [D117](#d117-a-closing-brace-goes-with-the-nearest-open-brace-of-its-own-kind-as-in-readline-decided-amends-d116) | A closing brace goes with the nearest open brace of its own kind, as in readline | Decided. Amends D116 |
 | [D118](#d118-a-step-back-over-bytes-that-are-not-utf-8-goes-as-far-as-readline-goes-decided) | A step back over bytes that are not UTF-8 goes as far as readline goes | Decided |
-| [D119](#d119-rline-edits-on-a-dumb-terminal-as-readline-does-decided-amends-d52-d66-and-d89-amended-by-d122-d123-and-d131) | rline edits on a dumb terminal as readline does | Decided. Amends D52, D66 and D89, amended by D122, D123 and D131 |
+| [D119](#d119-rline-edits-on-a-dumb-terminal-as-readline-does-decided-amends-d52-d66-and-d89-amended-by-d122-d123-d131-and-d139) | rline edits on a dumb terminal as readline does | Decided. Amends D52, D66 and D89, amended by D122, D123, D131 and D139 |
 | [D120](#d120-a-session-that-does-not-edit-writes-nothing-of-its-own-decided) | A session that does not edit writes nothing of its own | Decided |
 | [D121](#d121-withmanualinterruptnewline-leaves-the-newline-after-ctrl-c-to-the-program-decided-amended-by-d122) | WithManualInterruptNewline leaves the newline after Ctrl-C to the program | Decided. Amended by D122 |
 | [D122](#d122-ctrl-c-leaves-the-line-on-the-screen-as-bash-does-decided-amends-d52-d119-and-d121-amended-by-d134) | Ctrl-C leaves the line on the screen as bash does | Decided. Amends D52, D119 and D121, amended by D134 |
 | [D123](#d123-rline-edits-with-escape-sequences-when-terminfo-has-no-entry-for-term-decided-amends-d119-amended-by-d124) | rline edits with escape sequences when terminfo has no entry for TERM | Decided. Amends D119, amended by D124 |
 | [D124](#d124-rline-edits-with-escape-sequences-when-the-terminfo-entry-cannot-move-the-cursor-up-decided-amends-d123) | rline edits with escape sequences when the terminfo entry cannot move the cursor up | Decided. Amends D123 |
 | [D125](#d125-rline-draws-once-when-no-keys-wait-where-bash-draws-after-some-steps-decided-amends-d67) | rline draws once when no keys wait, where bash draws after some steps | Decided. Amends D67 |
-| [D126](#d126-horizontal-scroll-mode-draws-the-line-in-one-row-that-scrolls-sideways-with-escape-sequences-decided-amended-by-d131-and-d132) | horizontal-scroll-mode draws the line in one row that scrolls sideways, with escape sequences | Decided. Amended by D131 and D132 |
+| [D126](#d126-horizontal-scroll-mode-draws-the-line-in-one-row-that-scrolls-sideways-with-escape-sequences-decided-amended-by-d131-d132-d138-and-d139) | horizontal-scroll-mode draws the line in one row that scrolls sideways, with escape sequences | Decided. Amended by D131, D132, D138 and D139 |
 | [D127](#d127-a-completer-says-that-a-completion-names-a-directory-and-rline-marks-it-as-readline-does-decided-amended-by-d130) | A completer says that a completion names a directory, and rline marks it as readline does | Decided. Amended by D130 |
 | [D128](#d128-a-highlighter-can-ask-how-the-line-changed-since-it-was-last-called-decided) | A highlighter can ask how the line changed since it was last called | Decided |
 | [D129](#d129-rline-uses-inputrc-v0113-which-reads-an-empty-number-and-a-text-value-as-readline-does-decided-amends-d109) | rline uses inputrc v0.11.3, which reads an empty number and a text value as readline does | Decided. Amends D109 |
@@ -171,6 +171,14 @@ that holds it.
 | [D135](#d135-a-session-recorded-on-windows-is-the-screen-of-the-console-after-each-step-decided-amends-d4) | A session recorded on Windows is the screen of the console after each step | Decided. Amends D4 |
 | [D136](#d136-a-resize-while-the-question-before-a-list-waits-draws-the-line-over-the-question-as-bash-does-decided-amends-d134) | A resize while the question before a list waits draws the line over the question, as bash does | Decided. Amends D134 |
 | [D137](#d137-after-a-raw-byte-above-0x7f-the-cursor-moves-right-by-writing-the-text-again-as-readline-does-decided) | After a raw byte above 0x7f, the cursor moves right by writing the text again, as readline does | Decided |
+| [D138](#d138-in-a-locale-of-single-bytes-the-row-of-horizontal-scroll-mode-and-the-prompt-are-written-again-to-move-right-as-bash-does-decided-amends-d126) | In a locale of single bytes, the row of horizontal-scroll-mode and the prompt are written again to move right, as bash does | Decided. Amends D126 |
+| [D139](#d139-in-one-row-a-line-that-goes-on-starts-a-row-of-its-own-as-bash-starts-ps2-decided-amends-d119-and-d126-amended-by-d143) | In one row, a line that goes on starts a row of its own, as bash starts PS2 | Decided. Amends D119 and D126, amended by D143 |
+| [D140](#d140-sessionpalette-gives-the-colors-that-rline-writes-and-ansipalettemono-when-color-is-off-decided) | Session.Palette gives the colors that rline writes, and ansi.PaletteMono when color is off | Decided |
+| [D141](#d141-sessionset-changes-the-history-the-prompt-the-completer-and-the-highlighter-after-new-with-the-options-of-new-decided-amended-by-d145) | Session.Set changes the history, the prompt, the completer and the highlighter after New, with the options of New | Decided. Amended by D145 |
+| [D142](#d142-without-horizontal-scroll-mode-rline-keeps-its-cursor-on-the-text-after-a-byte-above-0x7f-where-bash-does-not-decided) | Without horizontal-scroll-mode, rline keeps its cursor on the text after a byte above 0x7f, where bash does not | Decided |
+| [D143](#d143-in-one-row-the-keys-stop-at-a-newline-that-enter-put-in-as-in-bash-decided-amends-d46-and-d139) | In one row, the keys stop at a newline that Enter put in, as in bash | Decided. Amends D46 and D139 |
+| [D144](#d144-configstylesspeclanguage-gives-the-spec-of-a-capture-in-a-language-from-transitstyles-v080-decided) | config.Styles.SpecLanguage gives the spec of a capture in a language, from transit/styles v0.8.0 | Decided |
+| [D145](#d145-confighistoryoptions-always-gives-the-options-of-historysize-historyfile_size-and-historyignore-decided-amends-d101-and-d141) | config.HistoryOptions always gives the options of history.size, history.file_size and history.ignore | Decided. Amends D101 and D141 |
 
 ## Purpose
 
@@ -1022,7 +1030,7 @@ Ken settled on 2026-10-14 how far D44 reaches:
 7. readline's conventions cover keys, commands, completion and search. rline's
    renderer stays.
 
-### D46. The readline work records against readline 8.3, treats Esc as a prefix, and starts with the whole emacs command set. Decided. Amends D43.
+### D46. The readline work records against readline 8.3, treats Esc as a prefix, and starts with the whole emacs command set. Decided. Amends D43, amended by D143.
 
 Ken accepted these points on 2026-10-14, before the implementation began:
 
@@ -2165,7 +2173,7 @@ config module gives `editor.bindings` and `editor.vi` to rline this way
    line numbers.
 5. C-x C-r reads the file again, and then applies the lines again.
 
-### D101. The module github.com/xo/rline/config holds the history and editor stanzas that usql and hail share. Decided. Amended by D102 and D106.
+### D101. The module github.com/xo/rline/config holds the history and editor stanzas that usql and hail share. Decided. Amended by D102, D106 and D145.
 
 The usql session asked on 2026-11-30 that usql and hail read the `history`
 and `editor` stanzas of their `config.yaml` from one package, with the same
@@ -3008,7 +3016,7 @@ back goes. This holds only where a byte is not part of a character of
 UTF-8, so a line of UTF-8 moves as before. A terminal that does not send
 UTF-8 has one character in each byte, as before (D111).
 
-### D119. rline edits on a dumb terminal as readline does. Decided. Amends D52, D66 and D89, amended by D122, D123 and D131.
+### D119. rline edits on a dumb terminal as readline does. Decided. Amends D52, D66 and D89, amended by D122, D123, D131 and D139.
 
 hail ran the tests of bash-completion under hail, and found that rline did
 not edit when TERM was dumb. readline does edit there, and the tests of
@@ -3270,7 +3278,7 @@ item 128). This is a departure from bash (D113).
 [PORT.md](PORT.md) lists the departure. `TestAPasteIsDrawnOnceItIsAllRead`
 holds D67.
 
-### D126. horizontal-scroll-mode draws the line in one row that scrolls sideways, with escape sequences. Decided. Amended by D131 and D132.
+### D126. horizontal-scroll-mode draws the line in one row that scrolls sideways, with escape sequences. Decided. Amended by D131, D132, D138 and D139.
 
 readline's variable `horizontal-scroll-mode` makes bash draw the line in one
 row of the screen. The row scrolls sideways as the cursor moves, on any
@@ -3981,6 +3989,534 @@ reads UTF-8. Two cases are not fixed, and backlog item 150 holds them: the
 row of horizontal-scroll-mode (D126) still moves right with ESC [ C, and a
 prompt is measured one column for each byte in such a locale too.
 
+### D138. In a locale of single bytes, the row of horizontal-scroll-mode and the prompt are written again to move right, as bash does. Decided. Amends D126.
+
+D137 left two places that count one column for each byte above 0x7f in a
+locale of single bytes (backlog item 150). A terminal that reads UTF-8 shows
+the two bytes of é in one column. The two places are the row of
+horizontal-scroll-mode (D126), and a prompt that holds such bytes. Ken
+decided on 2026-12-03 to measure bash and then fix. In his words: "Measure
+bash, then fix".
+
+bash 5.3.20 was run as `bash --norc --noprofile -i` under a pseudo-terminal
+on Linux amd64 on 2026-12-03. The terminal was 20 columns wide, with
+TERM=xterm and LC_ALL=C. The inputrc file held the four meta lines of
+/etc/inputrc (`set meta-flag on`, `set input-meta on`,
+`set convert-meta off`, `set output-meta on`), with and without
+`set horizontal-scroll-mode on`. Some runs had no meta lines, and some ran
+in POSIX, in C.UTF-8, and in en_US.ISO-8859-1, which `localedef` built for
+the test. PS1 was `$ ` or `café> `, with é as the bytes C3 A9. Each step of
+keys was sent in one write. None of it was read from readline's C (D47).
+
+What bash did:
+
+1. In C, in POSIX and in Latin-1, bash moved the cursor right by writing
+   the text again. It did so in the row of horizontal-scroll-mode and
+   without the mode, in ASCII too, and with output-meta on or off. In
+   C.UTF-8 it wrote ESC [ C for each column, as D126 says.
+2. The keys "caf", C3 A9, " ok", M-b, M-b and C-e, with the mode on, made
+   bash write two backspaces, then a carriage return and `$ `, then
+   `café ok`. On a screen that reads UTF-8, the cursor ended after "ok", in
+   column 9.
+3. bash moves past the prompt by writing a carriage return and the prompt
+   again. With PS1 `café> ` and the keys 0123456789, C-a wrote a carriage
+   return and `café> `. In a short line, bash moved with backspaces and by
+   writing the text, and never with ESC [ C. So its cursor stayed on the
+   text, and the text started right after the prompt.
+4. bash counts one column for each byte of the prompt and of the line. In
+   the row of horizontal-scroll-mode the row scrolled one key early, and
+   the `>` was one column short of the end of the row.
+5. bash moves left with one backspace for each byte. A backspace over é
+   takes the cursor one column too far left on such a screen. After five
+   C-b from the end of `café ok`, the cursor was on f. The next C-f wrote
+   C3 alone over f, and the next A9. The screen then showed `caé  ok`.
+6. ESC [ n @ counts bytes too. x, é and y typed in the middle of the line
+   wrote ESC [ 4 @, and the screen kept one blank too many.
+7. A line that reaches the column that bash counts as the last wraps with a
+   space and a carriage return. On a screen that reads UTF-8 that row is
+   not full, so the carriage return went to the start of the same row, and
+   the next keys were written over the prompt.
+
+What rline does:
+
+1. In the row of horizontal-scroll-mode, on a terminal that does not send
+   UTF-8, a move right writes the columns again from the cursor, in their
+   colors. A move from the left edge writes the row up to the column. It
+   does so in ASCII too, as bash does. This amends point 5 of D126, which
+   said ESC [ C for each column. In UTF-8 nothing changes. rline writes
+   the bytes that bash wrote for points 2 to 5, so it follows bash where
+   bash's cursor goes too far left in point 5. isocline's menu and the
+   inline help below the row bring the cursor back in the same way.
+2. Without the mode, a prompt that holds a byte above 0x7f, on such a
+   terminal, is written again on each draw. rline moves past it by writing
+   it again, as bash does, and not with ESC [ n C. The same holds for the
+   prompt of a row after the first (D96), and for the continuation marker,
+   which bash does not have. A prompt that fills rows of its own is not
+   written again to move the cursor, and backlog item 152 holds it. The
+   program's output in front of the prompt (D67) is still passed with
+   ESC [ n C.
+3. rline still counts one column for each byte of the prompt and of the
+   line, as bash does in point 4.
+
+What stays different from bash:
+
+1. rline writes no ESC [ @, as D126 says, so it leaves no blank in point 6.
+2. rline ends a full row with a line break (D91), so at the wrap of point 7
+   the prompt stays on the screen.
+3. Without horizontal-scroll-mode, rline goes back with a carriage return
+   and writes the text again (D137). So a move left over é leaves its
+   cursor on the text, where bash's backspaces leave it one column too far
+   left, as in point 5. This was so before D138. Ken has not decided
+   whether rline copies bash here, and backlog item 151 holds it.
+
+`rightByText` and `dumbMove` in `dumb.go`, and `cursorTo` and `rawText` in
+`prompt.go`, carry the comments.
+`TestHorizontalScrollModeWritesTheRowToMoveRight` holds the bytes of bash
+for points 1 to 5 with the mode on. `TestThePromptIsWrittenAgainToMovePastIt`
+holds the screens of bash for a prompt with é without the mode.
+`TestOtherPromptsAreWrittenAgainToMovePastThem` and two cases of
+`TestHorizontalScrollModeShowsWhatRlineAdds` hold what bash does not have.
+
+### D139. In one row, a line that goes on starts a row of its own, as bash starts PS2. Decided. Amends D119 and D126, amended by D143.
+
+hail found on 2026-12-03 that rline v0.16.0 wrote no continuation prompt on
+a dumb terminal (backlog item 156). hail reads with `WithContinue`,
+`WithPrompt("", "")` and `SetPrompt("", "> ")`. Under a pseudo-terminal
+with TERM=dumb, PS1='test$ ', PS2='> ' and INPUTRC=/dev/null, the keys
+"if true" and Enter made bash 5.3.20 write `if true\r\n> `. They made rline
+write `if true^J`. On TERM=xterm the rows were drawn as they must be. D113
+makes bash 5.3 on Linux amd64 the oracle, and rline now does what bash does.
+
+bash 5.3.20 was run as `bash --norc --noprofile -i` under a pseudo-terminal
+on Linux amd64 on 2026-12-03, with LANG=C.UTF-8 and PS2='> '. The terminal
+was 20 or 80 columns wide. TERM was dumb with INPUTRC=/dev/null, or xterm
+with an inputrc file that held `set horizontal-scroll-mode on`. PS1 was
+`test$ `, `$ `, or `top` and `test$ ` on two lines. Each key, or each step
+of keys, was sent in one write. None of it was read from readline's C
+(D47).
+
+What bash did:
+
+1. At Enter on a line that is not finished, bash finishes the line, writes
+   a carriage return and a newline, and reads the next line after PS2. On a
+   dumb terminal it wrote `\r\n> `. With horizontal-scroll-mode it wrote
+   `\r\n`, then `ESC [?2004l`, a carriage return and `ESC [?2004h`, which
+   turn bracketed paste off and on, and then `> `.
+2. bash draws the new line in its own row, as any line in one row, with
+   PS2 as its prompt. The row scrolls at the same columns, and its margin
+   starts at the left edge of the new row. C-e, C-b, Left and Backspace
+   wrote the same bytes as in the first row.
+3. The row before stays on the screen as it was, and no key goes back to
+   it. At the start of the new row, Backspace and Left rang the bell, and
+   C-a wrote nothing.
+4. A newline typed with C-v C-j in the new row shows as ^J, as point 7 of
+   D119 says.
+5. clear-screen writes the new row again with PS2 and nothing of PS1. On a
+   dumb terminal it wrote `\r\n> a^Jb`. With horizontal-scroll-mode it wrote
+   `ESC [H`, `ESC [2J` and `> a^Jb`. A PS1 of two lines wrote no line of
+   PS1 again.
+6. With show-mode-in-prompt on, the mode string goes in front of PS2 too.
+   bash wrote `\r\n@> `.
+7. Ctrl-C in the new row wrote ^C where the cursor was, and then the
+   newline, as D122 says.
+8. When Enter, a and b came in one write with Ctrl-C after them, bash wrote
+   only ^C after `if true`, and then the newline. The terminal sent the
+   signal at once, and bash did not read Enter.
+9. The next line starts with PS1 and in a row of its own, and shows a
+   newline typed with C-v C-j as ^J.
+
+What rline does:
+
+1. In one row, Enter can put in a newline because the function of
+   `WithContinue` says that the line goes on, or because a line
+   continuation character ends the row. At the next draw, rline draws the
+   row as it ends, and writes a newline. The row starts after the newline.
+   Its prompt is the mode string and the prompt of a row after the first.
+   That prompt is what the function of `WithRowPrompt` gives (D96), or else
+   the continuation marker. The margin of the row starts at its left edge.
+   A hint goes in the new row, and a highlighted brace goes from the row
+   that ends, as D89 takes it from a finished line.
+2. `ReadLine` returns every row as one text, and the history keeps them as
+   one entry, as on any terminal.
+3. rline writes the bytes of bash for points 1 to 9. With
+   horizontal-scroll-mode it does not turn bracketed paste off and on at the
+   newline, because the line does not end. The screen is the same. For
+   point 8, rline reads Enter, a and b, and draws none of them before ^C,
+   as D122 says. That is why the newline waits for the next draw.
+4. The rows are one line for readline's commands, as `WithContinue` says
+   (D46). So C-a goes to the start of the first row, and Backspace at the
+   start of a row deletes the newline. bash cannot do this, and D113 does
+   not settle what the row shows then. Until Ken decides, the row holds the
+   whole line from its start, with ^J for each newline, as before this
+   decision. It does so while the cursor is before the newline, or when the
+   text before the newline changed. When the cursor comes back after the
+   newline and that text is as it was, the row starts after the newline
+   again. The twenty-first open question asks Ken.
+5. Enter in the middle of the row breaks the line at the cursor, as
+   `WithContinue` says. The text after the cursor goes from the row that
+   ends, and the new row starts with it. bash finishes the whole line, and
+   leaves the text after the cursor on the screen.
+6. rline puts the newline in place of a line continuation character, so the
+   `\` goes from the screen. bash leaves it there.
+
+This amends point 7 of D119, which showed every newline as ^J. It amends
+choice E of D126, which showed the rows that `WithContinue` starts as ^J,
+and did not call the function of `WithRowPrompt` in one row. A newline that
+Enter did not put in, such as one typed with C-v C-j, still shows as ^J.
+
+`breakRow`, `rowStart` and `endRow` in `dumb.go` carry the comments.
+`TestDumbTerminalContinuesLinesAsBash`, `TestOneRowContinuesLinesAsBash` and
+`TestALineThatGoesOnOnARealTerminal` hold the bytes and the screens of bash.
+`TestARowAfterANewlineThatEnterPutIn`, `TestAHintGoesToTheRowAfterTheNewline`,
+`TestABraceGoesFromTheRowThatEnterEnds` and two cases of
+`TestHorizontalScrollModeShowsWhatRlineAdds` hold what bash does not have.
+
+### D140. Session.Palette gives the colors that rline writes, and ansi.PaletteMono when color is off. Decided.
+
+The usql session asked on 2026-12-03 for a way to read the palette that
+rline found for the terminal (backlog item 154). usql colors what `\p`,
+`\sv` and `\sf` print with escape codes of its own, outside the line
+editor. Its work item W90 takes the depth of color from the terminal as
+rline finds it. Ken decided on 2026-12-03, in his words: "Session.Palette(),
+Mono when color is off".
+
+1. `Session.Palette() ansi.Palette` returns the palette in which rline
+   writes color. `newTerm` and `detectPalette` in `term.go` find it from
+   `COLORTERM`, `TERM` and the variables of some terminals. With
+   `WithTerminal`, the Terminal gives it, and it is 256 colors when the
+   Terminal does not say (D79).
+2. It is `ansi.PaletteMono` when rline writes no color. That is so with
+   `WithColor(false)`, with `NO_COLOR` set, on a dumb terminal (D119), and
+   when the output is not a terminal, such as a pipe or a file. In each case
+   the terminal of the Session has color off, and Palette reads that one
+   switch. So a new cause of no color gives Mono too.
+3. The answer is what rline itself writes. A Session that does not edit,
+   because its input is not a terminal, still writes the colors of markup
+   to an output that is a terminal. So it gives the palette that it found,
+   and not Mono. A Session with `WithTerminal` gives the palette of the
+   Terminal, or Mono when color is off.
+4. A Session that `New` did not make, such as the zero Session, gives Mono,
+   because it writes nothing.
+5. The palette does not change after `New`, so Palette is safe to call from
+   any goroutine.
+6. D61 says that a Session has no getters for what the program gave it.
+   Palette gives what rline found, and not what the program gave.
+
+`term.colors` in `term.go` carries the comment. `TestPaletteIsWhatRlineWrites`
+holds each case. For an output that is not a file, it also makes sure that
+the markup that the Session writes holds a sequence of color exactly when
+Palette is not Mono.
+`tools/mutate.sh` broke `term.colors`, `Session.Palette` and the palette
+of a Terminal in four ways on 2026-12-03, and the test failed each time.
+
+### D141. Session.Set changes the history, the prompt, the completer and the highlighter after New, with the options of New. Decided. Amended by D145.
+
+The usql session asked on 2026-12-03 for a way to change the history
+options of a Session after `New` (backlog item 155). usql's `\config` sets
+`history.size`, `history.file_size`, `history.control` and
+`history.ignore` while it runs. Those are `WithHistoryLimit`,
+`WithHistoryFileLimit`, `WithHistoryControl` and `WithHistoryFilter`. Ken
+decided on 2026-12-03, in his words: "Session.Set(opts ...Option), using
+the `With*` options". He did not say what Set does with an option that
+cannot change after `New`. He was told the rule of point 3, and did not
+object.
+
+1. `Session.Set(opts ...Option) error` applies options to a Session that
+   exists. Each option has the effect that it has in `New`.
+2. Set takes `WithHistoryFile`, `WithHistoryLimit`, `WithHistory`,
+   `WithHistoryFileLimit`, `WithHistoryControl`, `WithHistoryFilter`,
+   `WithHistoryDuplicates`, `WithManualHistory`, `WithHistoryFileMode`,
+   `WithPrompt`, `WithCompleter` and `WithHighlighter`. rline reads each of
+   these values when it uses it: when a line goes into the history, at a
+   save, at a draw or at a completion. `SetPrompt`, `SetCompleter` and
+   `SetHighlighter` already change the last three, and Set does what those
+   methods do.
+3. Set refuses every other option. It looks at every option before it
+   applies one. When it finds one that it refuses, it applies none, and
+   returns the new error `ErrNotSettable`, wrapped with the name of each
+   such option, such as "changing WithColor, WithStdout after New: not
+   settable". Many of the other options set up the terminal, the decoder or
+   the keymaps in `New`: the streams, `WithTerminal`, color, the inputrc
+   options, vi mode, the completion menu, the commands and the log. The
+   rest change how a line is drawn or edited, and were not checked one by
+   one for a change in the middle of a line. A later decision can add one
+   when a program asks for it.
+4. Set must know the name of an option and whether it takes it. So
+   `Option` is now a struct and not a function type. It holds the name, the
+   function that applies the option to the config of `New`, and the part
+   of the Session that Set changes. A program makes an Option only with the
+   With functions, because the config type is not exported, so no program
+   changes. The zero Option changes nothing, in `New` and in Set.
+5. The history follows bash where bash has the same variable. bash 5.3.20
+   ran on Linux amd64 on 2026-12-03 as `bash --norc --noprofile -c`, with
+   `set -o history` and an empty `HISTFILE`. When `HISTSIZE` went from 10
+   to 2, the history kept the two newest entries. When it went back to 10,
+   the entries did not come back. `HISTSIZE=0` emptied the history. Set
+   does the same with `WithHistoryLimit`. `New` drops the oldest entries in
+   the same way when the file holds more lines than the limit.
+6. When the limit was zero, the history held nothing and `New` read no
+   file. A limit above zero then reads the file, as `New` reads it. Without
+   that read, the next save would write only the lines typed since, because
+   rline writes the whole file from the history.
+7. `WithHistoryFile` with the name in place changes nothing. With another
+   name, the history drops what it holds and reads the new file with the
+   limit, as `New` reads it. `SetHistoryFile` still changes the name and
+   reads nothing. Set takes `WithHistoryFile` because `config.HistoryOptions`
+   gives it whenever there is a file. So usql can give Set everything that
+   `HistoryOptions` returns.
+8. The file limit, the control, the filter and the file mode apply from the
+   next line that goes in, or from the next save. `ReadLine` saves after
+   each line, and `SaveHistory` saves at once. The control and the filter do
+   not take out an entry that is in the history already, as `HISTCONTROL`
+   and `HISTIGNORE` do not in bash. In bash, an assignment to
+   `HISTFILESIZE` cuts the file at once: in the same run, with a file of
+   four lines, `HISTFILESIZE=2` left the last two lines. rline cuts the file
+   at the next save. "Known departures" in [PORT.md](PORT.md) lists this.
+9. `WithHistoryControl` in Set turns on the rule of D103, as it does in
+   `New`, so `ReadLine` then keeps every line that is not empty.
+10. Set is not safe to call while `ReadLine` runs on another goroutine. No
+    method of a Session is safe then except `RunAtPrompt` and `Palette`, and
+    `SetHistoryFile`, `SetPrompt`, `SetCompleter` and `SetHighlighter` take
+    no lock either. A program calls Set between two reads, or from the
+    function of `RunAtPrompt`, which runs on the goroutine of `ReadLine`.
+    There, a change to the history applies to the line that is read.
+11. Set returns `ErrClosed` after `Close`, as `SetVariable` does.
+
+An empty `history.size` leaves the default, so `config.HistoryOptions`
+then gives no `WithHistoryLimit`. Through Set, an empty value therefore
+keeps the value in place, and does not go back to the default. The same
+holds for `history.file_size` and `history.ignore`. Backlog item 158 holds
+this for the config module.
+
+`Set` and `settings` in `rline.go`, and `configure` and `setLimit` in
+`history.go`, carry the comments. `TestSetTakesTheOptionsOfD141` holds the
+list of point 2, and `TestEveryOptionIsNamedForItsFunction` the names of
+point 4. `TestSetChangesNothingWhenItRefuses` holds point 3,
+`TestSetChangesTheHistoryAsNewDoes` point 1 for each history option,
+`TestSetLowersTheLimitAsBash` point 5, `TestSetTurnsTheHistoryOnWithItsFile`
+point 6, `TestSetReadsAnotherHistoryFile` point 7,
+`TestSetChangesThePromptTheCompleterAndTheHighlighter` the last three
+options, and `TestSetFromRunAtPrompt` point 10 under `go test -race`.
+`TestSetKeepsWhatItIsNotGiven` holds that Set changes only the settings of
+the options that it is given, and `TestSetChangesTheKeysWhileALineIsRead`
+that a lower limit reaches the keys of the line that is read.
+`tools/mutate.sh` broke `Set`, `settings`, `configure`, `setLimit` and the
+names of the options in 37 ways on 2026-12-03, and a test failed each time.
+The tests of D99 hold `configure`, which `New` uses too.
+
+### D142. Without horizontal-scroll-mode, rline keeps its cursor on the text after a byte above 0x7f, where bash does not. Decided.
+
+D138 measured bash 5.3 in a locale whose characters are one byte each. In
+point 5 of what bash did, bash moves left with one backspace for each byte.
+A terminal that reads UTF-8 shows the two bytes of é in one column, so a
+backspace over é takes bash's cursor one column too far left. After five
+C-b from the end of `café ok`, the cursor was on f. The next C-f wrote C3
+alone over f, and the next wrote A9. The screen then showed `caé  ok`.
+Without horizontal-scroll-mode, rline goes back with a carriage return and
+writes the text again (D137), so its cursor stays on the text. D113 makes
+bash the oracle, and point 3 of what stays different from bash in D138 left
+the choice to Ken (backlog item 151).
+
+Ken decided on 2026-12-03, in his words: "Keep rline's cursor right".
+
+1. rline keeps what D137 does, and the code does not change.
+2. This departs from bash, not from the C. "Known departures" in
+   [PORT.md](PORT.md) lists it with the bytes that bash writes. Backlog
+   item 151 is done.
+3. With horizontal-scroll-mode, rline still writes the bytes of bash, as
+   point 1 of what rline does in D138 says. This decision does not change
+   that row.
+
+`cursorTo` in `prompt.go` carries the comment.
+`TestTheCursorFollowsTheTerminalAfterARawByte` holds the cursor of rline,
+as D137 says. `tools/mutate.sh` made `cursorTo` move with ESC [ n C after
+such a byte on 2026-12-03, and the test failed.
+
+### D143. In one row, the keys stop at a newline that Enter put in, as in bash. Decided. Amends D46 and D139.
+
+D139 starts a row of its own in one row, on a dumb terminal or with
+horizontal-scroll-mode, when Enter puts in a newline because the line goes
+on. In rline the rows were still one line for readline's commands (D46), so
+C-a, Left, Backspace and other keys went back before the newline. bash
+finishes the line at Enter, and no key goes back to it. Point 4 of what
+rline does in D139 asked Ken what the row shows then, in the twenty-first
+open question (backlog item 157). Ken decided on 2026-12-03, in his words:
+"Keys stop at the newline, as bash".
+
+bash 5.3.20 was run as for D139, as `bash --norc --noprofile -i` under a
+pseudo-terminal on Linux amd64 on 2026-12-03. TERM was dumb with
+INPUTRC=/dev/null, or xterm with an inputrc file that held
+`set horizontal-scroll-mode on`. LANG was C.UTF-8, PS1 was `$ `, PS2 was
+`> `, and the terminal was 20 or 40 columns wide. Each step of keys was sent
+in one write, 400 ms after the step before. The keys came after `if true`
+and Enter, which started the row. None of it was read from readline's C
+(D47).
+
+What bash did:
+
+1. At the start of the row, C-b, Left, Backspace, C-h, C-w, C-u,
+   C-x Backspace, C-t, M-t, undo and revert-line rang the bell. C-a, Home,
+   M-b and M-Backspace wrote nothing. With `ab` in the row and the cursor at
+   its start, the same keys did the same. Both ways of drawing wrote the
+   same bytes.
+2. The kill ring stayed. After C-w killed `foo` on the line before, C-y in
+   the row put in `foo`. Undo took the yank back, and the next undo rang the
+   bell. revert-line took back what was typed in the row, and the next one
+   rang the bell.
+3. The history keys and the searches changed the row only. M-< showed
+   `> echo one`, and C-n `> echo two`. C-r showed
+   `(reverse-i-search)` in place of PS2, and C-g brought back the row as it
+   was. M-> brought back the row as it was typed.
+4. bash put `if true` in its own history when it read that line. So C-p in
+   the row showed `if true` before the lines that came before it, M-. took
+   `true` from it, and C-r found it.
+5. Completion saw the row only. After `echo "x` and Enter, `al` completed to
+   `alp` as a word with no quote. After `echo al\` and Enter, `p` completed
+   to `pine.txt`. A list of completions went below the row, and the row was
+   written again after it with PS2. A command of `bind -x` saw only the row
+   in READLINE_LINE and READLINE_POINT.
+6. In vi mode, the row started in insert mode. In command mode at the
+   start of the row, h, b, B and Backspace rang the bell. When overwrite
+   mode was on at Enter, a character typed in the row went in before the
+   text.
+7. Ctrl-D on an empty row gave bash the end of the input. bash wrote its
+   syntax error and exited. readline wrote nothing for it on a dumb terminal.
+   With horizontal-scroll-mode it turned bracketed paste off and wrote a
+   newline.
+8. On the first line too, revert-line rang the bell when it had nothing to
+   take back, and b and B rang the bell at the start of the line in vi
+   command mode. vi-backward-word and vi-backward-bigword, bound to keys of
+   their own, rang none.
+
+What rline does:
+
+1. In one row, when Enter puts in a newline because the line goes on, the
+   readline line starts again with the text after the newline, as readline
+   starts the next line. The cursor and the mark go to its start, the undo
+   list is empty, the history walk starts again at the new line, overwrite
+   mode is off, and vi mode is in insert mode. The kill ring and everything
+   else stay. The text before the newline stays in the editor only, and no
+   key reaches it. So each key does at the start of the row what it does at
+   the start of a line, and rline writes the bytes of bash for points 1, 2,
+   3, 5 and 6, and for point 7 on a dumb terminal.
+2. The completer gets the row as its line, as bash's completion gets it.
+   isocline's menu and a hint ask about the row too, and a completion that
+   would take away text before the row is dropped. A Command sees the row in
+   `Line.Text` and `Line.Cursor`, as `bind -x` sees READLINE_LINE.
+3. Ctrl-D on an empty row ends the input: `ReadLine` returns io.EOF, as on
+   an empty line. With horizontal-scroll-mode rline does there what it does
+   at the end of the input on the first line.
+4. `ReadLine` returns every row as one text, and the history keeps them as
+   one entry, as D139 says. The function of `WithContinue`, the highlighter
+   and the prompt of each row still see the whole line.
+5. The history of rline holds only finished lines. So C-p in the row finds
+   the newest finished line, and M-. takes its last word. bash finds the
+   line before the newline first, as point 4 says. D113 does not settle
+   whether rline puts in its history what bash, the shell, puts in its own
+   while it reads a line that goes on. The twenty-second open question asks
+   Ken, and backlog item 159 waits on the answer.
+6. For point 8, revert-line rings the bell when it has nothing to take
+   back, and b and B ring the bell at the start of the line in vi command
+   mode, on every line and in every mode. Before, rline rang none.
+7. A terminal that draws rows is unchanged. Its rows are one line for the
+   keys, as point 8 of D46 says.
+8. The row no longer shows the whole line from its start with ^J for each
+   newline, as point 4 of what rline does in D139 had it until Ken decided.
+   No case reaches that any more. The readline line holds only the row, and
+   what rline changes in the editor itself, brace insertion, a hint and a
+   completion from isocline's menu, is at the cursor or after it, in the
+   row.
+
+This amends point 8 of D46 in one row, and point 4 of what rline does in
+D139.
+
+`breakRow` in `dumb.go`, `Restart` in `internal/readline/line.go`, and
+`showLine`, `handLine`, `rowInput` and `generateInRow` in `bind.go` carry
+the comments. `TestKeysStopAtTheNewlineAsBash` holds the bytes and the
+screens of bash for points 1 to 6 in both ways of drawing.
+`TestTheRowIsTheLineAfterANewline` holds what the completer and a Command
+see, the history keys, undo and Ctrl-D, and that a terminal that draws rows
+does as before. `TestACompletionStopsAtTheNewline` holds isocline's menu and
+a hint, and `TestRestartStartsTheNextLine` what `Restart` keeps and starts
+again. `tools/mutate.sh` broke `breakRow`, `Restart`, `showLine`,
+`rowInput`, `generateInRow`, each place that asks the completer, the region,
+the prompt of a search, Ctrl-D, Ctrl-C, the list typed ahead, revert-line
+and vi-prev-word in 26 ways on 2026-12-03, and a test failed each time.
+
+### D144. config.Styles.SpecLanguage gives the spec of a capture in a language, from transit/styles v0.8.0. Decided.
+
+The usql session asked on 2026-12-03, for its work item W90, for a lookup
+in `config.Styles` that knows the language of a capture (backlog item 153).
+transit/styles v0.8.0 added `Style.LookupLanguage(capture, language)`. A
+style can then give one language its own colors. onedark has entries such
+as `keyword.postgres`, and `Spec` calls `Lookup`, which never tries them.
+Ken decided on 2026-12-03, in his words: "Accept as proposed".
+
+1. `Styles.SpecLanguage(capture, language string) string` returns the spec
+   of the style of rline that draws the capture in the language, or "" for
+   one that has no color.
+2. The entry of `editor.styles` wins, as `Spec` finds it: the entry for the
+   whole capture name, and then the entry for its longest prefix by dots.
+   The language plays no part in it. So a name such as `keyword.postgres` in
+   `editor.styles` colors only the capture of that name, as with `Spec`.
+3. Else the style gives the entry, from `LookupLanguage`, and it is written
+   as `Spec` writes the entry of `Lookup`. `LookupLanguage` tries the
+   capture name and each shorter form of it with the language first, and
+   then without it: for `keyword.operator` in `postgres`, it tries
+   `keyword.operator.postgres`, `keyword.postgres`, `keyword.operator` and
+   `keyword`. With no language, it is `Lookup`, so `SpecLanguage` with no
+   language is `Spec`.
+4. `config/go.mod` requires `github.com/xo/transit/styles` v0.8.0, where it
+   required v0.7.11. `go mod tidy` changed nothing else.
+
+`Spec`, `SpecLanguage` and `override` in `config/style.go` carry the
+comments. `TestSpecLanguageFindsTheEntryOfALanguage` holds each point with
+the bundled onedark of v0.8.0. `tools/mutate.sh` broke `SpecLanguage` and
+`override` in five ways on 2026-12-03, and the test failed each time.
+
+### D145. config.HistoryOptions always gives the options of history.size, history.file_size and history.ignore. Decided. Amends D101 and D141.
+
+Point 3 of D101 says that an empty `history.size` or `history.file_size`
+leaves the default, and `HistoryOptions` gave no option for it, nor for an
+empty `history.ignore`. `New` then kept its default. Through `Session.Set`
+(D141), an empty value kept the value in place, and did not go back to the
+default. usql's `\config` can empty such a key while usql runs (backlog
+item 158). Ken decided on 2026-12-03, in his words: "Always give the three
+options".
+
+1. `HistoryOptions` always gives `rline.WithHistoryLimit`,
+   `rline.WithHistoryFileLimit` and `rline.WithHistoryFilter`.
+2. An empty `history.size` gives `WithHistoryLimit(rline.DefaultHistoryEntries)`.
+   An empty `history.file_size` gives
+   `WithHistoryFileLimit(rline.NoHistoryLimit)`. An empty `history.ignore`
+   gives `WithHistoryFilter(nil)`, which is no filter. These are the
+   defaults of `New` in rline v0.16.0, which exports both constants. So
+   `New` does with an empty value what it did with no option, and `Set`
+   goes back to the default.
+3. A value that is not a number gives a warning, as point 7 of D101 says,
+   and the default, as an empty value does.
+4. The three options win over the same options that come before them, as
+   `WithHistoryDuplicates` and `WithHistoryControl` already do, which
+   `HistoryOptions` always gives. A program that gives its own
+   `WithHistoryLimit` before the options of the module now gets the
+   default of rline for an empty `history.size`, where it kept its own
+   before. A program that turns the history off with `WithHistory(false)`
+   before them turns it on again, because `WithHistoryLimit` sets the
+   limit. [USQL.md](USQL.md) tells usql to put the options of the module
+   after its own. A program that wants a value of its own for one of the
+   three gives its option after those of the module, because the last
+   option wins.
+5. The module still requires the released rline v0.16.0, with no replace
+   directive. It uses nothing that is only in the rline beside it.
+
+`HistoryOptions` in `config/history.go` carries the comment.
+`TestAnEmptyValueGivesTheDefault` holds points 1 to 3, over options that
+come before the options of the module, as `Set` gets them after `New`.
+`TestHistorySizeIsACount`, `TestHistoryFileSizeIsACount` and
+`TestHistoryIgnoreMatchesAsBash` hold the values that are not empty.
+`tools/mutate.sh` broke `HistoryOptions` in six ways on 2026-12-03, and a
+test failed each time.
+
 ## Open questions for Ken
 
 The first eight came from the old plan, in its words. The rest were found
@@ -4014,6 +4550,8 @@ Ken answered most of them on 2026-10-30:
 - The twentieth is answered by D132. Ken chose on 2026-12-01 to keep the
   row of horizontal-scroll-mode one column narrower than the terminal
   after a resize.
+- The twenty-first is answered by D143. Ken chose on 2026-12-03 that the
+  keys stop at the newline in one row, as in bash.
 
 First, does `rline` adopt `github.com/xo/terminfo`? isocline contains no
 terminfo code. `term.c` reads the `TERM`, `COLORTERM`, `NO_COLOR`,
@@ -4180,3 +4718,29 @@ goes in the last column. rline keeps one column less, as bash does on a
 dumb terminal, because a terminal that wraps at once after its last column
 moves the cursor to the next row there. D126 holds what bash did, and
 backlog item 138 waits on the answer.
+
+Twenty-first, what does the row show in one row when the cursor goes back
+before a newline that Enter put in because the line goes on? bash finishes
+the line at Enter, and no key goes back to it: Backspace and Left ring the
+bell at the start of the new row. In rline the rows are one line (D46), and
+the screen cannot show the row above the cursor again. Until Ken decides,
+the row holds the whole line from its start, with ^J for each newline, as
+before D139. One choice is to keep this. Another is that the row shows the
+row of the line that the cursor is in, with its own prompt. A third is that
+the keys stop at the newline in one row, as in bash. D139 holds what bash
+did, and backlog item 157 waits on the answer.
+
+Twenty-second, does rline put in its history the rows of a line that goes
+on, while the line is read, as bash does? bash puts each line that it reads
+in its history at once, also a line that is not finished. So in the row
+after PS2, previous-history finds the line before the newline first, M-.
+takes its last word, and C-r finds it. rline puts a line in its history when
+`ReadLine` returns it, so the history keys in the row find only finished
+lines. D113 makes bash the oracle, but this is what bash, the shell, does
+with its history, and not what readline does. readline's manual leaves it
+to the program that calls readline to put a line in the history, with
+add_history. bash also joins the lines of the entry in its own way, which depends on the
+grammar of the shell. One choice is to keep the history as it is. Another
+is that the history walk of a row finds the rows before it as one entry
+first, as the text up to the newline. D143 holds what bash did, and backlog
+item 159 waits on the answer.

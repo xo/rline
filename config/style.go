@@ -156,26 +156,51 @@ func (s *Styles) Define(d interface{ DefineStyle(name, spec string) }) {
 // name wins, and then the entry for its longest prefix by dots, and then
 // the style, as Lookup of transit tries the names.
 func (s *Styles) Spec(capture string) string {
-	name := capture
-	for {
-		if v, ok := s.overrides[name]; ok {
-			if e, err := styles.ParseEntry(v); err == nil {
-				return entrySpec(e)
-			}
-			// Not a style string of transit, so the spec of a style of
-			// rline.
-			return v
-		}
-		i := strings.LastIndexByte(name, '.')
-		if i < 0 {
-			break
-		}
-		name = name[:i]
+	if spec, ok := s.override(capture); ok {
+		return spec
 	}
 	if s.Style == nil {
 		return ""
 	}
 	return entrySpec(s.Style.Lookup(capture))
+}
+
+// SpecLanguage returns the spec of the style of rline that draws the capture
+// in a language, such as "keyword" in "postgres", or "" for one that has no
+// color. The entry of editor.styles wins, as Spec finds it, without the
+// language. Then the style gives the entry, as LookupLanguage of transit
+// tries the names: an entry for the language, such as "keyword.postgres",
+// wins over "keyword". With no language, it is Spec (rline D144).
+func (s *Styles) SpecLanguage(capture, language string) string {
+	if spec, ok := s.override(capture); ok {
+		return spec
+	}
+	if s.Style == nil {
+		return ""
+	}
+	return entrySpec(s.Style.LookupLanguage(capture, language))
+}
+
+// override returns the spec that editor.styles gives the capture, and
+// reports whether it gives one: the entry for the whole name, or else the
+// entry for its longest prefix by dots.
+func (s *Styles) override(capture string) (string, bool) {
+	name := capture
+	for {
+		if v, ok := s.overrides[name]; ok {
+			if e, err := styles.ParseEntry(v); err == nil {
+				return entrySpec(e), true
+			}
+			// Not a style string of transit, so the spec of a style of
+			// rline.
+			return v, true
+		}
+		i := strings.LastIndexByte(name, '.')
+		if i < 0 {
+			return "", false
+		}
+		name = name[:i]
+	}
 }
 
 // entrySpec returns the spec of the style of rline that draws the entry e:

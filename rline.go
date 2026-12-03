@@ -69,6 +69,7 @@ import (
 	"sync/atomic"
 	"time"
 
+	"github.com/xo/rline/ansi"
 	"github.com/xo/rline/internal/editor"
 	"github.com/xo/rline/internal/text"
 	"github.com/xo/rline/key"
@@ -148,6 +149,10 @@ const (
 	// value or the line holds a line break, which no line of an inputrc file
 	// can hold (D76, D77).
 	ErrInvalidValue Error = "invalid value"
+
+	// ErrNotSettable is returned by Set when it is given an option that
+	// cannot change after New, such as WithStdout (D141).
+	ErrNotSettable Error = "not settable"
 
 	// errNotATerminal is returned when the file descriptor a Session was
 	// given is not a terminal, which is how a program reading a pipe or a
@@ -365,8 +370,49 @@ type config struct {
 	wrapMark bool
 }
 
-// Option changes a setting on a Session being made.
-type Option func(*config)
+// Option changes a setting of a Session. New takes every Option. Set takes
+// the options that can change after New, and its documentation lists them
+// (D141). The zero Option changes nothing.
+type Option struct {
+	// name is the name of the function that made the Option, which an error
+	// of Set names.
+	name string
+
+	// apply changes the setting in the config that New and Set read.
+	apply func(*config)
+
+	// part is the part of the Session that Set changes for the Option.
+	// Zero says that the setting cannot change after New.
+	part settable
+}
+
+// settable names a part of a Session that Set can change after New (D141).
+// The values combine with |.
+type settable uint8
+
+// The parts of a Session that Set can change.
+const (
+	// setHistory is the history: its limits, which lines it leaves out,
+	// the mode of a new file, and whether ReadLine adds lines.
+	setHistory settable = 1 << iota
+	// setPrompt is the marker after the prompt and the continuation marker.
+	setPrompt
+	// setCompleter is the completer.
+	setCompleter
+	// setHighlighter is the highlighter.
+	setHighlighter
+)
+
+// option returns an Option called name that New takes and Set refuses.
+func option(name string, apply func(*config)) Option {
+	return Option{name: name, apply: apply}
+}
+
+// settableOption returns an Option called name that Set takes too, and that
+// changes part of the Session there.
+func settableOption(name string, part settable, apply func(*config)) Option {
+	return Option{name: name, apply: apply, part: part}
+}
 
 // WithStdout writes to stdout rather than to os.Stdout.
 //
@@ -378,7 +424,7 @@ type Option func(*config)
 // New to Close, as it must for what rline writes. Close puts back the mode
 // that the console had.
 func WithStdout(stdout io.Writer) Option {
-	return func(c *config) { c.stdout = stdout }
+	return option("WithStdout", func(c *config) { c.stdout = stdout })
 }
 
 // WithStderr sends the program's errors to stderr rather than to os.Stderr.
@@ -394,7 +440,7 @@ func WithStdout(stdout io.Writer) Option {
 // each one. Writing to os.Stderr directly does not, and the two streams then
 // interleave however the operating system happens to buffer them.
 func WithStderr(stderr io.Writer) Option {
-	return func(c *config) { c.stderr = stderr }
+	return option("WithStderr", func(c *config) { c.stderr = stderr })
 }
 
 // WithStdin reads keys from stdin rather than from os.Stdin.
@@ -413,14 +459,14 @@ func WithStderr(stderr io.Writer) Option {
 //
 // A caller holding a bare descriptor can make one with os.NewFile.
 func WithStdin(stdin io.Reader) Option {
-	return func(c *config) {
+	return option("WithStdin", func(c *config) {
 		c.stdin = stdin
 		// An anonymous interface rather than a check for *os.File, so that a
 		// wrapper which keeps the descriptor works too.
 		if f, ok := stdin.(interface{ Fd() uintptr }); ok {
 			c.inFd = int(f.Fd())
 		}
-	}
+	})
 }
 
 // WithPrompt sets the marker written after the prompt text, and the one used
@@ -431,13 +477,13 @@ func WithStdin(stdin io.Reader) Option {
 // one line, and the marker is what is drawn after it, so a prompt text of
 // "sql" and a marker of "> " are shown as "sql> ".
 func WithPrompt(marker, continuation string) Option {
-	return func(c *config) {
+	return settableOption("WithPrompt", setPrompt, func(c *config) {
 		c.promptMarker = marker
 		c.cpromptMarker = continuation
 		if continuation == "" {
 			c.cpromptMarker = marker
 		}
-	}
+	})
 }
 
 // WithTerminal reads keys from terminal and draws on it, in place of standard
@@ -446,7 +492,7 @@ func WithPrompt(marker, continuation string) Option {
 // lines on it whatever $TERM says, takes no terminfo entry, and reads it as
 // UTF-8. WithStdin and WithStdout are not used when it is set.
 func WithTerminal(terminal Terminal) Option {
-	return func(c *config) { c.terminal = terminal }
+	return option("WithTerminal", func(c *config) { c.terminal = terminal })
 }
 
 // WithWrapMark draws a mark at the end of a row that filled the terminal, so
@@ -457,13 +503,13 @@ func WithTerminal(terminal Terminal) Option {
 // left edge with no continuation marker. With WithMultilineIndent(false) and
 // empty markers, a long line then looks as it does in bash (D86, D91).
 func WithWrapMark(wrapMark bool) Option {
-	return func(c *config) { c.wrapMark = wrapMark }
+	return option("WithWrapMark", func(c *config) { c.wrapMark = wrapMark })
 }
 
 // WithHistoryFile keeps the history in the named file, so that it outlives
 // the program. An empty name keeps it only while the program runs.
 func WithHistoryFile(name string) Option {
-	return func(c *config) { c.historyFile = name }
+	return settableOption("WithHistoryFile", setHistory, func(c *config) { c.historyFile = name })
 }
 
 // WithHistoryFileMode sets the permission a history file is created with,
@@ -472,7 +518,7 @@ func WithHistoryFile(name string) Option {
 // The umask still applies and can only narrow it, and an existing file keeps
 // the mode it already has.
 func WithHistoryFileMode(historyFileMode fs.FileMode) Option {
-	return func(c *config) { c.historyFileMode = historyFileMode }
+	return settableOption("WithHistoryFileMode", setHistory, func(c *config) { c.historyFileMode = historyFileMode })
 }
 
 // WithHistoryLimit holds at most n entries. A limit of zero or less turns the
@@ -480,7 +526,7 @@ func WithHistoryFileMode(historyFileMode fs.FileMode) Option {
 // nothing to walk through. NoHistoryLimit holds every entry, as a negative
 // HISTSIZE does in bash (D99).
 func WithHistoryLimit(historyLimit int) Option {
-	return func(c *config) { c.historyLimit = max(historyLimit, 0) }
+	return settableOption("WithHistoryLimit", setHistory, func(c *config) { c.historyLimit = max(historyLimit, 0) })
 }
 
 // WithHistoryFileLimit writes at most the newest n entries to the history
@@ -492,7 +538,7 @@ func WithHistoryLimit(historyLimit int) Option {
 // from the history. A limit above the one of WithHistoryLimit changes
 // nothing.
 func WithHistoryFileLimit(historyFileLimit int) Option {
-	return func(c *config) { c.historyFileLimit = max(historyFileLimit, 0) }
+	return settableOption("WithHistoryFileLimit", setHistory, func(c *config) { c.historyFileLimit = max(historyFileLimit, 0) })
 }
 
 // WithHistoryControl leaves lines out of the history as HISTCONTROL does in
@@ -510,7 +556,7 @@ func WithHistoryFileLimit(historyFileLimit int) Option {
 // WithHistoryDuplicates(true) too, so that a line that is already in the
 // history stays there unless the control says otherwise.
 func WithHistoryControl(historyControl HistoryControl) Option {
-	return func(c *config) { c.historyControl, c.historyControlGiven = historyControl, true }
+	return settableOption("WithHistoryControl", setHistory, func(c *config) { c.historyControl, c.historyControlGiven = historyControl, true })
 }
 
 // WithHistoryFilter asks historyFilter about each line before it goes into
@@ -520,7 +566,7 @@ func WithHistoryControl(historyControl HistoryControl) Option {
 // The line goes in when historyFilter returns true. It applies where
 // WithHistoryControl applies.
 func WithHistoryFilter(historyFilter func(line, previous string) bool) Option {
-	return func(c *config) { c.historyFilter = historyFilter }
+	return settableOption("WithHistoryFilter", setHistory, func(c *config) { c.historyFilter = historyFilter })
 }
 
 // WithHistoryDuplicates keeps every copy of a line in the history, as
@@ -528,7 +574,7 @@ func WithHistoryFilter(historyFilter func(line, previous string) bool) Option {
 // the end, and its earlier copy goes, so that Up does not show it twice
 // (D72).
 func WithHistoryDuplicates(historyDuplicates bool) Option {
-	return func(c *config) { c.historyDuplicates = historyDuplicates }
+	return settableOption("WithHistoryDuplicates", setHistory, func(c *config) { c.historyDuplicates = historyDuplicates })
 }
 
 // WithManualHistory leaves the history to the program, as readline does.
@@ -541,13 +587,13 @@ func WithHistoryDuplicates(historyDuplicates bool) Option {
 // program adds is in the file after the next line is read, or after
 // SaveHistory.
 func WithManualHistory(manualHistory bool) Option {
-	return func(c *config) { c.manualHistory = manualHistory }
+	return settableOption("WithManualHistory", setHistory, func(c *config) { c.manualHistory = manualHistory })
 }
 
 // WithHistory turns the history on or off, keeping whatever file and limit
 // were set.
 func WithHistory(enabled bool) Option {
-	return func(c *config) {
+	return settableOption("WithHistory", setHistory, func(c *config) {
 		if enabled {
 			if c.historyLimit <= 0 {
 				c.historyLimit = DefaultHistoryEntries
@@ -555,17 +601,17 @@ func WithHistory(enabled bool) Option {
 			return
 		}
 		c.historyLimit = 0
-	}
+	})
 }
 
 // WithHighlighter marks up each line as it is typed.
 func WithHighlighter(highlighter Highlighter) Option {
-	return func(c *config) { c.highlighter = highlighter }
+	return settableOption("WithHighlighter", setHighlighter, func(c *config) { c.highlighter = highlighter })
 }
 
 // WithCompleter offers completions for the word at the cursor.
 func WithCompleter(completer Completer) Option {
-	return func(c *config) { c.completer = completer }
+	return settableOption("WithCompleter", setCompleter, func(c *config) { c.completer = completer })
 }
 
 // WithContinue decides whether Enter finishes the line or starts another row
@@ -576,14 +622,18 @@ func WithCompleter(completer Completer) Option {
 // how a prompt keeps reading until a statement is closed, and it keeps the
 // whole statement in one buffer, which is handed back at once. readline's
 // commands treat the rows as one line: Ctrl-A goes to the start of the
-// statement, and Up puts an earlier statement in its place (D46).
+// statement, and Up puts an earlier statement in its place (D46). In one row,
+// on a dumb terminal or with horizontal-scroll-mode, the keys stop at the
+// newline instead, as bash's keys stop at the start of the line after PS2: no
+// key goes back before it, and the completer and a Command see only the row
+// after it (D143).
 //
 // Enter and Ctrl-J both run readline's accept-line. When cont answers true,
 // the line breaks at the cursor, wherever the cursor is.
 //
 // Without this, Enter always finishes the line.
 func WithContinue(cont func(text string) bool) Option {
-	return func(c *config) { c.cont = cont }
+	return option("WithContinue", func(c *config) { c.cont = cont })
 }
 
 // WithRowPrompt gives each row that starts after a newline its own prompt,
@@ -600,34 +650,34 @@ func WithContinue(cont func(text string) bool) Option {
 // a narrower prompt is padded on the left, as the continuation marker is. So
 // when a longer prompt appears, the rows above it move to the right.
 func WithRowPrompt(rowPrompt func(before string) string) Option {
-	return func(c *config) { c.rowPrompt = rowPrompt }
+	return option("WithRowPrompt", func(c *config) { c.rowPrompt = rowPrompt })
 }
 
 // WithColor writes color when the terminal supports it. Turning it off writes
 // none, whatever the terminal supports.
 func WithColor(color bool) Option {
-	return func(c *config) { c.color = color }
+	return option("WithColor", func(c *config) { c.color = color })
 }
 
 // WithBeep beeps where the editor would. Turning it off stays quiet.
 func WithBeep(beep bool) Option {
-	return func(c *config) { c.beep = beep }
+	return option("WithBeep", func(c *config) { c.beep = beep })
 }
 
 // WithMultiline allows line breaks inside one line. Turning it off refuses
 // them, so a line is always one row.
 func WithMultiline(multiline bool) Option {
-	return func(c *config) { c.multiline = multiline }
+	return option("WithMultiline", func(c *config) { c.multiline = multiline })
 }
 
 // WithBraceMatching highlights the partner of the brace at the cursor.
 func WithBraceMatching(braceMatching bool) Option {
-	return func(c *config) { c.braceMatching = braceMatching }
+	return option("WithBraceMatching", func(c *config) { c.braceMatching = braceMatching })
 }
 
 // WithBraceInsertion closes a brace automatically when one is typed.
 func WithBraceInsertion(autoPair bool) Option {
-	return func(c *config) { c.opts.AutoPair = autoPair }
+	return option("WithBraceInsertion", func(c *config) { c.opts.AutoPair = autoPair })
 }
 
 // WithUserInputrc reads the user's inputrc file, as GNU readline does. When
@@ -640,7 +690,7 @@ func WithBraceInsertion(autoPair bool) Option {
 // that rline cannot parse, and what in the file rline does not support
 // (D108).
 func WithUserInputrc(userInputrc bool) Option {
-	return func(c *config) { c.userInputrc = userInputrc }
+	return option("WithUserInputrc", func(c *config) { c.userInputrc = userInputrc })
 }
 
 // WithInputrcFile reads the named inputrc file in place of the user's.
@@ -648,7 +698,7 @@ func WithUserInputrc(userInputrc bool) Option {
 // cannot parse, with the name of the file and the number of the line, and
 // what in it rline does not support (D104, D108).
 func WithInputrcFile(inputrcFile string) Option {
-	return func(c *config) { c.inputrcFile = inputrcFile }
+	return option("WithInputrcFile", func(c *config) { c.inputrcFile = inputrcFile })
 }
 
 // WithInputrcLines applies the lines of an inputrc file after the inputrc
@@ -660,38 +710,38 @@ func WithInputrcFile(inputrcFile string) Option {
 // (D104), and what in the lines rline does not support. C-x C-r applies them
 // again after the file.
 func WithInputrcLines(inputrcLines []string) Option {
-	return func(c *config) { c.inputrcLines = slices.Clone(inputrcLines) }
+	return option("WithInputrcLines", func(c *config) { c.inputrcLines = slices.Clone(inputrcLines) })
 }
 
 // WithViMode edits as vi does, starting each line in insert mode, as
 // "set editing-mode vi" does in an inputrc file. The user's inputrc, read
 // with WithUserInputrc, can set the mode back (D41).
 func WithViMode(viMode bool) Option {
-	return func(c *config) { c.viMode = viMode }
+	return option("WithViMode", func(c *config) { c.viMode = viMode })
 }
 
 // WithAppName sets the name of the program that $if tests in an inputrc
 // file, as readline's rl_readline_name does. It is DefaultAppName unless the
 // program sets it.
 func WithAppName(appName string) Option {
-	return func(c *config) { c.appName = appName }
+	return option("WithAppName", func(c *config) { c.appName = appName })
 }
 
 // WithHints shows the rest of the only completion that fits, in grey after
 // the cursor.
 func WithHints(hints bool) Option {
-	return func(c *config) { c.hints = hints }
+	return option("WithHints", func(c *config) { c.hints = hints })
 }
 
 // WithInlineHelp shows the short reminder below the line while searching the
 // history.
 func WithInlineHelp(inlineHelp bool) Option {
-	return func(c *config) { c.inlineHelp = inlineHelp }
+	return option("WithInlineHelp", func(c *config) { c.inlineHelp = inlineHelp })
 }
 
 // WithMultilineIndent lines the rows after the first up under the prompt.
 func WithMultilineIndent(multilineIndent bool) Option {
-	return func(c *config) { c.multilineIndent = multilineIndent }
+	return option("WithMultilineIndent", func(c *config) { c.multilineIndent = multilineIndent })
 }
 
 // WithKeepInterrupted changes nothing. A line that Ctrl-C gives up always
@@ -703,7 +753,7 @@ func WithMultilineIndent(multilineIndent bool) Option {
 // Deprecated: rline keeps the line by default, and this option has no
 // effect.
 func WithKeepInterrupted(bool) Option {
-	return func(*config) {}
+	return option("WithKeepInterrupted", func(*config) {})
 }
 
 // WithManualInterruptNewline leaves the newline after a line that Ctrl-C
@@ -724,7 +774,7 @@ func WithKeepInterrupted(bool) Option {
 // Without this option, ReadLine writes the newline itself, as before
 // (D121).
 func WithManualInterruptNewline(manualInterruptNewline bool) Option {
-	return func(c *config) { c.manualInterruptNewline = manualInterruptNewline }
+	return option("WithManualInterruptNewline", func(c *config) { c.manualInterruptNewline = manualInterruptNewline })
 }
 
 // WithCompletionMenu binds Tab to rline-menu-complete, which completes as
@@ -736,30 +786,30 @@ func WithManualInterruptNewline(manualInterruptNewline bool) Option {
 // as GNU readline's does. The user's inputrc, read with WithUserInputrc, can
 // bind Tab to something else (D51).
 func WithCompletionMenu(completionMenu bool) Option {
-	return func(c *config) { c.completionMenu = completionMenu }
+	return option("WithCompletionMenu", func(c *config) { c.completionMenu = completionMenu })
 }
 
 // WithAutoTab keeps completing while there is only one answer. A completion
 // that its Suffix ended is not completed again (D133).
 func WithAutoTab(autoTab bool) Option {
-	return func(c *config) { c.autoTab = autoTab }
+	return option("WithAutoTab", func(c *config) { c.autoTab = autoTab })
 }
 
 // WithHintDelay waits d before showing a hint. Zero shows it at once.
 func WithHintDelay(hintDelay time.Duration) Option {
-	return func(c *config) { c.hintDelay = hintDelay }
+	return option("WithHintDelay", func(c *config) { c.hintDelay = hintDelay })
 }
 
 // WithMatchPairs sets the pairs whose partner is highlighted, written one
 // after another such as "()[]{}".
 func WithMatchPairs(matchPairs string) Option {
-	return func(c *config) { c.opts.MatchPairs = matchPairs }
+	return option("WithMatchPairs", func(c *config) { c.opts.MatchPairs = matchPairs })
 }
 
 // WithAutoPairs sets the pairs that close themselves when typed, which may
 // include quotes as the default set does.
 func WithAutoPairs(autoPairs string) Option {
-	return func(c *config) { c.opts.AutoPairs = autoPairs }
+	return option("WithAutoPairs", func(c *config) { c.opts.AutoPairs = autoPairs })
 }
 
 // WithLogger records everything the session reads from the keyboard and writes to
@@ -776,7 +826,7 @@ func WithAutoPairs(autoPairs string) Option {
 // What Password reads is never recorded. A record at info level with the
 // message LogPassword says that a password was read, and holds nothing of it.
 func WithLogger(logger slog.Handler) Option {
-	return func(c *config) { c.logger = logger }
+	return option("WithLogger", func(c *config) { c.logger = logger })
 }
 
 // WithCommand adds a command of the program's own, called name, which an
@@ -784,12 +834,12 @@ func WithLogger(logger slog.Handler) Option {
 // one (D58). execute-named-command (M-x) runs it by name too. New returns
 // ErrCommandExists when readline or rline already has a command called name.
 func WithCommand(name string, command Command) Option {
-	return func(c *config) {
+	return option("WithCommand", func(c *config) {
 		if c.commands == nil {
 			c.commands = make(map[string]Command)
 		}
 		c.commands[name] = command
-	}
+	})
 }
 
 // New returns a Session.
@@ -827,7 +877,9 @@ func New(opts ...Option) (*Prompt, error) {
 		},
 	}
 	for _, o := range opts {
-		o(c)
+		if o.apply != nil {
+			o.apply(c)
+		}
 	}
 	for _, name := range slices.Sorted(maps.Keys(c.commands)) {
 		if hasCommand(name) {
@@ -911,13 +963,7 @@ func New(opts ...Option) (*Prompt, error) {
 		bb.styleDef(s[0], s[1])
 	}
 	h := &history{}
-	h.mode = c.historyFileMode
-	h.allowDuplicates = c.historyDuplicates
-	if c.historyFileLimit != NoHistoryLimit {
-		h.fileLimited, h.fileMax = true, c.historyFileLimit
-	}
-	h.control, h.filter = c.historyControl, c.historyFilter
-	h.everyLine = c.historyControlGiven
+	h.configure(c)
 	// A history that cannot be read is not a reason to refuse to run: the
 	// file may not exist yet, or may belong to someone else, and a program
 	// that cannot prompt because of it is worse than one with no history.
@@ -1523,6 +1569,138 @@ func (s *Session) SetHighlighter(h Highlighter) {
 	}
 	s.env.highlighter = h
 	s.env.highlighted = highlighted{}
+}
+
+// Set changes settings of the Session after New, with the options that New
+// takes (D141). Each option has the effect that it has in New. Set takes
+// these options:
+//
+//   - WithHistoryFile, WithHistoryLimit, WithHistory, WithHistoryFileLimit,
+//     WithHistoryControl, WithHistoryFilter, WithHistoryDuplicates,
+//     WithManualHistory and WithHistoryFileMode, which change the history.
+//   - WithPrompt, which does what SetPrompt does.
+//   - WithCompleter, which does what SetCompleter does.
+//   - WithHighlighter, which does what SetHighlighter does.
+//
+// A lower history limit drops the oldest entries that do not fit, as New
+// drops them from a file that holds more, and as bash drops them when
+// HISTSIZE goes down. A higher limit does not bring them back. When the
+// limit was zero, the history reads its file with the new limit, as New
+// reads it. WithHistoryFile with the name of the file in place changes
+// nothing. With another name, the history drops what it holds and reads
+// the new file, as New reads it. SetHistoryFile changes the file and reads
+// nothing. HistoryErr says whether a read worked.
+//
+// The file limit, the control, the filter and the file mode apply from the
+// next line that goes in, or from the next save. ReadLine saves after each
+// line, and SaveHistory saves at once. bash cuts the file at once when
+// HISTFILESIZE changes, and docs/PORT.md lists this departure. The control
+// and the filter do not take out an entry that is in the history already.
+//
+// Every other option cannot change after New. Set then changes nothing,
+// and returns ErrNotSettable, wrapped with the name of each such option.
+// Set returns ErrClosed after Close.
+//
+// Set is not safe to call while ReadLine runs on another goroutine, as no
+// method of a Session but RunAtPrompt and Palette is. Call it between two
+// reads, or from the function of RunAtPrompt, which runs on the goroutine
+// of ReadLine. There, a change to the history applies to the line that is
+// read.
+func (s *Session) Set(opts ...Option) error {
+	if s.closed || s.env == nil {
+		return ErrClosed
+	}
+	// Every option is checked before any applies, so that Set changes all
+	// that it is given, or nothing.
+	var parts settable
+	var refused []string
+	for _, o := range opts {
+		switch {
+		case o.apply == nil:
+		case o.part == 0:
+			refused = append(refused, o.name)
+		default:
+			parts |= o.part
+		}
+	}
+	if len(refused) > 0 {
+		return fmt.Errorf("changing %s after New: %w", strings.Join(refused, ", "), ErrNotSettable)
+	}
+	ev := s.env
+	c := ev.settings()
+	for _, o := range opts {
+		if o.apply != nil {
+			o.apply(c)
+		}
+	}
+	if parts&setHistory != 0 {
+		h := ev.history
+		h.configure(c)
+		if c.historyFile != h.name {
+			_ = h.loadFrom(c.historyFile, c.historyLimit)
+		} else {
+			h.setLimit(c.historyLimit)
+		}
+		ev.manualHistory = c.manualHistory
+		ev.historyChanged()
+	}
+	if parts&setPrompt != 0 {
+		ev.promptMarker, ev.cpromptMarker = c.promptMarker, c.cpromptMarker
+	}
+	if parts&setCompleter != 0 {
+		ev.completions.setCompleter(c.completer, nil)
+	}
+	if parts&setHighlighter != 0 {
+		ev.highlighter = c.highlighter
+		ev.highlighted = highlighted{}
+	}
+	return nil
+}
+
+// settings returns a config that holds the settings of the history in ev,
+// so that an option that reads a setting, such as WithHistory, reads the one
+// in place, and so that Set gives the history back what no option changed
+// (D141). The prompt, the completer and the highlighter are not here,
+// because the one option that changes each sets all of it.
+func (ev *env) settings() *config {
+	h := ev.history
+	c := &config{
+		historyFile:         h.name,
+		historyFileMode:     h.mode,
+		historyLimit:        h.max,
+		historyFileLimit:    NoHistoryLimit,
+		historyDuplicates:   h.allowDuplicates,
+		manualHistory:       ev.manualHistory,
+		historyControl:      h.control,
+		historyFilter:       h.filter,
+		historyControlGiven: h.everyLine,
+	}
+	if h.fileLimited {
+		c.historyFileLimit = h.fileMax
+	}
+	return c
+}
+
+// Palette returns the colors that rline writes to the terminal (D140). It
+// is what rline found for the terminal in New: from COLORTERM, TERM and the
+// variables of some terminals, or from the Terminal of WithTerminal, which
+// gives 256 colors when it does not say.
+//
+// It is ansi.PaletteMono when rline writes no color: with WithColor(false),
+// with NO_COLOR set, on a dumb terminal, and when the output is not a
+// terminal, such as a pipe or a file. A Session that does not edit, because
+// its input is not a terminal, still writes color to a terminal, and so
+// gives the palette that it found.
+//
+// A program that writes colors of its own, outside the line, can format them
+// for the palette with ansi.Format, so that it writes the colors that rline
+// writes. The palette does not change after New, so Palette is safe to call
+// from any goroutine.
+func (s *Session) Palette() ansi.Palette {
+	if s.env == nil || s.env.term == nil {
+		return ansi.PaletteMono
+	}
+	return s.env.term.colors()
 }
 
 // LoadHistory reads the history back from its file, throwing away what is

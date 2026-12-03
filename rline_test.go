@@ -7,9 +7,13 @@ import (
 	"debug/elf"
 	"errors"
 	"fmt"
+	"go/ast"
+	"go/parser"
+	"go/token"
 	"io"
 	"io/fs"
 	"log/slog"
+	"maps"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -130,7 +134,7 @@ func TestOptions(t *testing.T) {
 		t.Run(test.name, func(t *testing.T) {
 			t.Parallel()
 			c := &config{}
-			test.opt(c)
+			test.opt.apply(c)
 			if !test.want(c) {
 				t.Errorf("%s did not reach its setting", test.name)
 			}
@@ -1545,7 +1549,7 @@ func TestWithStderrReachesTheSession(t *testing.T) {
 	t.Parallel()
 	var errs bytes.Buffer
 	c := &config{}
-	WithStderr(&errs)(c)
+	WithStderr(&errs).apply(c)
 	if c.stderr != &errs {
 		t.Error("WithStderr did not reach the setting")
 	}
@@ -1595,6 +1599,7 @@ func TestErrorsAreConstants(t *testing.T) {
 		"ErrUnknownVariable": ErrUnknownVariable,
 		"ErrInvalidSequence": ErrInvalidSequence,
 		"ErrInvalidValue":    ErrInvalidValue,
+		"ErrNotSettable":     ErrNotSettable,
 	}
 
 	t.Run("the text is the name without the Err prefix", func(t *testing.T) {
@@ -2451,5 +2456,578 @@ func TestPasswordStaysOutOfTheLog(t *testing.T) {
 	}
 	if _, bytes := h.find(LogRead, LogBytes); strings.Join(bytes, "") != "x"+kEnter {
 		t.Errorf("the reads after the password recorded %q, want %q", bytes, "x"+kEnter)
+	}
+}
+
+// settableOptions are the options that Set takes, as D141 lists them.
+var settableOptions = []string{
+	"WithCompleter", "WithHighlighter", "WithHistory", "WithHistoryControl",
+	"WithHistoryDuplicates", "WithHistoryFile", "WithHistoryFileLimit",
+	"WithHistoryFileMode", "WithHistoryFilter", "WithHistoryLimit",
+	"WithManualHistory", "WithPrompt",
+}
+
+// everyOption returns an Option made by each option function of the
+// package, by the name of the function.
+func everyOption() map[string]Option {
+	return map[string]Option{
+		"WithStdout":                 WithStdout(io.Discard),
+		"WithStderr":                 WithStderr(io.Discard),
+		"WithStdin":                  WithStdin(strings.NewReader("")),
+		"WithPrompt":                 WithPrompt("$ ", ""),
+		"WithTerminal":               WithTerminal(newFakeTerminal()),
+		"WithWrapMark":               WithWrapMark(false),
+		"WithHistoryFile":            WithHistoryFile("history"),
+		"WithHistoryFileMode":        WithHistoryFileMode(0o640),
+		"WithHistoryLimit":           WithHistoryLimit(3),
+		"WithHistoryFileLimit":       WithHistoryFileLimit(2),
+		"WithHistoryControl":         WithHistoryControl(HistoryIgnoreBoth),
+		"WithHistoryFilter":          WithHistoryFilter(func(string, string) bool { return true }),
+		"WithHistoryDuplicates":      WithHistoryDuplicates(true),
+		"WithManualHistory":          WithManualHistory(true),
+		"WithHistory":                WithHistory(false),
+		"WithHighlighter":            WithHighlighter(HighlighterFunc(func(*LineStyle) {})),
+		"WithCompleter":              WithCompleter(CompleterFunc(func(*Completion, string) {})),
+		"WithContinue":               WithContinue(func(string) bool { return false }),
+		"WithRowPrompt":              WithRowPrompt(func(string) string { return "" }),
+		"WithColor":                  WithColor(false),
+		"WithBeep":                   WithBeep(false),
+		"WithMultiline":              WithMultiline(false),
+		"WithBraceMatching":          WithBraceMatching(false),
+		"WithBraceInsertion":         WithBraceInsertion(false),
+		"WithUserInputrc":            WithUserInputrc(true),
+		"WithInputrcFile":            WithInputrcFile("inputrc"),
+		"WithInputrcLines":           WithInputrcLines([]string{"set bell-style none"}),
+		"WithViMode":                 WithViMode(true),
+		"WithAppName":                WithAppName("app"),
+		"WithHints":                  WithHints(false),
+		"WithInlineHelp":             WithInlineHelp(false),
+		"WithMultilineIndent":        WithMultilineIndent(false),
+		"WithKeepInterrupted":        WithKeepInterrupted(true),
+		"WithManualInterruptNewline": WithManualInterruptNewline(true),
+		"WithCompletionMenu":         WithCompletionMenu(true),
+		"WithAutoTab":                WithAutoTab(true),
+		"WithHintDelay":              WithHintDelay(time.Second),
+		"WithMatchPairs":             WithMatchPairs("()"),
+		"WithAutoPairs":              WithAutoPairs("()"),
+		"WithLogger":                 WithLogger(slog.DiscardHandler),
+		"WithCommand":                WithCommand("my-command", CommandFunc(func(*Line) {})),
+	}
+}
+
+// TestEveryOptionIsNamedForItsFunction checks that each function of
+// rline.go that returns an Option gives the Option its own name, which an
+// error of Set names (D141), and that everyOption holds every such
+// function.
+func TestEveryOptionIsNamedForItsFunction(t *testing.T) {
+	t.Parallel()
+	f, err := parser.ParseFile(token.NewFileSet(), "rline.go", nil, 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var funcs []string
+	for _, d := range f.Decls {
+		fn, ok := d.(*ast.FuncDecl)
+		if !ok || fn.Recv != nil || fn.Type.Results == nil || len(fn.Type.Results.List) != 1 {
+			continue
+		}
+		if id, ok := fn.Type.Results.List[0].Type.(*ast.Ident); !ok || id.Name != "Option" || !ast.IsExported(fn.Name.Name) {
+			continue
+		}
+		funcs = append(funcs, fn.Name.Name)
+		ret, ok := fn.Body.List[len(fn.Body.List)-1].(*ast.ReturnStmt)
+		if !ok || len(ret.Results) != 1 {
+			t.Errorf("%s does not end with one return", fn.Name.Name)
+			continue
+		}
+		call, ok := ret.Results[0].(*ast.CallExpr)
+		if !ok || len(call.Args) == 0 {
+			t.Errorf("%s does not return a call of option or settableOption", fn.Name.Name)
+			continue
+		}
+		lit, ok := call.Args[0].(*ast.BasicLit)
+		switch {
+		case !ok:
+			t.Errorf("%s names its Option with something that is not a string literal", fn.Name.Name)
+		case lit.Value != `"`+fn.Name.Name+`"`:
+			t.Errorf("%s names its Option %s", fn.Name.Name, lit.Value)
+		}
+	}
+	all := everyOption()
+	if got := slices.Sorted(maps.Keys(all)); !slices.Equal(got, slices.Sorted(slices.Values(funcs))) {
+		t.Errorf("everyOption holds %q, and rline.go has %q", got, slices.Sorted(slices.Values(funcs)))
+	}
+	for name, o := range all {
+		if o.name != name {
+			t.Errorf("%s makes an Option called %q", name, o.name)
+		}
+	}
+}
+
+// TestSetTakesTheOptionsOfD141 checks that Set takes each option that D141
+// lists, and refuses every other option with ErrNotSettable and its name.
+func TestSetTakesTheOptionsOfD141(t *testing.T) {
+	t.Parallel()
+	for name, o := range everyOption() {
+		p := newHistoryPrompt(t)
+		err := p.Set(o)
+		if slices.Contains(settableOptions, name) {
+			if err != nil {
+				t.Errorf("Set(%s) = %v, want nil", name, err)
+			}
+			continue
+		}
+		if !errors.Is(err, ErrNotSettable) || !strings.Contains(err.Error(), name) {
+			t.Errorf("Set(%s) = %v, want %v that names the option", name, err, ErrNotSettable)
+		}
+	}
+}
+
+// TestSetChangesNothingWhenItRefuses checks that Set looks at every option
+// before it applies one, so that an option it refuses leaves the options
+// before it unapplied, and that the error names each option it refuses
+// (D141).
+func TestSetChangesNothingWhenItRefuses(t *testing.T) {
+	t.Parallel()
+	p := newHistoryPrompt(t, WithHistoryLimit(5))
+	for _, line := range []string{"one", "two", "three", "four", "five"} {
+		p.AddHistory(line)
+	}
+	err := p.Set(WithHistoryLimit(2), WithColor(false), WithPrompt("$ ", ""), WithStdout(io.Discard))
+	if !errors.Is(err, ErrNotSettable) {
+		t.Fatalf("Set = %v, want %v", err, ErrNotSettable)
+	}
+	if want := "changing WithColor, WithStdout after New: not settable"; err.Error() != want {
+		t.Errorf("Set = %q, want %q", err, want)
+	}
+	if got := len(p.History()); got != 5 {
+		t.Errorf("the history holds %d entries after the refusal, want 5", got)
+	}
+	if p.env.promptMarker != DefaultPromptMarker {
+		t.Errorf("the marker is %q after the refusal, want %q", p.env.promptMarker, DefaultPromptMarker)
+	}
+	// The zero Option changes nothing, in Set and in New.
+	if err := p.Set(Option{}); err != nil {
+		t.Errorf("Set of the zero Option = %v, want nil", err)
+	}
+	if _, err := New(WithStdin(strings.NewReader("")), WithStdout(io.Discard), Option{}); err != nil {
+		t.Errorf("New with the zero Option: %v", err)
+	}
+	if err := p.Close(); err != nil {
+		t.Fatal(err)
+	}
+	if err := p.Set(WithHistoryLimit(2)); !errors.Is(err, ErrClosed) {
+		t.Errorf("Set after Close = %v, want %v", err, ErrClosed)
+	}
+}
+
+// TestSetChangesTheHistoryAsNewDoes checks that each option that changes
+// the history has the same effect through Set as through New (D141). One
+// Session gets the options in New, and the other in Set, and then both take
+// the same lines. Both histories, both files and the settings of both must
+// be the same.
+func TestSetChangesTheHistoryAsNewDoes(t *testing.T) {
+	t.Parallel()
+	drop := WithHistoryFilter(func(line, _ string) bool { return line != "drop" })
+	for _, tc := range []struct {
+		name string
+		opts []Option
+	}{
+		{"a limit", []Option{WithHistoryLimit(3)}},
+		{"a limit of zero", []Option{WithHistoryLimit(0)}},
+		{"no limit", []Option{WithHistoryLimit(NoHistoryLimit)}},
+		{"the history off", []Option{WithHistory(false)}},
+		{"a file limit", []Option{WithHistoryFileLimit(2)}},
+		{"a file limit of zero", []Option{WithHistoryFileLimit(0)}},
+		{"ignoreboth", []Option{WithHistoryControl(HistoryIgnoreBoth)}},
+		{"erasedups", []Option{WithHistoryControl(HistoryEraseDups)}},
+		{"a filter", []Option{drop}},
+		{"duplicates", []Option{WithHistoryDuplicates(true)}},
+		{"manual", []Option{WithManualHistory(true)}},
+		{"a file mode", []Option{WithHistoryFileMode(0o640)}},
+		{"the four of usql", []Option{
+			WithHistoryLimit(4), WithHistoryFileLimit(2), WithHistoryControl(HistoryIgnoreDups), drop,
+		}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			dir := t.TempDir()
+			byNew := newHistoryPrompt(t, append([]Option{WithHistoryFile(filepath.Join(dir, "new"))}, tc.opts...)...)
+			bySet := newHistoryPrompt(t, WithHistoryFile(filepath.Join(dir, "set")))
+			if err := bySet.Set(tc.opts...); err != nil {
+				t.Fatal(err)
+			}
+			for _, p := range []*Prompt{byNew, bySet} {
+				for _, line := range []string{"one", " secret", "two", "two", "drop", "one", "three"} {
+					p.AddHistory(line)
+				}
+				if err := p.SaveHistory(); err != nil {
+					t.Fatal(err)
+				}
+			}
+			if a, b := oldestFirst(byNew), oldestFirst(bySet); !slices.Equal(a, b) {
+				t.Errorf("the history is %q through New and %q through Set", a, b)
+			}
+			a, b := byNew.env.history, bySet.env.history
+			if a.max != b.max || a.mode != b.mode || a.allowDuplicates != b.allowDuplicates ||
+				a.fileLimited != b.fileLimited || (a.fileLimited && a.fileMax != b.fileMax) ||
+				a.control != b.control || a.everyLine != b.everyLine || (a.filter == nil) != (b.filter == nil) ||
+				byNew.env.manualHistory != bySet.env.manualHistory {
+				t.Errorf("the settings differ: through New %+v, manual %t, and through Set %+v, manual %t",
+					*a, byNew.env.manualHistory, *b, bySet.env.manualHistory)
+			}
+			fa, errA := os.ReadFile(filepath.Join(dir, "new"))
+			fb, errB := os.ReadFile(filepath.Join(dir, "set"))
+			if errA != nil || errB != nil {
+				t.Fatal(errA, errB)
+			}
+			if !bytes.Equal(fa, fb) {
+				t.Errorf("the file holds %q through New and %q through Set", fa, fb)
+			}
+			ia, errA := os.Stat(filepath.Join(dir, "new"))
+			ib, errB := os.Stat(filepath.Join(dir, "set"))
+			if errA != nil || errB != nil {
+				t.Fatal(errA, errB)
+			}
+			if ia.Mode() != ib.Mode() {
+				t.Errorf("the file has the mode %v through New and %v through Set", ia.Mode(), ib.Mode())
+			}
+		})
+	}
+}
+
+// TestSetLowersTheLimitAsBash checks that a lower limit drops the oldest
+// entries, and that a higher limit does not bring them back, as bash does
+// when HISTSIZE changes (D141). bash 5.3.20 on Linux amd64 ran on
+// 2026-12-03 as bash --norc --noprofile -c, with set -o history, an empty
+// HISTFILE and HISTSIZE=10. After history -s with l1 to l5, HISTSIZE=2 left
+// l4 and l5, and HISTSIZE=10 with history -s l6 then gave l4, l5 and l6.
+// After history -s with l1 to l3, HISTSIZE=0 left none, and HISTSIZE=10
+// with history -s l4 gave l4.
+func TestSetLowersTheLimitAsBash(t *testing.T) {
+	t.Parallel()
+	set := func(t *testing.T, p *Prompt, limit int) {
+		t.Helper()
+		if err := p.Set(WithHistoryLimit(limit)); err != nil {
+			t.Fatal(err)
+		}
+	}
+	p := newHistoryPrompt(t, WithHistoryLimit(10), WithHistoryDuplicates(true))
+	for _, line := range []string{"l1", "l2", "l3", "l4", "l5"} {
+		p.AddHistory(line)
+	}
+	set(t, p, 2)
+	if got, want := oldestFirst(p), []string{"l4", "l5"}; !slices.Equal(got, want) {
+		t.Errorf("at a limit of 2 the history holds %q, want %q", got, want)
+	}
+	set(t, p, 10)
+	p.AddHistory("l6")
+	if got, want := oldestFirst(p), []string{"l4", "l5", "l6"}; !slices.Equal(got, want) {
+		t.Errorf("back at 10 the history holds %q, want %q", got, want)
+	}
+
+	p = newHistoryPrompt(t, WithHistoryLimit(10), WithHistoryDuplicates(true))
+	for _, line := range []string{"l1", "l2", "l3"} {
+		p.AddHistory(line)
+	}
+	set(t, p, 0)
+	if got := oldestFirst(p); len(got) != 0 {
+		t.Errorf("at a limit of 0 the history holds %q, want none", got)
+	}
+	set(t, p, 10)
+	p.AddHistory("l4")
+	if got, want := oldestFirst(p), []string{"l4"}; !slices.Equal(got, want) {
+		t.Errorf("back at 10 the history holds %q, want %q", got, want)
+	}
+}
+
+// TestSetTurnsTheHistoryOnWithItsFile checks that a limit above zero, given
+// to a history that held nothing, reads the history file as New reads it,
+// so that the next save keeps what the file held (D141).
+func TestSetTurnsTheHistoryOnWithItsFile(t *testing.T) {
+	t.Parallel()
+	name := filepath.Join(t.TempDir(), "history")
+	if err := os.WriteFile(name, []byte("a\nb\nc\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	p := newHistoryPrompt(t, WithHistoryFile(name), WithHistoryLimit(0))
+	if got := oldestFirst(p); len(got) != 0 {
+		t.Fatalf("with a limit of 0 the history holds %q", got)
+	}
+	if err := p.Set(WithHistoryLimit(2)); err != nil {
+		t.Fatal(err)
+	}
+	if got, want := oldestFirst(p), []string{"b", "c"}; !slices.Equal(got, want) {
+		t.Errorf("at a limit of 2 the history holds %q, want %q, as New reads the file", got, want)
+	}
+	if err := p.HistoryErr(); err != nil {
+		t.Errorf("HistoryErr = %v", err)
+	}
+	p.AddHistory("d")
+	if err := p.SaveHistory(); err != nil {
+		t.Fatal(err)
+	}
+	if b, err := os.ReadFile(name); err != nil || string(b) != "c\nd\n" {
+		t.Errorf("the file holds %q, %v, want %q", b, err, "c\nd\n")
+	}
+}
+
+// TestSetReadsAnotherHistoryFile checks that WithHistoryFile in Set reads
+// the file as New reads it when the name is another, with the limit that Set
+// is given, and that the name in place changes nothing (D141).
+func TestSetReadsAnotherHistoryFile(t *testing.T) {
+	t.Parallel()
+	dir := t.TempDir()
+	a, b := filepath.Join(dir, "a"), filepath.Join(dir, "b")
+	if err := os.WriteFile(a, []byte("a1\na2\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(b, []byte("b1\nb2\nb3\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	p := newHistoryPrompt(t, WithHistoryFile(a))
+	p.AddHistory("x")
+	if err := p.Set(WithHistoryFile(a), WithHistoryControl(0)); err != nil {
+		t.Fatal(err)
+	}
+	if got, want := oldestFirst(p), []string{"a1", "a2", "x"}; !slices.Equal(got, want) {
+		t.Errorf("with the same file the history holds %q, want %q", got, want)
+	}
+	if err := p.Set(WithHistoryFile(b), WithHistoryLimit(2)); err != nil {
+		t.Fatal(err)
+	}
+	byNew := newHistoryPrompt(t, WithHistoryFile(b), WithHistoryLimit(2))
+	if got, want := oldestFirst(p), oldestFirst(byNew); !slices.Equal(got, want) || !slices.Equal(got, []string{"b2", "b3"}) {
+		t.Errorf("with another file the history holds %q, and New gives %q, want %q", got, want, []string{"b2", "b3"})
+	}
+	p.AddHistory("y")
+	if err := p.SaveHistory(); err != nil {
+		t.Fatal(err)
+	}
+	if got, err := os.ReadFile(b); err != nil || string(got) != "b3\ny\n" {
+		t.Errorf("the new file holds %q, %v, want %q", got, err, "b3\ny\n")
+	}
+	if got, err := os.ReadFile(a); err != nil || string(got) != "a1\na2\n" {
+		t.Errorf("the old file holds %q, %v, want it as it was", got, err)
+	}
+}
+
+// TestSetChangesThePromptTheCompleterAndTheHighlighter checks that WithPrompt,
+// WithCompleter and WithHighlighter do in Set what SetPrompt, SetCompleter
+// and SetHighlighter do, and that Set leaves each of them alone when it is
+// not given (D141).
+func TestSetChangesThePromptTheCompleterAndTheHighlighter(t *testing.T) {
+	t.Parallel()
+	completeRan, highlightRan := false, false
+	p := newHistoryPrompt(t)
+	p.env.highlighted = highlighted{text: "old", ok: true}
+	if err := p.Set(WithHistoryLimit(3)); err != nil {
+		t.Fatal(err)
+	}
+	if p.env.completions.completer != nil || p.env.highlighter != nil || !p.env.highlighted.ok {
+		t.Error("Set of the history changed the completer or the highlighter")
+	}
+	if p.env.promptMarker != DefaultPromptMarker || p.env.cpromptMarker != DefaultPromptMarker {
+		t.Errorf("Set of the history changed the markers to %q and %q", p.env.promptMarker, p.env.cpromptMarker)
+	}
+	err := p.Set(
+		WithPrompt("$ ", ""),
+		WithCompleter(CompleterFunc(func(*Completion, string) { completeRan = true })),
+		WithHighlighter(HighlighterFunc(func(*LineStyle) { highlightRan = true })),
+	)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if p.env.promptMarker != "$ " || p.env.cpromptMarker != "$ " {
+		t.Errorf("the markers are %q and %q, want %q for both", p.env.promptMarker, p.env.cpromptMarker, "$ ")
+	}
+	if p.env.highlighted.ok {
+		t.Error("the new highlighter is told what the old one was handed")
+	}
+	if p.env.completions.completer == nil || p.env.highlighter == nil {
+		t.Fatal("Set did not give the completer or the highlighter")
+	}
+	p.env.completions.completer.Complete(&Completion{}, "")
+	p.env.highlighter.Highlight(&LineStyle{})
+	if !completeRan || !highlightRan {
+		t.Errorf("the completer ran: %t, the highlighter ran: %t, want both", completeRan, highlightRan)
+	}
+	if err := p.Set(WithPrompt("a", "b")); err != nil {
+		t.Fatal(err)
+	}
+	if p.env.promptMarker != "a" || p.env.cpromptMarker != "b" {
+		t.Errorf("WithPrompt gave %q and %q, want %q and %q", p.env.promptMarker, p.env.cpromptMarker, "a", "b")
+	}
+	if p.env.highlighter == nil || p.env.completions.completer == nil {
+		t.Error("WithPrompt took away the completer or the highlighter")
+	}
+}
+
+// TestSetFromRunAtPrompt checks that Set, called from the function of
+// RunAtPrompt while ReadLine waits for a key on another goroutine, changes
+// the history for the line that is read (D141). go test -race holds that
+// this is safe.
+func TestSetFromRunAtPrompt(t *testing.T) {
+	f := newFakeTerminal()
+	p := newHostSession(t, f)
+	done := make(chan string, 1)
+	go func() {
+		line, _ := p.ReadLine("$ ")
+		done <- line
+	}()
+	f.typed(t, "ab")
+	ran := make(chan error, 1)
+	p.RunAtPrompt(func(io.Writer) error {
+		ran <- p.Set(WithManualHistory(true), WithHistoryControl(HistoryIgnoreSpace))
+		return nil
+	})
+	select {
+	case err := <-ran:
+		if err != nil {
+			t.Fatal(err)
+		}
+	case <-time.After(5 * time.Second):
+		t.Fatal("what RunAtPrompt asked for did not run")
+	}
+	f.typed(t, "\r")
+	if line := <-done; line != "ab" {
+		t.Fatalf("ReadLine gave %q, want %q", line, "ab")
+	}
+	if got := p.History(); len(got) != 0 {
+		t.Errorf("the history holds %q, want nothing with WithManualHistory", got)
+	}
+}
+
+// TestSetChangesTheKeysWhileALineIsRead checks that a lower limit, given
+// to Set from the function of RunAtPrompt, reaches the history that the
+// keys walk in the line that is read (D141). Up then finds only the newest
+// entry.
+func TestSetChangesTheKeysWhileALineIsRead(t *testing.T) {
+	f := newFakeTerminal()
+	p := newHostSession(t, f)
+	p.AddHistory("one")
+	p.AddHistory("two")
+	done := make(chan string, 1)
+	go func() {
+		line, _ := p.ReadLine("$ ")
+		done <- line
+	}()
+	f.typed(t, "a")
+	ran := make(chan error, 1)
+	p.RunAtPrompt(func(io.Writer) error {
+		ran <- p.Set(WithHistoryLimit(1))
+		return nil
+	})
+	select {
+	case err := <-ran:
+		if err != nil {
+			t.Fatal(err)
+		}
+	case <-time.After(5 * time.Second):
+		t.Fatal("what RunAtPrompt asked for did not run")
+	}
+	f.typed(t, "\x1b[A", "\x1b[A", "\r")
+	if line := <-done; line != "two" {
+		t.Errorf("Up twice gave %q, want %q, the one entry that the limit keeps", line, "two")
+	}
+}
+
+// TestSetKeepsWhatItIsNotGiven checks that Set changes only the settings
+// of the options that it is given, and keeps every other one as New set it
+// (D141).
+func TestSetKeepsWhatItIsNotGiven(t *testing.T) {
+	t.Parallel()
+	name := filepath.Join(t.TempDir(), "history")
+	p := newHistoryPrompt(t,
+		WithHistoryFile(name), WithHistoryLimit(3), WithHistoryFileLimit(2),
+		WithHistoryControl(HistoryIgnoreDups), WithHistoryFilter(func(string, string) bool { return true }),
+		WithHistoryDuplicates(true), WithManualHistory(true), WithHistoryFileMode(0o640),
+	)
+	for _, line := range []string{"one", "two", "three"} {
+		p.AddHistory(line)
+	}
+	before := *p.env.history
+	if err := p.Set(WithPrompt("$ ", "")); err != nil {
+		t.Fatal(err)
+	}
+	if err := p.Set(WithHistory(true)); err != nil {
+		t.Fatal(err)
+	}
+	h := p.env.history
+	if h.name != before.name || h.max != before.max || h.mode != before.mode ||
+		h.allowDuplicates != before.allowDuplicates || h.fileLimited != before.fileLimited ||
+		h.fileMax != before.fileMax || h.control != before.control || h.everyLine != before.everyLine ||
+		h.filter == nil || !p.env.manualHistory {
+		t.Errorf("the history was %+v and is %+v, manual %t", before, *h, p.env.manualHistory)
+	}
+	if got, want := oldestFirst(p), []string{"one", "two", "three"}; !slices.Equal(got, want) {
+		t.Errorf("the history holds %q, want %q", got, want)
+	}
+}
+
+// TestPaletteIsWhatRlineWrites checks that Palette gives the colors that
+// rline writes: those it found for the terminal, and ansi.PaletteMono when it
+// writes no color (D140). For a writer that is not a file, the markup that
+// the Session writes must hold a sequence of color exactly when the palette
+// is not ansi.PaletteMono.
+func TestPaletteIsWhatRlineWrites(t *testing.T) {
+	file, err := os.Create(filepath.Join(t.TempDir(), "out"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = file.Close() })
+	for _, tc := range []struct {
+		name      string
+		colorterm string
+		noColor   string
+		opts      []Option
+		want      ansi.Palette
+	}{
+		{"truecolor", "truecolor", "", nil, ansi.PaletteTrueColor},
+		{"256 colors", "256color", "", nil, ansi.PaletteANSI256},
+		{"color off", "truecolor", "", []Option{WithColor(false)}, ansi.PaletteMono},
+		{"NO_COLOR", "truecolor", "1", nil, ansi.PaletteMono},
+		{"a file", "truecolor", "", []Option{WithStdout(file)}, ansi.PaletteMono},
+		{"a host", "truecolor", "", []Option{WithTerminal(newFakeTerminal())}, ansi.PaletteANSI256},
+		{"a host that says", "truecolor", "", []Option{WithTerminal(paletteTerminal{newFakeTerminal(), ansi.PaletteANSI16})}, ansi.PaletteANSI16},
+		{"a host with color off", "truecolor", "", []Option{WithTerminal(newFakeTerminal()), WithColor(false)}, ansi.PaletteMono},
+		{"a host and NO_COLOR", "truecolor", "1", []Option{WithTerminal(newFakeTerminal())}, ansi.PaletteMono},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Setenv("COLORTERM", tc.colorterm)
+			t.Setenv("NO_COLOR", tc.noColor)
+			var out bytes.Buffer
+			// The input is not a terminal, so the Session does not edit, and
+			// still writes to the output.
+			p, err := New(append([]Option{WithStdin(strings.NewReader("")), WithStdout(&out)}, tc.opts...)...)
+			if err != nil {
+				t.Fatal(err)
+			}
+			t.Cleanup(func() { _ = p.Close() })
+			if got := p.Palette(); got != tc.want {
+				t.Errorf("Palette = %v, want %v", got, tc.want)
+			}
+			if p.env.term.out != &out {
+				return
+			}
+			out.Reset()
+			if _, err := p.Markup().WriteString("[#d70000]x[/]"); err != nil {
+				t.Fatal(err)
+			}
+			if colored := strings.Contains(out.String(), "\x1b[3"); colored != (tc.want != ansi.PaletteMono) {
+				t.Errorf("the markup wrote %q with the palette %v", out.String(), tc.want)
+			}
+		})
+	}
+	// A dumb terminal shows no color (D119).
+	t.Setenv("COLORTERM", "truecolor")
+	t.Setenv("NO_COLOR", "")
+	p := newHistoryPrompt(t)
+	p.env.setDumb()
+	if got := p.Palette(); got != ansi.PaletteMono {
+		t.Errorf("on a dumb terminal Palette = %v, want %v", got, ansi.PaletteMono)
+	}
+	if got := (&Session{}).Palette(); got != ansi.PaletteMono {
+		t.Errorf("a Session that New did not make gives %v, want %v", got, ansi.PaletteMono)
 	}
 }

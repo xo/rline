@@ -85,6 +85,13 @@ func init() {
 			}
 		},
 		"revert-line": func(l *Line, _ call) {
+			// With nothing to take back, bash 5.3.20 rang the bell on
+			// 2026-12-03, on the first line and on the line after PS2
+			// (D143).
+			if !l.undoOne() {
+				l.ding()
+				return
+			}
 			for l.undoOne() {
 			}
 			l.mark = 0

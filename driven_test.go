@@ -786,6 +786,210 @@ func TestTheCursorFollowsTheTerminalAfterARawByte(t *testing.T) {
 	}
 }
 
+// TestThePromptIsWrittenAgainToMovePastIt checks where the cursor ends on a
+// screen that reads UTF-8, in the C locale, when the prompt holds the two
+// bytes of é (D138). bash 5.3.20 was run as bash --norc --noprofile -i under a
+// pseudo-terminal on Linux amd64 on 2026-12-03, with TERM=xterm, LC_ALL=C, a
+// terminal of 20 columns, PS1 set to the prompt and an inputrc file with the
+// lines of the case. Each step was sent in one write. bash moved past the
+// prompt by writing it again, so its cursor stayed on the text. rline moved
+// past it with ESC [ n C, and counted a column for each byte, so the text
+// started one column too far right.
+//
+// rline draws the row again for each key, where bash writes what changed, so
+// the screens are compared and not the bytes.
+func TestThePromptIsWrittenAgainToMovePastIt(t *testing.T) {
+	t.Parallel()
+	const cafe = "caf\xc3\xa9> "
+	short := []rowStep{
+		{"ab", "ab"},
+		{kCtrlB, "\b"},
+		{kCtrlB, "\b"},
+		{kCtrlF, "a"},
+		{kCtrlA, "\b"},
+		{kCtrlE, "ab"},
+		{kAltB, "\b\b"},
+		{"cd", "\x1b[2@cd"},
+		{kCtrlA, "\b\b"},
+		{kCtrlF, "c"},
+	}
+	for _, tc := range []struct {
+		name    string
+		inputrc []string
+		steps   []rowStep
+	}{
+		{"with the meta variables", metaInputrc, short},
+		// The prompt is written as it is with output-meta off too (D112).
+		{"with output-meta off", nil, short},
+		{"back past the prompt", metaInputrc, []rowStep{
+			{"0123456789", "0123456789"},
+			{kCtrlA, "\r" + cafe},
+			{kCtrlE, "0123456789"},
+			{kAltB, "\r" + cafe},
+			{kCtrlF, "0"},
+		}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			ev, sink := feedEnv(t, "", feedOpts{CLocale: true, Inputrc: tc.inputrc})
+			ev.term.sz = fixedSize{cols: 20, rows: 24}
+			ev.term.updateDim()
+			ev.promptMarker, ev.cpromptMarker = "", ""
+			ev.multilineIndent = false
+			ev.noWrapMark = true
+			keys := newStepKeys(tc.steps, func() int {
+				ev.term.flush()
+				return sink.Len()
+			})
+			isUTF8, cLocale := ev.keys.isUTF8, ev.keys.cLocale
+			ev.keys = newDecoder(keys)
+			ev.keys.isUTF8, ev.keys.cLocale = isUTF8, cLocale
+			_, _, _ = ev.editLine(cafe)
+			out := sink.String()
+			if len(keys.marks) != len(tc.steps)+1 {
+				t.Fatalf("the line waited %d times for keys, want %d\n%q", len(keys.marks), len(tc.steps)+1, out)
+			}
+			got, bash := out[:keys.marks[0]], cafe
+			for i, s := range tc.steps {
+				step := out[keys.marks[i]:keys.marks[i+1]]
+				got += step
+				bash += s.wrote
+				rows, row, col := screenSized(got, 20, 0, false)
+				wantRows, wantRow, wantCol := screenSized(bash, 20, 0, false)
+				if !slices.Equal(rows, wantRows) || row != wantRow || col != wantCol {
+					t.Fatalf("after step %d, %q, the screen shows\n%q\nwith the cursor at %d,%d, bash showed\n%q\nat %d,%d\nrline wrote %q",
+						i, s.keys, rows, row, col, wantRows, wantRow, wantCol, step)
+				}
+			}
+		})
+	}
+}
+
+// TestOtherPromptsAreWrittenAgainToMovePastThem checks what bash does not
+// have, in the C locale, when a prompt holds the two bytes of é (D138): the
+// prompt after the program's output, which rline moves past (D67), the mode
+// string (D53), the marker of the first row, and the prompt in front of a row
+// after the first. The screen reads UTF-8, and the cursor must stay on the
+// text after the prompt.
+func TestOtherPromptsAreWrittenAgainToMovePastThem(t *testing.T) {
+	t.Parallel()
+	t.Run("after the program's output", func(t *testing.T) {
+		t.Parallel()
+		got, raw := byteScreenAfterKeys(t, "out ", "caf\xc3\xa9", "ab"+kLeft,
+			feedOpts{CLocale: true, Inputrc: metaInputrc}, false)
+		if want := []string{"out café> ab"}; !slices.Equal(got.rows, want) || got.col != 11 {
+			t.Errorf("the screen shows %q with the cursor in column %d, want %q in column 11\nrline wrote %q",
+				got.rows, got.col, want, raw)
+		}
+	})
+	const twoRows = "ab" + kEnter + "cd" + kLeft
+	for _, tc := range []struct {
+		name    string
+		inputrc []string
+		setup   func(ev *env)
+		// output is what the program writes before the line.
+		output   string
+		keys     string
+		want     []string
+		row, col int
+	}{
+		{
+			name:    "the mode string",
+			inputrc: []string{"set show-mode-in-prompt on", "set emacs-mode-string \xc3\xa9:"},
+			keys:    "ab" + kLeft,
+			want:    []string{"é:$ ab"}, col: 5,
+		},
+		{
+			name:  "the marker of the first row",
+			setup: func(ev *env) { ev.promptMarker = "\xc3\xa9> " },
+			keys:  "ab" + kLeft,
+			want:  []string{"$ é> ab"}, col: 6,
+		},
+		{
+			name:  "the continuation marker",
+			setup: func(ev *env) { ev.cpromptMarker = "\xc3\xa9> " },
+			keys:  twoRows,
+			want:  []string{"$ ab", "é> cd"}, row: 1, col: 4,
+		},
+		{
+			// A row after the first starts at the left edge.
+			name:   "the continuation marker after the program's output",
+			setup:  func(ev *env) { ev.cpromptMarker = "\xc3\xa9> " },
+			output: "out ",
+			keys:   twoRows,
+			want:   []string{"out $ ab", "é> cd"}, row: 1, col: 4,
+		},
+		{
+			name: "the prompt of a row",
+			setup: func(ev *env) {
+				ev.rowPrompt = func(string) string { return "\xc3\xa9> " }
+			},
+			keys: twoRows,
+			want: []string{"$ ab", "é> cd"}, row: 1, col: 4,
+		},
+		{
+			// In readline's layout a row that only wraps has no prompt
+			// (D91), so nothing is written in front of it.
+			name: "a row that only wraps",
+			setup: func(ev *env) {
+				ev.cpromptMarker = "\xc3\xa9> "
+				ev.noWrapMark = true
+			},
+			keys: strings.Repeat("a", 45) + kLeft,
+			want: []string{"$ " + strings.Repeat("a", 38), "aaaaaaa"}, row: 1, col: 6,
+		},
+		{
+			// A marker wider than the terminal fills a row of its own, and
+			// is not written again on the row of the text, which would take
+			// the cursor down a row. Its bytes are still counted as
+			// columns, so only the row is checked.
+			name:  "a marker that fills a row",
+			setup: func(ev *env) { ev.cpromptMarker = strings.Repeat("x", 40) + "\xc3\xa9> " },
+			keys:  twoRows,
+			want:  []string{"$ ab", strings.Repeat("x", 40), "é> cd"}, row: 2, col: -1,
+		},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			ev, sink := feedEnv(t, "", feedOpts{
+				CLocale:  true,
+				Inputrc:  append(slices.Clone(metaInputrc), tc.inputrc...),
+				Continue: func(string) bool { return true },
+			})
+			ev.term.sz = fixedSize{cols: 40, rows: 24}
+			ev.term.updateDim()
+			ev.promptMarker, ev.cpromptMarker = "", ""
+			if tc.setup != nil {
+				tc.setup(ev)
+			}
+			var out string
+			src := &snapKeys{feedKeys: &feedKeys{keys: tc.keys}}
+			src.snap = func() {
+				ev.term.flush()
+				out = sink.String()
+			}
+			isUTF8, cLocale := ev.keys.isUTF8, ev.keys.cLocale
+			ev.keys = newDecoder(src)
+			ev.keys.isUTF8, ev.keys.cLocale = isUTF8, cLocale
+			if tc.output != "" {
+				p := &Prompt{Session: &Session{env: ev}, markup: &MarkupWriter{env: ev}}
+				if _, err := p.Write([]byte(tc.output)); err != nil {
+					t.Fatal(err)
+				}
+			}
+			ev.editLine("$ ")
+			if !src.snapped {
+				t.Fatal("the line ended before the keys ran out")
+			}
+			rows, row, col := screenSized(out, 40, 0, false)
+			if !slices.Equal(rows, tc.want) || row != tc.row || (tc.col >= 0 && col != tc.col) {
+				t.Errorf("the screen shows %q with the cursor at %d,%d, want %q at %d,%d\nrline wrote %q",
+					rows, row, col, tc.want, tc.row, tc.col, out)
+			}
+		})
+	}
+}
+
 // TestTheMetaVariablesFollowTheLocale checks the values that dump-variables
 // shows for the four variables that follow the locale. bash 5.3 printed
 // these with bind -v in C and POSIX, and in en_US.UTF-8 and Latin-1, on

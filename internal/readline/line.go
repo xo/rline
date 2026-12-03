@@ -374,6 +374,24 @@ func (l *Line) set(text string) {
 	l.undo = undoList{}
 }
 
+// Restart makes text the line, with the cursor and the mark at its start, as
+// readline starts the next line that it reads. bash 5.3 reads the line after
+// PS2 so, and the program asks for it when the line goes on in a row of its
+// own (D143). The undo list is empty, the history walk starts again at the
+// new line, and overwrite mode is off. In vi mode the line is in insert mode,
+// as a line starts. Everything else stays as it is, such as the kill ring.
+// bash 5.3.20 showed each of these on 2026-12-03.
+func (l *Line) Restart(text string) {
+	l.buf = []byte(text)
+	l.point, l.mark = 0, 0
+	l.undo = undoList{}
+	l.overwrite = false
+	l.history.start()
+	if l.mode != modeEmacs {
+		l.SetEditingMode(true)
+	}
+}
+
 // SetEncoding says how the bytes of the line make characters (D111). Every
 // command that moves by character, word or column follows it.
 func (l *Line) SetEncoding(enc rtext.Encoding) { l.enc = enc }

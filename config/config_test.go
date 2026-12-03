@@ -152,6 +152,66 @@ func TestHistoryFileSizeIsACount(t *testing.T) {
 	}
 }
 
+// TestAnEmptyValueGivesTheDefault checks that history.size,
+// history.file_size and history.ignore give the default of rline when they
+// are empty, or not a number, also over an option that came before them, as
+// Session.Set gets them after New (rline D145). Ken decided on 2026-12-03
+// that the three options are always given. The defaults are those that
+// rline documents: rline.DefaultHistoryEntries entries, every entry in the
+// file with rline.NoHistoryLimit, and no filter.
+func TestAnEmptyValueGivesTheDefault(t *testing.T) {
+	t.Parallel()
+	const added = rline.DefaultHistoryEntries + 100
+	for _, tc := range []struct {
+		name     string
+		h        History
+		warnings []string
+	}{
+		{"empty", History{}, []string{""}},
+		{"not a number", History{Size: "many", FileSize: "two"}, []string{
+			`config.yaml: history.size: "many": not a whole number`,
+			`config.yaml: history.file_size: "two": not a whole number`,
+		}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			name := filepath.Join(t.TempDir(), "history")
+			tc.h.File = name
+			opts, warnings := HistoryOptions(tc.h, Program{})
+			if tc.warnings[0] == "" {
+				checkWarnings(t, warnings, "")
+			} else if !slices.Equal(warnings, tc.warnings) {
+				t.Errorf("the warnings are %q, want %q", warnings, tc.warnings)
+			}
+			// The options of the module come after options that set
+			// each of the three to something else.
+			all := make([]rline.Option, 0, 3+len(opts))
+			all = append(all,
+				rline.WithHistoryLimit(2),
+				rline.WithHistoryFileLimit(1),
+				rline.WithHistoryFilter(func(line, _ string) bool { return !strings.HasPrefix(line, "x") }),
+			)
+			p := newPrompt(t, append(all, opts...)...)
+			for i := range added {
+				p.AddHistory("x" + strconv.Itoa(i))
+			}
+			if got := len(p.History()); got != rline.DefaultHistoryEntries {
+				t.Errorf("the history holds %d entries, want %d", got, rline.DefaultHistoryEntries)
+			}
+			if err := p.SaveHistory(); err != nil {
+				t.Fatal(err)
+			}
+			b, err := os.ReadFile(name)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if got := strings.Count(string(b), "\n"); got != rline.DefaultHistoryEntries {
+				t.Errorf("the file holds %d lines, want %d", got, rline.DefaultHistoryEntries)
+			}
+		})
+	}
+}
+
 // TestHistoryFileFallsBackToTheProgram checks that an empty history.file
 // takes the file of the program, and that "~/" is the home directory.
 func TestHistoryFileFallsBackToTheProgram(t *testing.T) {
@@ -460,6 +520,73 @@ func TestStylesGiveEachCaptureASpec(t *testing.T) {
 	_, s, _ = EditorOptions(Editor{Color: true, Style: "test"}, p)
 	if got, want := s.Spec("string"), "ansi-color=208"; got != want {
 		t.Errorf("the spec of string is %q, want %q", got, want)
+	}
+}
+
+// TestSpecLanguageFindsTheEntryOfALanguage checks SpecLanguage with the
+// bundled onedark of transit/styles v0.8.0 (rline D144). Each want is
+// written from the entries of themes/onedark.json there: "keyword" is
+// #c678dd, "keyword.postgres" and "keyword.sqlite3" are #61afef,
+// "keyword.function" is #c678dd, "type" is #e5c07b, and "type.postgres" and
+// "function.postgres" are #abb2bf. It has no entry for python. The default
+// is #abb2bf with a background, which Lookup leaves out. editor.styles wins
+// over the style, as Spec finds its entry, by the capture name and its
+// prefixes, without the language.
+func TestSpecLanguageFindsTheEntryOfALanguage(t *testing.T) {
+	t.Parallel()
+	onedark, ok := styles.Get("onedark")
+	if !ok {
+		t.Fatal("transit/styles has no onedark")
+	}
+	plain := newStyles(onedark, nil, nil)
+	for _, tc := range []struct {
+		capture, language, want string
+	}{
+		{"keyword", "postgres", "color=#61afef"},
+		{"keyword", "sqlite3", "color=#61afef"},
+		// No entry for the language, so the entry of the capture.
+		{"keyword", "python", "color=#c678dd"},
+		{"keyword", "", "color=#c678dd"},
+		// keyword.operator.postgres is not there, and keyword.postgres
+		// wins over keyword.operator.
+		{"keyword.operator", "postgres", "color=#61afef"},
+		{"type", "postgres", "color=#abb2bf"},
+		{"type", "python", "color=#e5c07b"},
+		// Nothing for the name, so the default, without its background.
+		{"nothing.here", "postgres", "color=#abb2bf"},
+	} {
+		if got := plain.SpecLanguage(tc.capture, tc.language); got != tc.want {
+			t.Errorf("the spec of %s in %q is %q, want %q", tc.capture, tc.language, got, tc.want)
+		}
+	}
+	// With no language, it is Spec.
+	if got, want := plain.SpecLanguage("keyword.function", ""), plain.Spec("keyword.function"); got != want || got != "color=#c678dd" {
+		t.Errorf("the spec of keyword.function with no language is %q, and Spec gives %q, want color=#c678dd", got, want)
+	}
+	overrides := map[string]string{
+		"keyword":           "bold #ff0000",
+		"type":              "underline ansi-teal",
+		"function.postgres": "#000001",
+	}
+	over := newStyles(onedark, overrides, nil)
+	for _, tc := range []struct {
+		capture, language, want string
+	}{
+		// editor.styles wins over keyword.postgres of the style.
+		{"keyword", "postgres", "bold color=#ff0000"},
+		{"keyword.operator", "postgres", "bold color=#ff0000"},
+		{"type", "postgres", "underline ansi-teal"},
+		// A name of editor.styles with the language is a capture name
+		// like any other, and the capture function is not it. So the
+		// style gives function.postgres.
+		{"function", "postgres", "color=#abb2bf"},
+	} {
+		if got := over.SpecLanguage(tc.capture, tc.language); got != tc.want {
+			t.Errorf("with editor.styles, the spec of %s in %q is %q, want %q", tc.capture, tc.language, got, tc.want)
+		}
+	}
+	if got := newStyles(nil, nil, nil).SpecLanguage("keyword", "postgres"); got != "" {
+		t.Errorf("with no style, the spec of keyword in postgres is %q, want none", got)
 	}
 }
 

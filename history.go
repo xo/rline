@@ -100,6 +100,39 @@ const (
 	HistoryIgnoreBoth = HistoryIgnoreSpace | HistoryIgnoreDups
 )
 
+// configure takes from c what the history takes from the options, in New and
+// in Set (D99, D103, D141). The limit of the list is not here, because New
+// reads the file with it, and Set gives it to setLimit.
+func (h *history) configure(c *config) {
+	h.mode = c.historyFileMode
+	h.allowDuplicates = c.historyDuplicates
+	h.fileLimited, h.fileMax = c.historyFileLimit != NoHistoryLimit, c.historyFileLimit
+	h.control, h.filter = c.historyControl, c.historyFilter
+	h.everyLine = c.historyControlGiven
+}
+
+// setLimit makes the list hold at most n entries from now on, for Set
+// (D141). The oldest entries that do not fit go, as they go when New reads a
+// file that holds more, and as bash drops them when HISTSIZE goes down. A
+// higher limit does not bring them back. A limit of zero or less empties the
+// list, as New holds nothing then. A list that held nothing reads its file
+// with the new limit, as New reads it. Without that read, the next save
+// would write the lines typed since over the file.
+func (h *history) setLimit(n int) {
+	switch {
+	case n <= 0:
+		h.max = 0
+		h.clear()
+	case h.max <= 0:
+		_ = h.loadFrom(h.name, n)
+	default:
+		h.max = n
+		if len(h.entries) > n {
+			h.entries = slices.Delete(h.entries, 0, len(h.entries)-n)
+		}
+	}
+}
+
 // count returns how many entries the list holds.
 func (h *history) count() int {
 	return len(h.entries)

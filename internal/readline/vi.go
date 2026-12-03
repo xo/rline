@@ -498,6 +498,14 @@ func init() {
 			l.point = l.viNextWord(l.point, c.count, c.key == 'W')
 		},
 		"vi-prev-word": func(l *Line, c call) {
+			// At the start of the line, b and B rang the bell in bash
+			// 5.3.20 on 2026-12-03, on the first line and on the line
+			// after PS2. vi-backward-word and vi-backward-bigword rang
+			// none there, and they do not come here (D143).
+			if l.point == 0 {
+				l.ding()
+				return
+			}
 			l.point = l.viPrevWord(l.point, c.count, c.key == 'B')
 		},
 		"vi-end-word": func(l *Line, c call) {
