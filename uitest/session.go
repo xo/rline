@@ -30,11 +30,10 @@ type Session struct {
 	// Watch says this session produces pictures to look at and no golden
 	// log to compare.
 	//
-	// For a session whose behaviour this harness cannot pin down. The
-	// completion menu is the one: whether it is still listening when the
-	// next key arrives varies between runs, so its log differs about one run
-	// in three. A golden that is usually right is worse than none, because
-	// the failures teach whoever sees them to rerun rather than to look.
+	// For a session whose behaviour this harness cannot pin down, or that a
+	// person must judge, such as the checks that hold rline against bash. A
+	// golden that is usually right is worse than none, because the failures
+	// teach whoever sees them to rerun rather than to look.
 	//
 	// The screenshots are still taken and are still the point of the
 	// session. What is given up is the mechanical check, and that is said
@@ -214,8 +213,8 @@ var sessions = slices.Concat([]Session{
 			Step{Text: " name, ", Wait: 600 * time.Millisecond},
 			// Several answers: Tab opens the menu, which stays long enough to
 			// read. Typing on closes it and narrows the word to one answer,
-			// which the next Tab fills in. Picking from the menu by its
-			// number is left out, because this harness cannot time it.
+			// which the next Tab fills in. The session completion picks from
+			// the menu by its number.
 			Step{Text: "co", Wait: 500 * time.Millisecond},
 			Step{Key: "Tab", Wait: 2200 * time.Millisecond},
 			Step{Text: "u", Wait: 600 * time.Millisecond},
@@ -236,9 +235,9 @@ var sessions = slices.Concat([]Session{
 			Step{Key: "Return", Wait: 2500 * time.Millisecond},
 		},
 		Quiet: 600 * time.Millisecond,
-		// The recording is for a person to look at. The sessions above hold
+		// The recording is for a person to look at. The other sessions hold
 		// the byte logs that are compared, and this one would only repeat
-		// them with a menu whose timing the harness cannot pin down.
+		// them.
 		Watch: true,
 	},
 	{
@@ -374,8 +373,18 @@ var sessions = slices.Concat([]Session{
 	},
 	{
 		Name:  "completion",
-		Watch: true,
-		About: "Tab completion: a menu for an ambiguous prefix, picking from it, a unique prefix that fills itself in, and a prefix that matches nothing.",
+		About: "Tab completion: a menu for an ambiguous prefix, Escape to close it, a pick from it by number, and a prefix that matches nothing. The line that runs says whether the 2 picked the second word.",
+		// This session picks from the menu by its number, and its log is
+		// compared. It was Watch until 2026-12-03, because the 2 went into
+		// the line as text about one run in three. That was most likely
+		// wtype, which dropped keys before the key path had -s 60: a dropped
+		// Tab opened no menu. On the private compositor, the pick ran 48
+		// times in six terminals on 2026-12-02, and this session ran 19
+		// times in them on 2026-12-03. The 2 picked the word in each run.
+		//
+		// macOS and Windows have no private compositor. There this session
+		// types on the shared desktop with a focus check, as every session
+		// does, and no pick was timed there.
 		Keys: []Step{
 			// Three words begin with this, so Tab draws a numbered menu
 			// under the line rather than completing anything. The menu is
@@ -385,21 +394,19 @@ var sessions = slices.Concat([]Session{
 			Step{Key: "Tab", Wait: hintSettle},
 			// Escape closes it again, which is the part that has to put the
 			// rows back.
-			//
-			// Picking an entry is deliberately not scripted here, and that
-			// is a limitation rather than a decision about what matters.
-			// Typing the number picked the entry on some runs and was
-			// inserted as a plain character on others — "se2" instead of
-			// "select" — so whether the menu is still listening when the
-			// next key arrives is not something this harness can currently
-			// pin down. A golden that is right two times in three is worse
-			// than no golden, so the menu is opened and closed here, and
-			// picking from it is an open question in docs/LESSONS.md.
 			Step{Key: "Escape", Wait: hintSettle},
+			// The menu again, and 2 picks its second word: 1 is set, 2 is
+			// select and 3 is serial. If the menu was not listening, the 2
+			// goes into the line and the line that runs starts with se2.
+			Step{Key: "Tab", Wait: hintSettle},
+			Step{Text: "2", Wait: hintSettle},
 			// Nothing begins with this, so Tab has nothing to offer and the
 			// line has to be left exactly as it was.
 			Step{Text: " zzz", Wait: hintSettle},
 			Step{Key: "Tab", Wait: hintSettle},
+			// The line runs, and the example prints it: "select zzz;".
+			Step{Text: ";", Wait: hintSettle},
+			Press("Return"),
 		},
 	},
 	{

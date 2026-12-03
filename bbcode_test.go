@@ -647,10 +647,10 @@ func hlRegenerate(t *testing.T) {
 
 // TestPropertyBeatsAStyleOfTheSameName covers a case the corpus cannot.
 //
-// updateProperty answers with the name it consumed, and an empty string when
-// the name was not a property at all. updateWithStyles reads that answer to
-// decide whether to go on and search the styles: a property is finished, and
-// anything else may still be a style or a color name.
+// ansi.SpecWord.Property reports whether the name was a property at all.
+// updateWithStyles reads that answer to decide whether to go on and search
+// the styles: a property is finished, and anything else may still be a style
+// or a color name.
 //
 // The C probe never defines a style whose name collides with a property, so
 // the whole recorded corpus passes whether that answer is returned or not.
@@ -1245,5 +1245,18 @@ func TestSetHighlighterStartsWithNoEdit(t *testing.T) {
 	checkHighlightCalls(t, calls[first:])
 	if c := calls[first]; c.text != "c" {
 		t.Errorf("the first call after SetHighlighter was on %q, want %q", c.text, "c")
+	}
+}
+
+// TestAWordThatNamesNothingIsSkipped checks that text in a tag that names
+// nothing, such as a lone !, applies no style, also when a style has an
+// empty name.
+func TestAWordThatNamesNothingIsSkipped(t *testing.T) {
+	t.Parallel()
+	bb := newBBCode(nil)
+	bb.styleDef("", "bold")
+	bb.styleDef("x", "! ansi-maroon")
+	if got, want := bb.style("x"), (ansi.Attr{Fg: ansi.Maroon}); got != want {
+		t.Errorf("the style is %+v, want %+v", got, want)
 	}
 }

@@ -496,10 +496,6 @@ touches it.
 and graphics driver. Screenshots are artifacts for a person; the mechanical
 comparison is the byte log. Both models said this unprompted.
 
-**The completion menu's timing**, today. Whether the menu is still listening
-when the next key arrives varies between runs, so that session takes pictures
-and compares nothing. It is an open question rather than a settled behaviour.
-
 **The C library itself.** The corpora encode its behaviour; testing isocline is
 not this project's job.
 

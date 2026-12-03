@@ -143,6 +143,10 @@ type result struct {
 	shotPath string
 	gridPath string
 	errPath  string
+
+	// logSize is the size of the log after the answer to the last key,
+	// before the harness closes the terminal. compare reads no further.
+	logSize int64
 }
 
 // programs are the paths of the example programs that the sessions type
@@ -340,6 +344,17 @@ func runOne(bins programs, t Terminal, s Session, outDir string, keep bool) (res
 	if err := screenshot(t, res.shotPath); err != nil {
 		return res, fmt.Errorf("photographing the window: %w", err)
 	}
+	// What the program writes after this is its answer to the terminal
+	// closing, and no key caused it. When the terminal closes, the program
+	// gets SIGHUP, and rline moves the cursor to the end of the line and
+	// ends it, and the SQL example logs the end of its input. The log is
+	// read while the program does this, so a run kept none, some or all of
+	// those lines, and the log differed between runs.
+	fi, err := os.Stat(res.logPath)
+	if err != nil {
+		return res, fmt.Errorf("reading the size of the log: %w", err)
+	}
+	res.logSize = fi.Size()
 	if keep {
 		fmt.Printf("   (left open; press enter here to close)\n")
 		_, _ = fmt.Scanln()

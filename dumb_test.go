@@ -369,9 +369,9 @@ func TestDumbTerminalEndsLinesAsBash(t *testing.T) {
 
 // shIncomplete answers as a shell does for the lines of the tests of a line
 // that goes on: a line that starts an if is not finished until it ends with
-// fi.
+// fi, and a line that ends with a backslash that nothing escapes goes on.
 func shIncomplete(text string) bool {
-	return strings.HasPrefix(text, "if ") && !strings.HasSuffix(text, "fi")
+	return strings.HasPrefix(text, "if ") && !strings.HasSuffix(text, "fi") || endsWithEscape(text)
 }
 
 // TestDumbTerminalContinuesLinesAsBash checks what rline writes on a dumb
@@ -483,6 +483,23 @@ func TestDumbTerminalContinuesLinesAsBash(t *testing.T) {
 			want: "if true\r\n> " + "then echo yes; " +
 				cr + "<echo yes; f" + sp(5) + bsn(5) + "i" + "\r\n",
 			text: "if true\nthen echo yes; fi",
+		},
+		{
+			// The backslash stays in the row that ends, and in the text
+			// (D146).
+			name:  "a line continuation character",
+			width: 20,
+			keys:  `echo a\` + kEnter + "b" + kEnter,
+			want:  `echo a\` + "\r\n> " + "b" + "\r\n",
+			text:  "echo a\\\nb",
+		},
+		{
+			// The second backslash is escaped, so the line is finished.
+			name:  "an escaped backslash",
+			width: 20,
+			keys:  `x=a\\` + kEnter,
+			want:  `x=a\\` + "\r\n",
+			text:  `x=a\\`,
 		},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
@@ -1314,16 +1331,13 @@ func TestOneRowContinuesLinesAsBash(t *testing.T) {
 		// rline goes on with the same line, and writes the newline and the
 		// prompt only.
 		pasteSteps = "bash turned bracketed paste off and on between two lines"
-		// bash drew the row after each key of a step, and rline draws it
-		// once when no key waits (D125).
-		onceSteps = "bash drew the row after each key of the step"
 	)
 	for _, tc := range []rowCase{
 		{
 			name:       "with horizontal-scroll-mode",
 			cont:       true,
 			start:      "\x1b[?2004h$ ",
-			screenOnly: map[int]string{1: pasteSteps, 3: onceSteps, 8: pasteSteps},
+			screenOnly: map[int]string{1: pasteSteps, 8: pasteSteps},
 			steps: []rowStep{
 				{"if true", "if true"},
 				{"\r", "\r\n\x1b[?2004l\r\x1b[?2004h> "},
@@ -1340,11 +1354,10 @@ func TestOneRowContinuesLinesAsBash(t *testing.T) {
 			},
 		},
 		{
-			name:       "on a dumb terminal",
-			dumb:       true,
-			cont:       true,
-			start:      "$ ",
-			screenOnly: map[int]string{3: onceSteps},
+			name:  "on a dumb terminal",
+			dumb:  true,
+			cont:  true,
+			start: "$ ",
 			steps: []rowStep{
 				{"if true", "if true"},
 				{"\r", "\r\n> "},
@@ -1357,6 +1370,30 @@ func TestOneRowContinuesLinesAsBash(t *testing.T) {
 				{"\r", "\r\n> "},
 				{"a\x16\nb", "a^Jb"},
 				{"\x0c", "\r\n> a^Jb"},
+			},
+		},
+		{
+			// The backslash stays in the row that ends, as bash leaves it
+			// there (D146).
+			name:       "a line continuation character, with horizontal-scroll-mode",
+			cont:       true,
+			start:      "\x1b[?2004h$ ",
+			screenOnly: map[int]string{1: pasteSteps},
+			steps: []rowStep{
+				{`echo a\`, `echo a\`},
+				{"\r", "\r\n\x1b[?2004l\r\x1b[?2004h> "},
+				{"b", "b"},
+			},
+		},
+		{
+			name:  "a line continuation character, on a dumb terminal",
+			dumb:  true,
+			cont:  true,
+			start: "$ ",
+			steps: []rowStep{
+				{`echo a\`, `echo a\`},
+				{"\r", "\r\n> "},
+				{"b", "b"},
 			},
 		},
 	} {
@@ -1400,9 +1437,6 @@ func TestKeysStopAtTheNewlineAsBash(t *testing.T) {
 	// bracketed paste off and on between them, with a carriage return. rline
 	// goes on with the same line, and writes the newline and the prompt only.
 	const pasteSteps = "bash turned bracketed paste off and on between two lines"
-	// bash drew the row after each key of a step, and rline draws it once
-	// when no key waits (D125).
-	const onceSteps = "bash drew the row after each key of the step"
 	enter := stepPair{"\r", "\r\n> ", "\r\n\x1b[?2004l\r\x1b[?2004h> "}
 	for _, tc := range []struct {
 		name    string
@@ -1489,11 +1523,10 @@ func TestKeysStopAtTheNewlineAsBash(t *testing.T) {
 			},
 		},
 		{
-			// The keys of the last step came at once. Before the list,
-			// rline draws the row as it was before the last key (D119).
-			name:       "a list typed ahead",
-			files:      []string{"alpha.txt", "alpine", "pine.txt"},
-			screenOnly: map[int]string{2: onceSteps},
+			// The keys of the last step came at once, and the row is drawn
+			// before each Tab (D147).
+			name:  "a list typed ahead",
+			files: []string{"alpha.txt", "alpine", "pine.txt"},
 			steps: []stepPair{
 				same("if true", "if true"),
 				enter,
@@ -1615,6 +1648,27 @@ func TestTheRowIsTheLineAfterANewline(t *testing.T) {
 			history: []string{"echo one", "echo two"},
 			text:    "if true\necho two\nfi", ok: true,
 			rows: "echo two", rowsOK: true,
+		},
+		{
+			// The history holds only finished lines, so M-. takes the last
+			// word of the newest one, where bash takes true from the line
+			// before the newline (D148).
+			name:    "the last word of the history",
+			keys:    "if true" + kEnter + "\x1b." + kEnter + "fi" + kEnter,
+			history: []string{"echo one", "echo two"},
+			text:    "if true\ntwo\nfi", ok: true,
+			rows: "if true\ntwo\nfi", rowsOK: true,
+		},
+		{
+			// A search finds the newest finished line, where bash finds the
+			// line before the newline (D148). On a terminal that draws
+			// rows, the search finds the t of true in the line first, as
+			// readline searches the line before the history.
+			name:    "a search of the history",
+			keys:    "if true" + kEnter + "\x12t" + kCtrlE + kEnter + "fi" + kEnter,
+			history: []string{"echo one", "echo two"},
+			text:    "if true\necho two\nfi", ok: true,
+			rows: "if true\n\nfi", rowsOK: true,
 		},
 		{
 			name: "undo",
@@ -1757,26 +1811,30 @@ func TestACompletionStopsAtTheNewline(t *testing.T) {
 }
 
 // TestARowAfterANewlineThatEnterPutIn checks what bash does not do, for a
-// line in one row that the function of WithContinue says goes on (D139).
-// Enter in the middle of the row breaks it at the cursor, as WithContinue
-// says, and a line continuation character turns into the newline. Each case
-// runs with horizontal-scroll-mode and on a dumb terminal, and the screens
-// are the same.
+// line in one row that goes on (D139). Enter in the middle of the row breaks
+// it at the cursor, as WithContinue says. Without WithContinue, a line
+// continuation character turns into the newline (D146). Each case runs with
+// horizontal-scroll-mode and on a dumb terminal, and the screens are the
+// same.
 func TestARowAfterANewlineThatEnterPutIn(t *testing.T) {
 	t.Parallel()
 	for _, tc := range []struct {
 		name string
 		keys string
+		cont func(string) bool
 		want shownScreen
 	}{
 		{
 			name: "Enter in the middle of the row",
 			keys: "if trux" + kCtrlB + kEnter,
+			cont: shIncomplete,
 			want: shownScreen{[]string{"$ if tru", "> x"}, 1, 2},
 		},
 		{
 			// The line continuation character at the end of the row
-			// turns into the newline, and goes from the screen.
+			// turns into the newline, and goes from the screen. With
+			// WithContinue, it stays, as bash leaves it, and
+			// TestDumbTerminalContinuesLinesAsBash holds that.
 			name: "a line continuation character",
 			keys: "echo a \\" + kEnter + "b",
 			want: shownScreen{[]string{"$ echo a", "> b"}, 1, 3},
@@ -1789,7 +1847,7 @@ func TestARowAfterANewlineThatEnterPutIn(t *testing.T) {
 			}
 			t.Run(name, func(t *testing.T) {
 				t.Parallel()
-				got, out := rowScreen(t, 20, tc.keys, feedOpts{Continue: shIncomplete}, func(ev *env) {
+				got, out := rowScreen(t, 20, tc.keys, feedOpts{Continue: tc.cont}, func(ev *env) {
 					if dumb {
 						ev.setDumb()
 					}
@@ -2128,5 +2186,191 @@ func TestHorizontalScrollModeCanBeSet(t *testing.T) {
 				t.Errorf("with the mode off, the screen shows %q, want the line in two rows\n%q", rows, out)
 			}
 		})
+	}
+}
+
+// TestOneRowDrawsBeforeAKeyThatDoesNotInsert checks what rline writes in one
+// row for keys that come at once, on a dumb terminal and with
+// horizontal-scroll-mode (D147). Each case is what bash 5.3.20 wrote on
+// 2026-12-03, run as bash --norc --noprofile -i under a pseudo-terminal on
+// Linux amd64, with LANG=C.UTF-8 and PS1='$ ', on a terminal 20 columns
+// wide. TERM was dumb with INPUTRC=/dev/null, or xterm with an inputrc file
+// that held set horizontal-scroll-mode on. The keys of each step were sent
+// in one write. The history held echo one, and the folder f held alpha.txt,
+// alpine and pine.txt. None of it was read from readline's C (D47).
+//
+// bash draws the row after each command while keys wait, and a run of typed
+// characters goes on the screen at once. So the text typed before a key that
+// does not insert is on the screen before the key runs.
+func TestOneRowDrawsBeforeAKeyThatDoesNotInsert(t *testing.T) {
+	t.Parallel()
+	// bash writes (arg: 1) before the digit of M-digit, and draws the row
+	// with its prompt when the argument ends and before the command runs,
+	// also when each key comes alone. Backlog item 170 holds it.
+	const argSteps = "bash draws a numeric argument in two more steps"
+	for _, tc := range []struct {
+		name       string
+		steps      []stepPair
+		screenOnly map[int]string
+	}{
+		{name: "a move", steps: []stepPair{{"abc\x02", "abc\x08", "abc\x08"}}},
+		{name: "beginning-of-line", steps: []stepPair{{"abc\x01", "abc\x08\x08\x08", "abc\x08\x08\x08"}}},
+		{name: "beginning-of-line and a character", steps: []stepPair{{"abc\x01x", "abc\x08\x08\x08xabc\x08\x08\x08", "abc\x08\x08\x08\x1b[1@x"}}},
+		{name: "two moves", steps: []stepPair{{"abc\x02\x02", "abc\x08\x08", "abc\x08\x08"}}},
+		{name: "beginning-of-line and kill-line", steps: []stepPair{{"abc\x01\x0b", "abc\x08\x08\x08   \x08\x08\x08", "abc\x08\x08\x08\x1b[K"}}},
+		{name: "unix-line-discard", steps: []stepPair{{"abc\x15", "abc\x08\x08\x08   \x08\x08\x08", "abc\x08\x08\x08\x1b[K"}}},
+		{name: "unix-word-rubout and a character", steps: []stepPair{{"abc d\x17x", "abc d\x08 \x08x", "abc d\x08\x1b[Kx"}}},
+		{name: "unix-word-rubout", steps: []stepPair{{"abc d\x17", "abc d\x08 \x08", "abc d\x08\x1b[K"}}},
+		{name: "Backspace", steps: []stepPair{{"abc\x7f", "abc\x08 \x08", "abc\x08\x1b[K"}}},
+		{name: "previous-history", steps: []stepPair{{"abc\x10", "abc\x08\x08\x08echo one", "abc\x08\x08\x08echo one"}}},
+		{name: "a search", steps: []stepPair{{"abc\x12e", "abc\x0d<rch)`': abc\x08\x08\x08\x08\x08\x08e': echo one\x08", "abc\x0d\x1b[7@<rch)`':\x1b[C\x1b[C\x1b[C\x1b[C\x08\x08\x08\x08\x08\x08e': echo on\x1b[7me\x1b[27m\x08"}}},
+		{name: "an argument and a move", screenOnly: map[int]string{0: argSteps}, steps: []stepPair{{"abc\x1b2\x02", "abc\x0d(arg: 1) abc\x08\x08\x08\x08\x08\x082) abc\x0d$ abc       \x0d\x0d$ abc\x08\x08", "abc\x0d\x1b[7@(arg: 1)\x1b[C\x1b[C\x1b[C\x1b[C\x08\x08\x08\x08\x08\x082\x1b[C\x1b[C\x1b[C\x1b[C\x1b[C\x0d\x1b[7P$\x1b[C\x1b[C\x1b[C\x1b[C\x1b[K\x08\x08"}}},
+		{name: "text", steps: []stepPair{{"hello world", "hello world", "hello world"}}},
+		{name: "transpose-chars", steps: []stepPair{{"ab\x14", "ab\x08\x08ba", "ab\x08\x08ba"}}},
+		{name: "clear-screen", steps: []stepPair{{"abc\x0c", "abc\x0d\x0a$ abc", "abc\x1b[H\x1b[2J$ abc"}}},
+		{name: "backward-word", steps: []stepPair{{"abc\x1bb", "abc\x08\x08\x08", "abc\x08\x08\x08"}}},
+		{name: "a move and two characters", steps: []stepPair{{"abc\x02xy", "abc\x08xyc\x08", "abc\x08xyc\x08"}}},
+		{name: "completion of a part", steps: []stepPair{{"cat f/al\x09", "cat f/al\x07p", "cat f/al\x07p"}}},
+		{name: "completion", steps: []stepPair{{"cat f/p\x09", "cat f/pine.txt ", "cat f/pine.txt "}}},
+		{name: "scrolling and beginning-of-line", steps: []stepPair{{"abcdefghijklmnopqrstuvwxyz\x01", "\x0d<pqrstuvwxyz\x0d$ abcdefghijklmnop>\x0d\x0d$ ", "\x0d<pqrstuvwxyz\x0d$ abcdefghijklmnop>\x0d\x1b[C\x1b[C"}}},
+		{name: "undo", steps: []stepPair{{"abc\x18\x15", "abc\x08\x08\x08   \x08\x08\x08", "abc\x08\x08\x08\x1b[K"}}},
+		{name: "unix-word-rubout and yank", steps: []stepPair{{"abc d\x17\x19", "abc d\x08 \x08d", "abc d\x08\x1b[Kd"}}},
+		{name: "an argument and a character", screenOnly: map[int]string{0: argSteps}, steps: []stepPair{{"\x1b3x", "\x0d(arg: 1) \x08\x08\x083) \x0d$        \x0d\x0d$ xxx", "\x0d(arg: 1) \x08\x08\x083\x1b[C\x1b[C\x0d$ \x1b[Kxxx"}}},
+		{name: "a character after a step", steps: []stepPair{{"ab", "ab", "ab"}, {"c\x02d", "c\x08dc\x08", "c\x08dc\x08"}}},
+		{name: "a list", steps: []stepPair{{"cat f/al\x09\x09\x09", "cat f/al\x07p\x07\x0d\x0aalpha.txt\x0d\x0aalpine\x0d\x0a$ cat f/alp", "cat f/al\x07p\x07\x0d\x0aalpha.txt\x0d\x0aalpine\x0d\x0a$ cat f/alp"}}},
+		{name: "Esc 1 5 x", screenOnly: map[int]string{0: argSteps}, steps: []stepPair{{"\x1b15x", "\x0d(arg: 1) \x08\x085) \x0d$         \x0d\x0d$ xxxxxxxxxxxxxxx", "\x0d(arg: 1) \x08\x085) \x0d$ \x1b[Kxxxxxxxxxxxxxxx"}}},
+		{name: "a search of two characters", steps: []stepPair{{"abc\x12ab", "abc\x0d<rch)`': abc\x08\x08\x08\x08\x08\x08a': abc\x08\x08\x08\x08\x08\x08b': abc\x08\x08\x08", "abc\x0d\x1b[7@<rch)`':\x1b[C\x1b[C\x1b[C\x1b[C\x08\x08\x08\x08\x08\x08\x1b[1@a': \x1b[7ma\x1b[27m\x08\x08\x08\x08\x1b[1@b': \x1b[7mab\x1b[27m\x08\x08"}}},
+		{name: "a search given up", steps: []stepPair{{"abc\x12a\x07", "abc\x0d<rch)`': abc\x08\x08\x08\x08\x08\x08a': abc\x08\x08\x08\x0d$ abc        \x0d\x0d$ abc", "abc\x0d\x1b[7@<rch)`':\x1b[C\x1b[C\x1b[C\x1b[C\x08\x08\x08\x08\x08\x08\x1b[1@a': \x1b[7ma\x1b[27m\x08\x0d\x1b[8P$ a\x1b[C\x1b[C\x1b[K"}}},
+		{name: "a long paste", steps: []stepPair{{"abcdefghijklmnopqrstuvwxyz0123456789", "\x0d<z0123456789", "\x0d<z0123456789"}}},
+		{name: "backward-kill-word", steps: []stepPair{{"abc\x1b\x7f", "abc\x08\x08\x08   \x08\x08\x08", "abc\x08\x08\x08\x1b[K"}}},
+		{name: "a prefix with no binding", steps: []stepPair{{"ab\x18(", "ab", "ab"}}},
+		{name: "delete-char", steps: []stepPair{{"abc\x02\x02\x04", "abc\x08\x08c \x08\x08", "abc\x08\x08\x1b[1Pc\x1b[K\x08"}}},
+	} {
+		for _, dumb := range []bool{false, true} {
+			rc := rowCase{
+				name:       tc.name + ", with horizontal-scroll-mode",
+				dumb:       dumb,
+				start:      "\x1b[?2004h$ ",
+				history:    []string{"echo one"},
+				files:      []string{"alpha.txt", "alpine", "pine.txt"},
+				screenOnly: tc.screenOnly,
+			}
+			if dumb {
+				rc.name, rc.start = tc.name+", on a dumb terminal", "$ "
+			}
+			for _, s := range tc.steps {
+				wrote := s.hscroll
+				if dumb {
+					wrote = s.dumb
+				}
+				rc.steps = append(rc.steps, rowStep{s.keys, wrote})
+			}
+			t.Run(rc.name, func(t *testing.T) {
+				t.Parallel()
+				runRowCase(t, rc)
+			})
+		}
+	}
+}
+
+// TestOneRowDrawsBeforeTheKeyThatEndsTheLine checks Enter and Ctrl-C after
+// keys that came at once, in one row (D147). bash 5.3.20 was run as for
+// TestOneRowDrawsBeforeAKeyThatDoesNotInsert. Before Enter it drew the row,
+// and then wrote the newline. With horizontal-scroll-mode it turned
+// bracketed paste off after the newline, which is not what this checks. A
+// Ctrl-C in the same write went to bash as a signal at once, and the tty
+// threw away the keys before it, so bash drew none of them, and wrote ^C and
+// the newline (D122). The hail session found that bash wrote f "a\b/, three
+// backspaces and b/e" , for f "a\b/ and Tab in one write, on a dumb terminal
+// with PS1='/@', where the one completion was "ab/e". Its Ctrl-C comes in a
+// write of its own.
+func TestOneRowDrawsBeforeTheKeyThatEndsTheLine(t *testing.T) {
+	t.Parallel()
+	hail := CompleterFunc(func(c *Completion, prefix string) {
+		if strings.HasSuffix(prefix, `"a\b/`) {
+			c.AddCandidate(Candidate{Replacement: `"ab/e"`, DeleteBefore: len(`"a\b/`), Suffix: " "})
+		}
+	})
+	for _, tc := range []struct {
+		name   string
+		prompt string
+		keys   string
+		// completer, when it is not nil, completes the line.
+		completer Completer
+		want      string
+		// text is what ReadLine returns, when the line ends with Enter.
+		text string
+		// pause is where the keys stop until the line waits for more. A
+		// pause after a Ctrl-C keeps the test reader from giving the
+		// Ctrl-C that ends its keys in the same read.
+		pause int
+	}{
+		{
+			name: "Enter",
+			keys: "abcdefghijklmnopqrstuvwxyz\r",
+			want: "\r<pqrstuvwxyz\r\n",
+			text: "abcdefghijklmnopqrstuvwxyz",
+		},
+		{
+			name:  "Ctrl-C",
+			keys:  "abcdefghijklmnopqrstuvwxyz\x02\x01\x03",
+			pause: len("abcdefghijklmnopqrstuvwxyz\x02\x01\x03"),
+			want:  "^C\r\n",
+		},
+		{
+			// The decoder reads the Ctrl-C after Esc, and puts it back.
+			name:  "Ctrl-C after Esc",
+			keys:  "abc\x1b\x03",
+			pause: len("abc\x1b\x03"),
+			want:  "^C\r\n",
+		},
+		{
+			name:      "the completion that hail found",
+			prompt:    "/@",
+			keys:      `f "a\b/` + "\t\x03",
+			pause:     len(`f "a\b/` + "\t"),
+			completer: hail,
+			want:      `f "a\b/` + "\b\b\b" + `b/e" ` + "^C\r\n",
+		},
+	} {
+		for _, dumb := range []bool{false, true} {
+			name := tc.name + ", with horizontal-scroll-mode"
+			if dumb {
+				name = tc.name + ", on a dumb terminal"
+			}
+			t.Run(name, func(t *testing.T) {
+				t.Parallel()
+				prompt := tc.prompt
+				if prompt == "" {
+					prompt = "$ "
+				}
+				opts := feedOpts{Typeahead: true, Completer: tc.completer}
+				if tc.pause > 0 {
+					opts.Pauses = map[int]bool{tc.pause: true}
+				}
+				if !dumb {
+					opts.Inputrc = []string{"set horizontal-scroll-mode on"}
+				}
+				ev, sink := feedEnv(t, tc.keys, opts)
+				ev.term.stderr = sink
+				ev.term.sz = fixedSize{cols: 20, rows: 24}
+				if tc.prompt != "" {
+					ev.term.sz = fixedSize{cols: 80, rows: 24}
+				}
+				ev.term.updateDim()
+				ev.promptMarker = ""
+				if dumb {
+					ev.setDumb()
+				}
+				text, _, err := ev.readLine(prompt)
+				if tc.text != "" && (err != nil || text != tc.text) {
+					t.Errorf("ReadLine returned %q, %v, and bash read %q", text, err, tc.text)
+				}
+				noPaste := strings.NewReplacer("\x1b[?2004h", "", "\x1b[?2004l", "").Replace
+				if got, want := onlcr(noPaste(sink.String())), prompt+tc.want; got != want {
+					t.Errorf("rline wrote\n%q\nbash wrote\n%q", got, want)
+				}
+			})
+		}
 	}
 }

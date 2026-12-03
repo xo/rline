@@ -176,7 +176,14 @@ gives the default of rline, so through Set it goes back to the default
 usql colors what `\p`, `\sv` and `\sf` print with escape codes of its own.
 `Session.Palette` gives the colors that rline writes to the terminal, and
 `ansi.PaletteMono` when rline writes no color (D140). `ansi.Format` formats
-a color for that palette.
+a color for that palette. `ansi.SpecSGR` turns a style spec, such as one
+that `Styles.Spec` gives, into the escape sequences that rline writes for
+it on that palette (D149). usql need not read the words of a spec itself.
+On `ansi.PaletteMono` it gives bold, italic, underline and reverse and no
+color, as rline writes them on a terminal that says that it has no color.
+`Session.Palette` gives `PaletteMono` also when color is off, so usql
+checks for color off itself when it wants no escape sequences at all
+(D150).
 
 ## What usql needs, and who moves first
 

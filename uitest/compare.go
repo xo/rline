@@ -31,6 +31,11 @@ func compare(t Terminal, s Session, res result, update bool) error {
 	if err != nil {
 		return fmt.Errorf("reading this run's log: %w", err)
 	}
+	// The rest is the program's answer to the terminal closing. See
+	// result.logSize.
+	if int64(len(got)) > res.logSize {
+		got = got[:res.logSize]
+	}
 	if update {
 		if err := os.MkdirAll(filepath.Dir(want), 0o755); err != nil {
 			return fmt.Errorf("making the blessed directory: %w", err)

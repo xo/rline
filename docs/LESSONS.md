@@ -1188,12 +1188,46 @@ because the failures teach whoever sees them to rerun rather than to look.
 What the menu does between opening and the next keystroke is an open question
 rather than a settled one, and the screenshots are still there to look at.
 
+Ken decided on 2026-12-03 that the session `completion` picks by number
+again, and that its log is compared. The flake was most likely the fault of
+wtype in the section above. Before the key path had `-s 60`, a Tab could be
+dropped, so no menu opened, and the 2 went into the line as text. With the
+fix, the pick ran 48 times in six terminals on 2026-12-02, and 19 times in
+the session `completion` on 2026-12-03. The 2 picked the word in each run.
+macOS and Windows have no private compositor, and nobody timed the pick
+there.
+
 Hints, which are the other timing-dependent feature, are pinned and stable.
 They needed a fixed wait rather than the quiescence rule: the hint is drawn
 after rline's own delay of no typing, so the log goes quiet *before* the hint
 appears and a step that waits only for quiet sends its next key into the gap.
 `hintSettle` is that wait, and it is tied by a comment to `DefaultHintDelay`
 so the two cannot drift apart silently.
+
+The sessions that are not about hints type a word in one step, with 12 ms
+between the keys. On 2026-12-03, about one log in fifty had a key that came
+more than 400 ms after the key before it, mostly after `sel`, and so a hint
+in the middle of the word. Three of the logs that `-update` wrote held such a
+hint, and were blessed again from runs without one. Backlog item 168 holds
+the fault.
+
+### The program goes on writing after the terminal closes
+
+The harness closed the terminal after the last step, and then read the log.
+When the terminal closes, the program gets SIGHUP. rline moves the cursor to
+the end of the line and ends the line, and the SQL example logs the end of
+its input. gnome-terminal also changes the size of its window as it closes,
+and rline draws the line again for each change. The program wrote all this
+while the harness read the log. So in the runs of 2026-12-03, one log kept
+none of these lines, the next kept some, and the one after kept all of them.
+The rule that drops repeated draws after the last key did not help, because
+the lines are not repeats.
+
+The harness now takes the size of the log after the last step, before it
+closes the terminal, and compares only that part. The log file of the run
+still holds the rest, for a person to read. The general form: a harness
+that ends the program under test must stop reading before it does so, or
+the shutdown becomes part of the result.
 
 ### A terminal chooses the working directory of its program
 

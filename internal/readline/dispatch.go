@@ -148,6 +148,36 @@ func (l *Line) Key(c key.Code) {
 	l.dispatch(c)
 }
 
+// Inserts reports whether the key c, typed now, runs self-insert: no key of
+// a sequence waits, no command, search, prompt or numeric argument reads the
+// key, vi's replace mode is off, and the keymap binds c alone to self-insert,
+// or binds nothing to a character outside ASCII, which Key then types into
+// the line. rline asks this to draw the line in one row before a key that
+// does not insert, as bash draws it (D147).
+func (l *Line) Inserts(c key.Code) bool {
+	switch {
+	case l.done || l.readNext != nil || l.viOp != nil || l.searching != nil || l.reading != nil:
+		return false
+	case len(l.pending) > 0:
+		return false
+	case l.arg.active && (c >= '0' && c <= '9' || c == '-'):
+		return false
+	case l.mode == modeViInsert && l.overwrite:
+		return false
+	}
+	if b, ok := rtext.RawByte(rune(c)); ok && b > 0x7F && l.vars.convertMeta {
+		return false
+	}
+	n, prefix := l.keymap.find([]key.Code{c})
+	switch {
+	case prefix:
+		return false
+	case n == nil:
+		return c >= 0x80 && c <= key.UnicodeMax && !unicode.IsControl(rune(c))
+	}
+	return n.name == "self-insert"
+}
+
 // dispatch runs what the key c, after the keys that are pending, is bound to
 // in the keymap.
 func (l *Line) dispatch(c key.Code) {

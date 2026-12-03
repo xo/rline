@@ -152,13 +152,13 @@ that holds it.
 | [D116](#d116-a-brace-inside-quotes-does-not-count-when-braces-are-matched-as-in-readline-decided-amended-by-d117) | A brace inside quotes does not count when braces are matched, as in readline | Decided. Amended by D117 |
 | [D117](#d117-a-closing-brace-goes-with-the-nearest-open-brace-of-its-own-kind-as-in-readline-decided-amends-d116) | A closing brace goes with the nearest open brace of its own kind, as in readline | Decided. Amends D116 |
 | [D118](#d118-a-step-back-over-bytes-that-are-not-utf-8-goes-as-far-as-readline-goes-decided) | A step back over bytes that are not UTF-8 goes as far as readline goes | Decided |
-| [D119](#d119-rline-edits-on-a-dumb-terminal-as-readline-does-decided-amends-d52-d66-and-d89-amended-by-d122-d123-d131-and-d139) | rline edits on a dumb terminal as readline does | Decided. Amends D52, D66 and D89, amended by D122, D123, D131 and D139 |
+| [D119](#d119-rline-edits-on-a-dumb-terminal-as-readline-does-decided-amends-d52-d66-and-d89-amended-by-d122-d123-d131-d139-and-d147) | rline edits on a dumb terminal as readline does | Decided. Amends D52, D66 and D89, amended by D122, D123, D131, D139 and D147 |
 | [D120](#d120-a-session-that-does-not-edit-writes-nothing-of-its-own-decided) | A session that does not edit writes nothing of its own | Decided |
 | [D121](#d121-withmanualinterruptnewline-leaves-the-newline-after-ctrl-c-to-the-program-decided-amended-by-d122) | WithManualInterruptNewline leaves the newline after Ctrl-C to the program | Decided. Amended by D122 |
 | [D122](#d122-ctrl-c-leaves-the-line-on-the-screen-as-bash-does-decided-amends-d52-d119-and-d121-amended-by-d134) | Ctrl-C leaves the line on the screen as bash does | Decided. Amends D52, D119 and D121, amended by D134 |
 | [D123](#d123-rline-edits-with-escape-sequences-when-terminfo-has-no-entry-for-term-decided-amends-d119-amended-by-d124) | rline edits with escape sequences when terminfo has no entry for TERM | Decided. Amends D119, amended by D124 |
 | [D124](#d124-rline-edits-with-escape-sequences-when-the-terminfo-entry-cannot-move-the-cursor-up-decided-amends-d123) | rline edits with escape sequences when the terminfo entry cannot move the cursor up | Decided. Amends D123 |
-| [D125](#d125-rline-draws-once-when-no-keys-wait-where-bash-draws-after-some-steps-decided-amends-d67) | rline draws once when no keys wait, where bash draws after some steps | Decided. Amends D67 |
+| [D125](#d125-rline-draws-once-when-no-keys-wait-where-bash-draws-after-some-steps-decided-amends-d67-amended-by-d147) | rline draws once when no keys wait, where bash draws after some steps | Decided. Amends D67, amended by D147 |
 | [D126](#d126-horizontal-scroll-mode-draws-the-line-in-one-row-that-scrolls-sideways-with-escape-sequences-decided-amended-by-d131-d132-d138-and-d139) | horizontal-scroll-mode draws the line in one row that scrolls sideways, with escape sequences | Decided. Amended by D131, D132, D138 and D139 |
 | [D127](#d127-a-completer-says-that-a-completion-names-a-directory-and-rline-marks-it-as-readline-does-decided-amended-by-d130) | A completer says that a completion names a directory, and rline marks it as readline does | Decided. Amended by D130 |
 | [D128](#d128-a-highlighter-can-ask-how-the-line-changed-since-it-was-last-called-decided) | A highlighter can ask how the line changed since it was last called | Decided |
@@ -172,13 +172,18 @@ that holds it.
 | [D136](#d136-a-resize-while-the-question-before-a-list-waits-draws-the-line-over-the-question-as-bash-does-decided-amends-d134) | A resize while the question before a list waits draws the line over the question, as bash does | Decided. Amends D134 |
 | [D137](#d137-after-a-raw-byte-above-0x7f-the-cursor-moves-right-by-writing-the-text-again-as-readline-does-decided) | After a raw byte above 0x7f, the cursor moves right by writing the text again, as readline does | Decided |
 | [D138](#d138-in-a-locale-of-single-bytes-the-row-of-horizontal-scroll-mode-and-the-prompt-are-written-again-to-move-right-as-bash-does-decided-amends-d126) | In a locale of single bytes, the row of horizontal-scroll-mode and the prompt are written again to move right, as bash does | Decided. Amends D126 |
-| [D139](#d139-in-one-row-a-line-that-goes-on-starts-a-row-of-its-own-as-bash-starts-ps2-decided-amends-d119-and-d126-amended-by-d143) | In one row, a line that goes on starts a row of its own, as bash starts PS2 | Decided. Amends D119 and D126, amended by D143 |
-| [D140](#d140-sessionpalette-gives-the-colors-that-rline-writes-and-ansipalettemono-when-color-is-off-decided) | Session.Palette gives the colors that rline writes, and ansi.PaletteMono when color is off | Decided |
+| [D139](#d139-in-one-row-a-line-that-goes-on-starts-a-row-of-its-own-as-bash-starts-ps2-decided-amends-d119-and-d126-amended-by-d143-and-d146) | In one row, a line that goes on starts a row of its own, as bash starts PS2 | Decided. Amends D119 and D126, amended by D143 and D146 |
+| [D140](#d140-sessionpalette-gives-the-colors-that-rline-writes-and-ansipalettemono-when-color-is-off-decided-amended-by-d150) | Session.Palette gives the colors that rline writes, and ansi.PaletteMono when color is off | Decided. Amended by D150 |
 | [D141](#d141-sessionset-changes-the-history-the-prompt-the-completer-and-the-highlighter-after-new-with-the-options-of-new-decided-amended-by-d145) | Session.Set changes the history, the prompt, the completer and the highlighter after New, with the options of New | Decided. Amended by D145 |
 | [D142](#d142-without-horizontal-scroll-mode-rline-keeps-its-cursor-on-the-text-after-a-byte-above-0x7f-where-bash-does-not-decided) | Without horizontal-scroll-mode, rline keeps its cursor on the text after a byte above 0x7f, where bash does not | Decided |
 | [D143](#d143-in-one-row-the-keys-stop-at-a-newline-that-enter-put-in-as-in-bash-decided-amends-d46-and-d139) | In one row, the keys stop at a newline that Enter put in, as in bash | Decided. Amends D46 and D139 |
 | [D144](#d144-configstylesspeclanguage-gives-the-spec-of-a-capture-in-a-language-from-transitstyles-v080-decided) | config.Styles.SpecLanguage gives the spec of a capture in a language, from transit/styles v0.8.0 | Decided |
 | [D145](#d145-confighistoryoptions-always-gives-the-options-of-historysize-historyfile_size-and-historyignore-decided-amends-d101-and-d141) | config.HistoryOptions always gives the options of history.size, history.file_size and history.ignore | Decided. Amends D101 and D141 |
+| [D146](#d146-with-withcontinue-the-function-of-the-program-decides-whether-a-line-continuation-character-goes-on-and-withmultilineeol-sets-the-character-decided-amends-d139) | With WithContinue, the function of the program decides whether a line continuation character goes on, and WithMultilineEOL sets the character | Decided. Amends D139 |
+| [D147](#d147-in-one-row-rline-draws-the-keys-that-came-at-once-before-each-key-that-does-not-type-a-character-as-bash-does-decided-amends-d119-and-d125) | In one row, rline draws the keys that came at once before each key that does not type a character, as bash does | Decided. Amends D119 and D125 |
+| [D148](#d148-rline-keeps-only-finished-lines-in-its-history-where-bash-also-keeps-the-rows-of-a-line-that-goes-on-decided) | rline keeps only finished lines in its history, where bash also keeps the rows of a line that goes on | Decided |
+| [D149](#d149-ansispecsgr-gives-the-escape-sequences-that-rline-writes-for-a-style-spec-and-the-words-of-a-spec-are-read-in-package-ansi-decided-amended-by-d150) | ansi.SpecSGR gives the escape sequences that rline writes for a style spec, and the words of a spec are read in package ansi | Decided. Amended by D150 |
+| [D150](#d150-on-palettemono-ansispecsgr-writes-bold-italic-underline-and-reverse-and-no-color-decided-amends-d140-and-d149) | On PaletteMono, ansi.SpecSGR writes bold, italic, underline and reverse, and no color | Decided. Amends D140 and D149 |
 
 ## Purpose
 
@@ -3016,7 +3021,7 @@ back goes. This holds only where a byte is not part of a character of
 UTF-8, so a line of UTF-8 moves as before. A terminal that does not send
 UTF-8 has one character in each byte, as before (D111).
 
-### D119. rline edits on a dumb terminal as readline does. Decided. Amends D52, D66 and D89, amended by D122, D123, D131 and D139.
+### D119. rline edits on a dumb terminal as readline does. Decided. Amends D52, D66 and D89, amended by D122, D123, D131, D139 and D147.
 
 hail ran the tests of bash-completion under hail, and found that rline did
 not edit when TERM was dumb. readline does edit there, and the tests of
@@ -3249,7 +3254,7 @@ there (backlog item 125). This is a departure from bash (D113).
 `TestATerminalThatCannotMoveUpEditsWithEscapeSequences` holds it with TERM
 set to `glasstty` and `lpr`.
 
-### D125. rline draws once when no keys wait, where bash draws after some steps. Decided. Amends D67.
+### D125. rline draws once when no keys wait, where bash draws after some steps. Decided. Amends D67, amended by D147.
 
 Point 4 of D67 says that rline draws the line only when no more keys wait,
 as readline skips its redisplay while keys are typed ahead. bash 5.3 skips
@@ -4077,7 +4082,7 @@ holds the screens of bash for a prompt with é without the mode.
 `TestOtherPromptsAreWrittenAgainToMovePastThem` and two cases of
 `TestHorizontalScrollModeShowsWhatRlineAdds` hold what bash does not have.
 
-### D139. In one row, a line that goes on starts a row of its own, as bash starts PS2. Decided. Amends D119 and D126, amended by D143.
+### D139. In one row, a line that goes on starts a row of its own, as bash starts PS2. Decided. Amends D119 and D126, amended by D143 and D146.
 
 hail found on 2026-12-03 that rline v0.16.0 wrote no continuation prompt on
 a dumb terminal (backlog item 156). hail reads with `WithContinue`,
@@ -4171,7 +4176,7 @@ Enter did not put in, such as one typed with C-v C-j, still shows as ^J.
 `TestABraceGoesFromTheRowThatEnterEnds` and two cases of
 `TestHorizontalScrollModeShowsWhatRlineAdds` hold what bash does not have.
 
-### D140. Session.Palette gives the colors that rline writes, and ansi.PaletteMono when color is off. Decided.
+### D140. Session.Palette gives the colors that rline writes, and ansi.PaletteMono when color is off. Decided. Amended by D150.
 
 The usql session asked on 2026-12-03 for a way to read the palette that
 rline found for the terminal (backlog item 154). usql colors what `\p`,
@@ -4517,6 +4522,278 @@ come before the options of the module, as `Set` gets them after `New`.
 `tools/mutate.sh` broke `HistoryOptions` in six ways on 2026-12-03, and a
 test failed each time.
 
+### D146. With WithContinue, the function of the program decides whether a line continuation character goes on, and WithMultilineEOL sets the character. Decided. Amends D139.
+
+hail found on 2026-12-03 that accept-line took a line continuation
+character off the end of the line, and put a newline in its place, before it
+asked the function of `WithContinue` (backlog item 165). The character is
+`DefaultMultilineEOL`, a backslash, as in isocline. No option turned the
+rule off, and the rule did not see whether the backslash was escaped. hail
+ran a pseudo-terminal with PS1='/@' and PS2='> ', on TERM=dumb and on
+TERM=xterm. For `echo a\`, Enter, `b` and Enter, bash 5.3.20 ran one
+command, `echo ab`, and hail on rline ran `echo a` and then `b`. For
+`x=a\\` and Enter, bash ran `x='a\'`. rline took off one backslash and
+showed PS2. bash-completion's test_umount.py test_linux_fstab_unescape
+failed on the second. Ken decided on 2026-12-03, in his words: "Both".
+
+1. When the program gives `WithContinue`, accept-line does not apply the
+   rule. The text keeps the character, the function sees it, and a newline
+   goes in only when the function says that the line goes on. With a
+   function that says that a line goes on when it ends with a backslash
+   that nothing escapes, `echo a\`, Enter, `b` and Enter return
+   "echo a\\\nb". The function gets `x=a\\` whole, and can say that the
+   line is finished.
+2. The new option `WithMultilineEOL(multilineEOL rune)` sets the character
+   of the rule, for a program with no continue function. Zero turns the
+   rule off. The default stays `DefaultMultilineEOL`. The character can be
+   any rune, and the editor looks for its bytes just before the cursor. The
+   name and the parameter follow D26 and D27, because the field is
+   `MultilineEOL` of the editing options.
+3. `Session.Set` refuses `WithMultilineEOL`, as it refuses `WithContinue`.
+   Point 3 of D141 says that a later decision adds an option to Set when a
+   program asks for it, and no program asked.
+4. bash 5.3.20 was run as `bash --norc --noprofile -i` under a
+   pseudo-terminal on Linux amd64 on 2026-12-03, as for D139, with PS1='$ '
+   and PS2='> '. For `echo a\` and Enter, it wrote `echo a\` and then
+   `\r\n> ` on a dumb terminal. With horizontal-scroll-mode it wrote the
+   bytes of point 1 of what bash did in D139. The backslash stays on the
+   screen. For `x=a\\` and Enter, it wrote the text and a newline. With a
+   function that says that `echo a\` goes on, rline now writes the same
+   bytes in one row.
+5. Point 6 of what rline does in D139 said that rline puts the newline in
+   place of a line continuation character, so that the `\` goes from the
+   screen. That now holds only without `WithContinue`. Both ways still call
+   `breakRow` in one row, so the row after the newline starts as D139 and
+   D143 say.
+6. The bash example reads a backslash at the end of a line itself, and now
+   prints the line back with the backslash, exactly as it was typed. The
+   sql example and the transit example give `WithContinue` too, and their
+   functions now see the backslash. The isocline example gives no continue
+   function, and keeps the rule.
+
+This amends point 6 of what rline does in D139.
+
+`command` in `bind.go`, and `AtMultilineEOL` and `MultilineEOL` in
+`internal/editor/editor.go`, carry the comments.
+`TestTheLineContinuationRule` holds points 1 and 2.
+`TestDumbTerminalContinuesLinesAsBash` and `TestOneRowContinuesLinesAsBash`
+hold the bytes of bash for point 4. `TestARowAfterANewlineThatEnterPutIn`
+holds the rule without `WithContinue` in one row, and
+`TestSetTakesTheOptionsOfD141` holds point 3. `TestMultilineEOLOfMoreThanOneByte` holds a character of two bytes in the
+editor. `tools/mutate.sh` broke `command`, `AtMultilineEOL`,
+`MultilineEOL`, `WithMultilineEOL` and `shIncomplete` in seven ways on
+2026-12-03, and a test failed each time. An eighth break let
+`AtMultilineEOL` look for a zero character, and no test failed, because the
+buffer of the line never holds a zero byte.
+
+### D147. In one row, rline draws the keys that came at once before each key that does not type a character, as bash does. Decided. Amends D119 and D125.
+
+hail found on 2026-12-03 that rline did not draw the keys that came in the
+same read as a later key on a dumb terminal (backlog item 164). hail ran a
+pseudo-terminal with TERM=dumb, PS1='/@' and the inputrc file of
+bash-completion's tests, and sent `f "a\b/` and Tab in one write. The one
+completion was `ab/e`. bash 5.3.20 wrote `f "a\b/`, then three backspaces,
+then `b/e" `. hail on rline v0.17.0 wrote `f "ab/e" `. With the Tab in a
+second write, both wrote the same bytes. bash-completion's
+test_unit_compgen_filedir.py test_25 sends one write, and failed in hail.
+Ken decided on 2026-12-03, in his words: "One-row mode: draw before
+non-insert keys".
+
+bash 5.3.20 was run as `bash --norc --noprofile -i` under a pseudo-terminal
+on Linux amd64 on 2026-12-03, with LANG=C.UTF-8 and PS1='$ ', on a terminal
+20 columns wide. TERM was dumb with INPUTRC=/dev/null, or xterm with an
+inputrc file that held `set horizontal-scroll-mode on`. The keys of each
+case were sent in one write. None of it was read from readline's C (D47).
+
+What bash did:
+
+1. While keys wait, bash draws the row after each command. A run of typed
+   characters goes on the screen at once. `abc` and C-b wrote `abc` and
+   then a backspace. `abc`, C-a and `x` wrote `abc`, three backspaces, and
+   then the row with `x` in front. `cat f/p` and Tab wrote `cat f/p` and
+   then `ine.txt `. The same held for kill-line, unix-line-discard,
+   unix-word-rubout, Backspace, delete-char, transpose-chars, undo, yank,
+   previous-history, clear-screen, backward-word, a list of completions,
+   and the keys of vi command mode.
+2. A paste of text without bracketed paste is one run of typed characters,
+   and bash drew it once. 36 letters and digits wrote the row as it ends.
+3. A search draws its prompt after each key, and a numeric argument draws
+   its prompt after each digit, as D125 says.
+4. Before Enter, bash drew the row, and then wrote the newline.
+5. When Ctrl-C came in the same write as the keys before it, bash wrote
+   only `^C` and the newline. The tty sends the signal at once, and throws
+   away what came before it in the input, so bash read none of it.
+6. A move to the left edge of the row is a carriage return, also from the
+   column after the edge. With an empty PS1, `ab`, C-b and C-b wrote a
+   backspace and then a carriage return. From the third column to the
+   first, M-b wrote two backspaces, as point 5 of D119 says.
+7. bash also draws a numeric argument in two steps more than rline, when
+   each key comes alone. M-3 wrote `(arg: 1)` and then `(arg: 3)`. When
+   the argument ends, bash draws the row with its prompt before the command
+   runs.
+
+What rline does:
+
+1. In one row, on a dumb terminal or with horizontal-scroll-mode, rline
+   draws the line before it runs a key, when keys that came at once left
+   the line undrawn. It does not draw when the last command typed a
+   character and the key types a character too. The new method `Inserts`
+   of the readline line says whether a key runs self-insert: no key of a
+   sequence waits, no command, search, prompt or argument reads the key,
+   vi's replace mode is off, and the keymap binds the key to self-insert.
+   So rline writes the bytes of bash for points 1 to 4 and 6.
+2. While a Ctrl-C waits among the bytes that came, rline draws nothing, as
+   bash draws nothing for point 5 (D122). The decoder takes all the bytes
+   that came already, keeps them to be read in order, and looks for Ctrl-C.
+3. A move to the left edge of the row is a carriage return, as point 6
+   says. This amends point 5 of D119, which made it a backspace from the
+   column after the edge.
+4. The draws of point 7 are not part of this decision. rline writes
+   `(arg: 3)` at once, and draws the row with its prompt with the command.
+   The screen ends the same. Backlog item 170 holds it.
+5. A terminal that draws rows keeps D125. rline draws there once, when no
+   key waits.
+6. Before a list of completions in one row, rline drew the row as it stood
+   before the key, when keys came faster than the line was drawn (point 10
+   of D119). The row is now drawn before the key, so that step went.
+7. A pause in the keys of a test now holds until the reader waits for more,
+   as a tty gives nothing of the next write until then. A look at what
+   waits finds nothing as often as it looks.
+
+The highlighter runs in each draw, and that was the reason of D67 and D125.
+In one row, a draw for each command that is typed ahead is what bash does,
+and a paste of text is still one draw.
+
+This amends D125 in one row, and point 5 of D119.
+
+`drawsBefore` in `prompt.go`, `interruptWaits` in `decoder.go`, `Inserts`
+in `internal/readline/dispatch.go` and `dumbMove` in `dumb.go` carry the
+comments. `TestOneRowDrawsBeforeAKeyThatDoesNotInsert` holds the bytes of
+bash for points 1 to 3 in both ways of drawing, and
+`TestOneRowDrawsBeforeTheKeyThatEndsTheLine` points 4 and 5 and the case
+that hail found. The steps of `TestOneRowContinuesLinesAsBash` and
+`TestKeysStopAtTheNewlineAsBash` that bash drew after each key now compare
+the bytes, and hold point 6. `TestInsertsTellsASelfInsert` holds
+`Inserts`. A case of `TestAPasteIsDrawnOnceItIsAllRead` holds point 5. `tools/mutate.sh`
+broke `drawsBefore`, `interruptWaits`, `Inserts`, `dumbMove` and the pause
+of the test reader in 22 ways on 2026-12-03, and a test failed each time.
+`Inserts` looked for a macro too, and that check went, because a key bound
+to a macro has no command name.
+
+### D148. rline keeps only finished lines in its history, where bash also keeps the rows of a line that goes on. Decided.
+
+The twenty-second open question asked whether rline puts in its history
+the rows of a line that goes on, while the line is read, as bash does
+(backlog item 159). bash puts each line that it reads in its history at
+once, also a line that is not finished. So in the row after PS2,
+previous-history finds the line before the newline first, M-. takes its
+last word, and C-r finds it (point 4 of what bash did in D143). Ken decided
+on 2026-12-03, in his words: "Keep only finished lines".
+
+1. rline puts a line in its history when `ReadLine` returns it, and the
+   history keeps every row of the line as one entry, as D139 says. In the
+   row after a newline, previous-history finds the newest finished line,
+   M-. takes the last word of it, and C-r finds only finished lines.
+2. This departs from bash, not from readline. readline's manual leaves it
+   to the program that calls readline to put a line in the history, with
+   add_history. bash does it for each line that it reads, and joins the
+   lines of an entry by the grammar of the shell. [PORT.md](PORT.md) lists
+   the departure with what bash does.
+3. No code changes. `TestTheRowIsTheLineAfterANewline` holds point 1: its
+   case for the history held previous-history, and its cases for M-. and
+   for a search are new.
+
+### D149. ansi.SpecSGR gives the escape sequences that rline writes for a style spec, and the words of a spec are read in package ansi. Decided. Amended by D150.
+
+The usql session wrote on 2026-12-03 that usql writes the colors of `\p`
+itself, and parses for that the words of the specs that the config module
+writes: bold, italic, underline, color=, bgcolor=, ansi-color= and
+ansi-bgcolor= (backlog item 163). rline parsed the same words for its own
+styles. usql said that it was not a request. Ken decided on 2026-12-03, in
+his words: "Yes, in package ansi".
+
+1. `ansi.SpecSGR(spec string, p Palette) string` returns the escape
+   sequences that rline writes for the style spec on a terminal with
+   palette p, after the attributes of the terminal are reset to the
+   default. A program gives it the palette of `Session.Palette` (D140).
+   The name follows `ParseSGR` and the spec words of `DefineStyle`.
+2. The words of a spec, and the properties, styles and colors that they
+   name, are read in package ansi now, and rline's markup and
+   `DefineStyle` use the same code, so that the two cannot read a spec in
+   different ways. `ScanSpec` reads the words, `SpecWord.Property` applies
+   bold, italic, underline, reverse, color, bgcolor, ansi-color,
+   ansi-bgcolor, ansi-sgr and a hex color, and `SpecWord.Style` applies the
+   styles b, r, u, i, em and url and the names of colors, with "on" for the
+   background. rline keeps the width of a tag and the styles that
+   `DefineStyle` names, which ansi does not know. D23 holds: ansi needs
+   nothing from rline.
+3. `ansi.SGR(from, to Attr, p Palette) string` gives the escape sequences
+   that change what a terminal shows from one Attr to another. rline's term
+   writes its attributes with it, and `SpecSGR` uses it, so both write the
+   same bytes. The order is the color, the background, bold, underline,
+   reverse and italic, each in a sequence of its own, as rline wrote them.
+   On eight colors a color can turn bold on or off, and the switch after
+   it is compared with what the color left, as rline did.
+4. `SpecSGR` gives an empty string for `PaletteMono`. rline writes no
+   attributes when its color is off, and `Session.Palette` gives
+   `PaletteMono` then. When TERM or COLORTERM says that the terminal has
+   no color, color stays on, `Session.Palette` gives `PaletteMono` too, and
+   rline writes bold, italic, underline and reverse there. `SpecSGR` gives
+   nothing for them. Backlog item 171 holds this.
+5. A style that `DefineStyle` names is not known to `SpecSGR`, and is
+   skipped as a word that names nothing.
+
+`SpecSGR`, `SGR`, `ScanSpec` and the methods of `SpecWord` in
+`ansi/spec.go`, `updateWithStyles` and `parseTagValues` in `bbcode.go`, and
+`setAttr` in `term.go` carry the comments. `TestSpecSGRWritesTheStyle`
+holds the bytes of the SGR codes of ECMA-48 for points 1, 3 and 4, and
+`TestScanSpecReadsTheWords` the words. `TestSpecSGRIsWhatTheTermWrites`
+holds that `SpecSGR` gives what rline's term writes for a style that
+`DefineStyle` names with the same spec, on each palette. The corpora of
+the C in `testdata/term.txt` and `testdata/bbcode.txt` still match.
+`TestAnApproximateColorGoesOutOnce` and `TestAWordThatNamesNothingIsSkipped`
+hold what `setAttr` and `parseTagValues` keep. `tools/mutate.sh` broke
+`ScanSpec`, `Property`, `Style`, `SGR`, `SpecSGR`, `setAttr`,
+`updateWithStyles` and `parseTagValues` in 23 ways on 2026-12-03, and a
+test failed each time.
+
+### D150. On PaletteMono, ansi.SpecSGR writes bold, italic, underline and reverse, and no color. Decided. Amends D140 and D149.
+
+Point 4 of D149 made `ansi.SpecSGR` give an empty string for
+`PaletteMono`, because rline writes no attributes when its color is off,
+and `Session.Palette` gives `PaletteMono` then. But when TERM or COLORTERM
+says that the terminal has no color, such as xterm-mono or
+COLORTERM=nocolor, color stays on. `detectPalette` in `term.go` finds
+`PaletteMono` there, and rline writes bold, italic, underline and reverse,
+and no color. `Session.Palette` gives `PaletteMono` in both cases, so a
+program got nothing from `SpecSGR` where rline writes attributes (backlog
+item 171). Ken decided on 2026-12-03, in his words: "SpecSGR writes
+attributes on Mono".
+
+1. On `PaletteMono`, `SpecSGR` and `SGR` write bold, italic, underline and
+   reverse, and drop the colors. These are the bytes that rline's term
+   writes on a terminal that says that it has no color while color stays
+   on. `SpecSGR` no longer treats `PaletteMono` on its own: `Format` gives
+   no color for it, as before, and the switches go out as on every other
+   palette.
+2. `Session.Palette` stays `PaletteMono` in both cases: when rline's color
+   is off, and on a terminal that says that it has no color. A program that
+   wants no escape sequences at all when color is off checks for that
+   itself, as from `WithColor(false)` or `NO_COLOR`. This adds to point 2
+   of D140, which named only the cases where color is off.
+3. The doc comments of `SpecSGR`, `SGR` and `Session.Palette` say this, and
+   [USQL.md](USQL.md) tells usql.
+
+This amends point 4 of D149 and point 2 of D140, and answers backlog item
+171.
+
+`SpecSGR` and `SGR` in `ansi/spec.go`, and `Palette` in `rline.go`, carry
+the comments. `TestSpecSGRWritesTheStyle` holds the bytes of point 1 from
+the SGR codes, and `TestSpecSGRIsWhatTheTermWrites` holds that they are
+what rline's term writes with its color on and `PaletteMono`.
+`tools/mutate.sh` broke `SpecSGR` and `SGR` for `PaletteMono` in five
+ways on 2026-12-03, and a test failed each time.
+
 ## Open questions for Ken
 
 The first eight came from the old plan, in its words. The rest were found
@@ -4552,6 +4829,9 @@ Ken answered most of them on 2026-10-30:
   after a resize.
 - The twenty-first is answered by D143. Ken chose on 2026-12-03 that the
   keys stop at the newline in one row, as in bash.
+- The twenty-second is answered by D148. Ken chose on 2026-12-03 that the
+  history keeps only finished lines, where bash also keeps the rows of a
+  line that goes on.
 
 First, does `rline` adopt `github.com/xo/terminfo`? isocline contains no
 terminfo code. `term.c` reads the `TERM`, `COLORTERM`, `NO_COLOR`,

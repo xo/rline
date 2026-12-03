@@ -200,16 +200,22 @@ func (ev *env) command(e *editor.Editor, l *readline.Line, name string, c key.Co
 			// the program's continue function says (D85).
 			return false
 		}
-		// A line continuation character at the end of a row turns into a
-		// real line break rather than finishing the line.
-		if e.Pos > 0 && e.Input.CharAt(e.Pos-1) == ev.opts.MultilineEOL && ev.posIsAtRowEnd(e) {
-			e.MultilineEOL()
-			ev.breakRow(e, l)
-			return true
+		// Without a continue function, a line continuation character at
+		// the end of a row turns into a real line break rather than
+		// finishing the line. With one, the text keeps the character, and
+		// only the function decides, because only the program knows
+		// whether the character is escaped (D146).
+		if ev.cont == nil {
+			if e.AtMultilineEOL() && ev.posIsAtRowEnd(e) {
+				e.MultilineEOL()
+				ev.breakRow(e, l)
+				return true
+			}
+			return false
 		}
 		// The caller may say the line is not finished, which starts another
 		// row instead of handing it back.
-		if ev.cont != nil && ev.cont(e.Input.String()) {
+		if ev.cont(e.Input.String()) {
 			e.InsertChar('\n')
 			ev.breakRow(e, l)
 			return true

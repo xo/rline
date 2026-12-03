@@ -9,6 +9,7 @@ import (
 	"bytes"
 	"fmt"
 	"runtime"
+	"slices"
 	"strings"
 	"time"
 
@@ -384,6 +385,24 @@ func (kd *keyDecoder) pending() bool {
 	}
 	kd.pushByte(b)
 	return true
+}
+
+// interruptWaits reports whether a Ctrl-C came with the keys that wait to
+// be read. It takes from src all that came already, and keeps it to be read
+// in order after what was pushed back.
+//
+// On a tty, Ctrl-C is a signal that bash gets at once, and the tty throws
+// away the keys that came with it, so bash draws none of them (D122). The
+// edit loop asks this before it draws in one row while keys wait (D147).
+func (kd *keyDecoder) interruptWaits() bool {
+	for kd.src != nil {
+		b, ok := kd.src.readByte(0)
+		if !ok {
+			break
+		}
+		kd.input = append(kd.input, b)
+	}
+	return slices.Contains(kd.pushedBytes, byte(key.CtrlC)) || slices.Contains(kd.input, byte(key.CtrlC))
 }
 
 // read waits for one key and returns it. It returns key.EventStop when the

@@ -15,6 +15,7 @@ import (
 	"time"
 
 	"github.com/xo/inputrc"
+	rtext "github.com/xo/rline/internal/text"
 	"github.com/xo/rline/key"
 )
 
@@ -936,6 +937,79 @@ func TestRestartStartsTheNextLine(t *testing.T) {
 			if got := l.Text(); got != tc.want || l.Point() != tc.point || l.Bells()-bells != tc.bells || l.Mode() != tc.mode {
 				t.Errorf("the line is %q at %d with %d bells in %s, want %q at %d with %d in %s",
 					got, l.Point(), l.Bells()-bells, l.Mode(), tc.want, tc.point, tc.bells, tc.mode)
+			}
+		})
+	}
+}
+
+// TestInsertsTellsASelfInsert checks that Inserts reports the keys that run
+// self-insert when they are typed next, as readline's keymaps bind them, and
+// no key that a command, a search, a sequence or an argument reads (D147).
+func TestInsertsTellsASelfInsert(t *testing.T) {
+	t.Parallel()
+	emacs := bindKeymap(defaultBindings(t, "emacs"))
+	viIns := bindKeymap(defaultBindings(t, "vi-insert"))
+	viCmd := bindKeymap(defaultBindings(t, "vi-command"))
+	for _, tc := range []struct {
+		name   string
+		vi     bool
+		before string
+		// overwrite turns overwrite mode on before the key.
+		overwrite bool
+		// macro binds q to a macro that types ab, and é x to
+		// beginning-of-line, so that é starts a sequence.
+		macro bool
+		// convertMeta turns convert-meta on.
+		convertMeta bool
+		key         key.Code
+		want        bool
+	}{
+		{name: "a key bound to a macro", macro: true, key: 'q'},
+		{name: "a character that starts a sequence", macro: true, key: 'é'},
+		{name: "a byte above 0x7f with convert-meta", convertMeta: true, key: key.Code(rtext.RawRune(0xe9))},
+		{name: "a byte above 0x7f without convert-meta", key: key.Code(rtext.RawRune(0xe9)), want: true},
+		{name: "a key after the line ends", before: "\r", key: 'a'},
+		{name: "a key after a vi operator", vi: true, before: "\x1bd", key: 'é'},
+		{name: "a letter", key: 'a', want: true},
+		{name: "a character outside ASCII", key: 'é', want: true},
+		{name: "a control key", key: key.CtrlB},
+		{name: "Enter", key: key.Enter},
+		{name: "Tab", key: key.Tab},
+		{name: "a key after a prefix", before: "\x18", key: 'a'},
+		{name: "a key after quoted-insert", before: "\x16", key: 'a'},
+		{name: "a key in a search", before: "\x12", key: 'a'},
+		{name: "a key in a prompt of its own", before: "\x1bp", key: 'a'},
+		{name: "a digit of an argument", before: "\x1b1", key: '2'},
+		{name: "a letter after an argument", before: "\x1b1", key: 'a', want: true},
+		{name: "a letter in overwrite mode", overwrite: true, key: 'a', want: true},
+		{name: "a letter in vi insert mode", vi: true, key: 'a', want: true},
+		{name: "a letter in vi command mode", vi: true, before: "\x1b", key: 'x'},
+		{name: "a letter in vi replace mode", vi: true, before: "\x1bR", key: 'x'},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			km := emacs
+			if tc.macro {
+				km = bindKeymap(defaultBindings(t, "emacs"))
+				km.BindMacro([]key.Code{'q'}, keysOf("ab"))
+				km.Bind([]key.Code{'é', 'x'}, "beginning-of-line")
+			}
+			l := New(km, &History{})
+			l.SetKeymaps(km, viIns, viCmd)
+			l.Configure(map[string]any{"keyseq-timeout": 0, "convert-meta": tc.convertMeta})
+			l.SetEditingMode(tc.vi)
+			for _, k := range keysOf(tc.before) {
+				l.Key(k)
+				if k == key.Esc && tc.vi {
+					// Esc waits for the rest of a sequence until a timeout.
+					l.Timeout()
+				}
+			}
+			if tc.overwrite {
+				l.Run("overwrite-mode", 0)
+			}
+			if got := l.Inserts(tc.key); got != tc.want {
+				t.Errorf("Inserts(%q) = %v, want %v", rune(tc.key), got, tc.want)
 			}
 		})
 	}

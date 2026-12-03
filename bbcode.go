@@ -133,16 +133,6 @@ func newBBCode(t *term) *bbCode {
 	return &bbCode{term: t}
 }
 
-// builtinStyles are the styles that need no definition.
-var builtinStyles = []bbStyle{
-	{"b", ansi.Attr{Bold: ansi.FlagOn}},
-	{"r", ansi.Attr{Reverse: ansi.FlagOn}},
-	{"u", ansi.Attr{Underline: ansi.FlagOn}},
-	{"i", ansi.Attr{Italic: ansi.FlagOn}},
-	{"em", ansi.Attr{Bold: ansi.FlagOn}},
-	{"url", ansi.Attr{Underline: ansi.FlagOn}},
-}
-
 // styleAdd gives a name to a set of attributes.
 func (bb *bbCode) styleAdd(name string, a ansi.Attr) {
 	bb.styles = append(bb.styles, bbStyle{name: name, attr: a})
@@ -156,7 +146,7 @@ func (bb *bbCode) styleDef(name, spec string) {
 // style returns the attributes that a style name stands for.
 func (bb *bbCode) style(name string) ansi.Attr {
 	var t bbTag
-	bb.updateWithStyles(&t, name, "", false)
+	bb.updateWithStyles(&t, ansi.SpecWord{Name: name})
 	return t.attr
 }
 
@@ -265,267 +255,67 @@ func updateWidth(out *widthSpec, defaultFill byte, value string) {
 	}
 }
 
-// switchFlag reads the value of a switch such as bold. No value, "on", "true"
-// and "1" turn it on, and "off", "false" and "0" turn it off. Any other value
-// leaves was as it is.
-//
-// This is what the C means to do. It uses each strcmp as a truth value rather
-// than testing it against zero, and strcmp answers zero when the two strings
-// are equal, so every value turned the switch on, and [bold=off] turned bold
-// on. The port reads the value (D68).
-func switchFlag(value string, was ansi.Flag) ansi.Flag {
-	switch value {
-	case "", "on", "true", "1":
-		return ansi.FlagOn
-	case "off", "false", "0":
-		return ansi.FlagOff
+// updateWithStyles applies one word of a tag. The word may be a property,
+// a width, a style defined by the caller, a builtin style, or a color. The
+// words and everything but the width and the styles of the caller are read
+// in package ansi, so that ansi.SpecSGR reads a spec as rline does (D149).
+func (bb *bbCode) updateWithStyles(t *bbTag, w ansi.SpecWord) {
+	if a, ok := w.Property(t.attr); ok {
+		t.attr = a
+		return
 	}
-	return was
-}
-
-// updateProperty sets one named property on a tag. It returns the name the
-// property is known by, or an empty string when the name is not a property at
-// all.
-func updateProperty(t *bbTag, name, value string) string {
-	// A color of ansi.None names no color, and leaves what is there alone.
-	switch name {
-	case "bold":
-		t.attr.Bold = switchFlag(value, t.attr.Bold)
-	case "italic":
-		t.attr.Italic = switchFlag(value, t.attr.Italic)
-	case "underline":
-		t.attr.Underline = switchFlag(value, t.attr.Underline)
-	case "reverse":
-		t.attr.Reverse = switchFlag(value, t.attr.Reverse)
-	case "color":
-		if c := ansi.ParseColor(value); c != ansi.None {
-			t.attr.Fg = c
-		}
-	case "bgcolor":
-		if c := ansi.ParseColor(value); c != ansi.None {
-			t.attr.Bg = c
-		}
-	case "ansi-sgr":
-		t.attr = t.attr.Merge(ansi.ParseSGR(value))
-	case "ansi-color":
-		if c := ansi.ParseANSI256(value); c != ansi.None {
-			t.attr.Fg = c
-		}
-	case "ansi-bgcolor":
-		if c := ansi.ParseANSI256(value); c != ansi.None {
-			t.attr.Bg = c
-		}
+	switch w.Name {
 	case "width":
-		updateWidth(&t.width, ' ', value)
+		updateWidth(&t.width, ' ', w.Value)
+		return
 	case "max-width":
-		updateWidth(&t.width, 0, value)
-		return "width"
-	default:
-		// Not a property. The caller goes on to the styles and color names.
-		return ""
-	}
-	return name
-}
-
-// updateWithStyles applies one name and value to a tag. The name may be a
-// property, a style defined by the caller, a builtin style, or an HTML color.
-func (bb *bbCode) updateWithStyles(t *bbTag, name, value string, useBgColor bool) {
-	// A bare hex value names a color.
-	if strings.HasPrefix(name, "#") && value == "" {
-		value = name
-		name = "color"
-		if useBgColor {
-			name = "bgcolor"
-		}
-	}
-	if updateProperty(t, name, value) != "" {
+		updateWidth(&t.width, 0, w.Value)
 		return
 	}
 	// The styles defined by the caller are searched from the newest back, so a
 	// later definition of the same name wins.
 	for _, v := range slices.Backward(bb.styles) {
-		if v.name == name {
+		if v.name == w.Name {
 			t.attr = t.attr.Merge(v.attr)
 			return
 		}
 	}
-	for _, s := range builtinStyles {
-		if s.name == name {
-			t.attr = t.attr.Merge(s.attr)
-			return
-		}
-	}
-	if c, ok := ansi.ColorByName(name); ok {
-		var ca ansi.Attr
-		if useBgColor {
-			ca.Bg = c
-		} else {
-			ca.Fg = c
-		}
-		t.attr = t.attr.Merge(ca)
-	}
+	t.attr, _ = w.Style(t.attr)
 }
 
 //-------------------------------------------------------------
 // Parsing a tag
 //-------------------------------------------------------------
 
-// isTagSpace reports whether c separates the parts of a tag.
+// parseTagValues reads every word in a tag, and applies each. It returns
+// the first name, which is what a "[!pre]" tag is closed by, and where to
+// carry on from.
+func (bb *bbCode) parseTagValues(t *bbTag, s string, i int) (string, int) {
+	words, n := ansi.ScanSpec(s[i:])
+	for _, w := range words {
+		if w.Name != "" {
+			bb.updateWithStyles(t, w)
+		}
+	}
+	first := ""
+	if len(words) > 0 {
+		first = words[0].Name
+	}
+	return first, i + n
+}
+
+// isTagSpace reports whether c separates the parts of a tag, as it
+// separates the words of a spec in ansi.ScanSpec.
 func isTagSpace(c byte) bool {
 	return c == ' ' || c == '\t' || c == '\n' || c == '\r'
 }
 
-// parseSkipWhite steps over the spaces at i, stopping at the end of the tag.
+// parseSkipWhite steps over the spaces at i.
 func parseSkipWhite(s string, i int) int {
-	for i < len(s) && s[i] != ']' && isTagSpace(s[i]) {
+	for i < len(s) && isTagSpace(s[i]) {
 		i++
 	}
 	return i
-}
-
-// parseSkipToWhite steps to the next space and then over it.
-func parseSkipToWhite(s string, i int) int {
-	for i < len(s) && s[i] != ']' && !isTagSpace(s[i]) {
-		i++
-	}
-	return parseSkipWhite(s, i)
-}
-
-// parseAttrName steps over the name at i.
-//
-// A name that starts with "#" is a hex color, and there the upper case letters
-// run all the way to Z rather than stopping at F, which is what parseValue
-// does. The two disagree, and the port keeps both.
-func parseAttrName(s string, i int) int {
-	if i < len(s) && s[i] == '#' {
-		for i++; i < len(s) && s[i] != ']' && isHexNameByte(s[i]); i++ {
-		}
-		return i
-	}
-	for ; i < len(s) && s[i] != ']' && isNameByte(s[i]); i++ {
-	}
-	return i
-}
-
-// isHexNameByte reports whether c may appear in a hex color used as a name.
-// The upper case range runs to Z rather than to F, which is what the C does.
-func isHexNameByte(c byte) bool {
-	return (c >= 'a' && c <= 'f') || (c >= 'A' && c <= 'Z') || (c >= '0' && c <= '9')
-}
-
-// isNameByte reports whether c may appear in a tag name.
-func isNameByte(c byte) bool {
-	return (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') ||
-		(c >= '0' && c <= '9') || c == '_' || c == '-'
-}
-
-// isValueByte reports whether c may appear in an unquoted value.
-//
-// The C stops the upper case range at F, unlike every other class here, so
-// "[color=RED]" read as an empty value. The port takes every letter (D68).
-func isValueByte(c byte) bool {
-	return (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') ||
-		(c >= '0' && c <= '9') || c == '-' || c == '_'
-}
-
-// parseValue steps over the value at i and returns where it starts and ends,
-// and where to carry on from.
-//
-// A quoted value takes anything up to the closing quote.
-func parseValue(s string, i int) (int, int, int) {
-	switch {
-	case i < len(s) && s[i] == '"':
-		i++
-		start := i
-		for i < len(s) && s[i] != '"' {
-			i++
-		}
-		end := i
-		if i < len(s) && s[i] == '"' {
-			i++
-		}
-		return start, end, i
-	case i < len(s) && s[i] == '#':
-		start := i
-		for i++; i < len(s) && isHexNameByte(s[i]); i++ {
-		}
-		return start, i, i
-	}
-	start := i
-	for ; i < len(s) && isValueByte(s[i]); i++ {
-	}
-	return start, i, i
-}
-
-// nameLimit is how long a tag name or value may be. The C copies each into a
-// buffer of this size and leaves the buffer alone when it does not fit, which
-// means reading whatever was there before. The port cuts instead.
-const nameLimit = 127
-
-// lowerTagText cuts text to the length a tag name may be and lowers it by the
-// ASCII rule, which is what the C does before it looks anything up.
-func lowerTagText(s string) string {
-	if len(s) > nameLimit {
-		s = s[:nameLimit]
-	}
-	b := []byte(s)
-	for i := range b {
-		b[i] = text.ASCIILower(b[i])
-	}
-	return string(b)
-}
-
-// parseTagValue reads one name and value from a tag and applies it. It returns
-// the name it read and where to carry on from.
-func (bb *bbCode) parseTagValue(t *bbTag, s string, i int) (string, int) {
-	useBgColor := false
-	idStart := i
-	idEnd := parseAttrName(s, idStart)
-	if idStart == idEnd {
-		return "", parseSkipToWhite(s, idStart)
-	}
-	i = parseSkipWhite(s, idEnd)
-	// "on" in front of a color name means the background, unless it is being
-	// given a value of its own.
-	if idEnd-idStart == 2 && text.CompareFoldN(s[idStart:], "on", 2) == 0 &&
-		(i >= len(s) || s[i] != '=') {
-		useBgColor = true
-		idStart = i
-		idEnd = parseAttrName(s, idStart)
-		if idStart == idEnd {
-			return "", parseSkipToWhite(s, idStart)
-		}
-		i = parseSkipWhite(s, idEnd)
-	}
-	valStart, valEnd := 0, 0
-	if i < len(s) && s[i] == '=' {
-		i = parseSkipWhite(s, i+1)
-		valStart, valEnd, i = parseValue(s, i)
-		i = parseSkipWhite(s, i)
-	}
-	name := lowerTagText(s[idStart:idEnd])
-	bb.updateWithStyles(t, name, lowerTagText(s[valStart:valEnd]), useBgColor)
-	return name, i
-}
-
-// parseTagValues reads every name and value in a tag. It returns the first
-// name, which is what a "[!pre]" tag is closed by.
-func (bb *bbCode) parseTagValues(t *bbTag, s string, i int) (string, int) {
-	i = parseSkipWhite(s, i)
-	first := ""
-	count := 0
-	for i < len(s) && s[i] != ']' {
-		name, next := bb.parseTagValue(t, s, i)
-		if count == 0 {
-			first = name
-		}
-		i = next
-		count++
-	}
-	if i < len(s) && s[i] == ']' {
-		i++
-	}
-	return first, i
 }
 
 // parseTag reads a whole tag. It returns the first name in it, whether the tag

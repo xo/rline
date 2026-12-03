@@ -1773,10 +1773,14 @@ func (ev *env) runEditLoop(e *editor.Editor) key.Code {
 		e.HintHelp.Reset()
 		// A command of rline's copies the line into the editor itself, so
 		// what changed is measured against the line before the key.
-		before, beforePoint, beforeFloor := l.Text(), l.Point(), ev.rowFloor
+		before, beforePoint := l.Text(), l.Point()
 		lastBefore := l.Last()
 		promptw, _ := ev.promptWidth(e, false)
 		l.SetScreen(e.TermW, promptw)
+		if stale && ev.drawsBefore(l, c) {
+			ev.refresh(e)
+			stale = false
+		}
 		switch {
 		case ev.menu != nil:
 			// The open menu takes every key, as the C's menu reads every key
@@ -1878,12 +1882,8 @@ func (ev *env) runEditLoop(e *editor.Editor) key.Code {
 			// the cursor, over the rows of the line below it (D136).
 		case ev.oneRow:
 			// In one row the list goes below the line as the screen shows
-			// it before the key, as bash writes it. When keys came faster
-			// than the line was drawn, that is the line as it stood before
-			// the key (D119, D126).
-			if stale {
-				ev.refreshDumbAs(e, e.Input.String()[:beforeFloor]+before, beforeFloor+beforePoint)
-			}
+			// it before the key, as bash writes it (D119, D126). Keys that
+			// came at once were drawn before the key (D147).
 		default:
 			// The line is drawn first, so that the line above the list is
 			// the one that was typed, even when keys came faster than the
@@ -1924,9 +1924,10 @@ func (ev *env) runEditLoop(e *editor.Editor) key.Code {
 		}
 		// Nothing is drawn while more keys are waiting, and the line is drawn
 		// once they are all read (D67). This is a departure, because the C
-		// draws after every key. It also departs from bash 5.3, which draws
-		// the steps of a numeric argument and of a search while keys wait
-		// (D125).
+		// draws after every key. On a terminal that draws rows, it also
+		// departs from bash 5.3, which draws the steps of a numeric argument
+		// and of a search while keys wait (D125). In one row, drawsBefore
+		// draws before the next key as bash does (D147).
 		stale = stale || changed || hadHint
 		// The bell rings before the line is drawn, as bash rings it before
 		// it draws what the command changed (D119).
@@ -1953,6 +1954,28 @@ func (ev *env) runEditLoop(e *editor.Editor) key.Code {
 			return key.Enter
 		}
 	}
+}
+
+// drawsBefore reports whether the line, which keys that came at once left
+// undrawn, is drawn before the key c runs. In one row, on a dumb terminal or
+// with horizontal-scroll-mode, bash draws the line after each command while
+// keys wait, and only a run of typed characters goes on the screen at once.
+// So rline draws before every key, except a character typed after a
+// character (D147). A paste of text without bracketed paste is one draw, as
+// in bash. Nothing is drawn while a Ctrl-C waits, because the terminal sends
+// bash the signal at once, and throws away the keys that came with it
+// (D122). On a terminal that draws rows, rline draws once when no key waits
+// (D125).
+func (ev *env) drawsBefore(l *readline.Line, c key.Code) bool {
+	switch {
+	case !ev.oneRow || ev.menu != nil || ev.released:
+		return false
+	case c == key.CtrlC || c == key.EventStop || c == key.None || c == key.EventResize || c == key.EventAutoTab:
+		return false
+	case l.Last() == "self-insert" && l.Inserts(c):
+		return false
+	}
+	return !ev.keys.interruptWaits()
 }
 
 // startAfterOutput sets the column that the line starts in to the one that

@@ -41,7 +41,7 @@ type EditOptions struct {
 
 	// MultilineEOL is the character that turns into a line break at the end
 	// of a line. Zero turns that off.
-	MultilineEOL byte
+	MultilineEOL rune
 
 	// AutoPair closes a pair automatically when one is opened.
 	AutoPair bool
@@ -474,15 +474,31 @@ func (e *Editor) SwapChar() bool {
 	return true
 }
 
+// AtMultilineEOL reports whether the line continuation character is just
+// before the cursor. It is never there when the character is zero.
+func (e *Editor) AtMultilineEOL() bool {
+	eol := e.Opts.MultilineEOL
+	s := e.Input.String()
+	return eol != 0 && e.Pos <= len(s) && strings.HasSuffix(s[:max(e.Pos, 0)], e.eolText())
+}
+
+// eolText is the line continuation character as the buffer holds it.
+func (e *Editor) eolText() string {
+	return string(text.AppendRune(nil, e.Opts.MultilineEOL))
+}
+
 // MultilineEOL turns the line continuation character before the cursor into a
-// real line break.
+// real line break. The character can take more than one byte, and the cursor
+// stays after the line break.
 func (e *Editor) MultilineEOL() bool {
-	if e.Pos <= 0 || e.Input.CharAt(e.Pos-1) != e.Opts.MultilineEOL {
+	if !e.AtMultilineEOL() {
 		return false
 	}
+	n := len(e.eolText())
 	e.StartModify()
-	e.Input.DeleteAt(e.Pos-1, 1)
-	e.Input.InsertAt("\n", e.Pos-1)
+	e.Input.DeleteAt(e.Pos-n, n)
+	e.Input.InsertAt("\n", e.Pos-n)
+	e.Pos -= n - 1
 	return true
 }
 

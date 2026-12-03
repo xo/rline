@@ -343,3 +343,62 @@ func termRegenerate(t *testing.T) {
 	}
 	t.Logf("wrote %s: %d bytes", termCorpusPath, len(out))
 }
+
+// TestSpecSGRIsWhatTheTermWrites checks that ansi.SpecSGR gives the bytes
+// that rline writes for a style that DefineStyle names with the same spec,
+// on each palette, after the attributes are reset (D149). On PaletteMono
+// the term has its color on, as on a terminal whose TERM says that it has
+// no color, and writes the switches and no color (D150).
+func TestSpecSGRIsWhatTheTermWrites(t *testing.T) {
+	t.Parallel()
+	specs := []string{
+		"bold",
+		"italic underline reverse",
+		"bold color=#ff8800 bgcolor=#000080",
+		"ansi-color=9 bold=off",
+		"ansi-color=200 ansi-bgcolor=3",
+		"on ansi-navy u",
+		"color=teal italic=off",
+		"#123456 on #abcdef",
+		"keyword",
+	}
+	for _, palette := range []ansi.Palette{ansi.PaletteMono, ansi.PaletteANSI8, ansi.PaletteANSI16, ansi.PaletteANSI256, ansi.PaletteTrueColor} {
+		for _, spec := range specs {
+			var sink bytes.Buffer
+			tm := newTerm(&sink, termOptions{Color: true, Quiet: true, Sizer: fixedSize{cols: 80, rows: 24}})
+			tm.color, tm.palette = true, palette
+			bb := newBBCode(tm)
+			bb.styleDef("style", spec)
+			tm.writeFormatted("x", []ansi.Attr{bb.style("style")})
+			tm.flush()
+			got, _, _ := strings.Cut(sink.String(), "x")
+			if want := ansi.SpecSGR(spec, palette); got != want {
+				t.Errorf("on palette %d, rline wrote %q for %q, and SpecSGR gives %q", palette, got, spec, want)
+			}
+		}
+	}
+}
+
+// TestAnApproximateColorGoesOutOnce checks that setAttr writes a color that
+// the palette has to match to a near one only once, when the same
+// attributes are set again. Reading back the sequence that went out would
+// record the near color, and the next call would send it again.
+func TestAnApproximateColorGoesOutOnce(t *testing.T) {
+	t.Parallel()
+	for _, a := range []ansi.Attr{{Fg: ansi.RGB(250, 100, 7)}, {Bg: ansi.RGB(250, 100, 7)}} {
+		var sink bytes.Buffer
+		tm := newTerm(&sink, termOptions{Color: true, Quiet: true, Sizer: fixedSize{cols: 80, rows: 24}})
+		tm.color, tm.palette = true, ansi.PaletteANSI256
+		tm.setAttr(a)
+		tm.flush()
+		if sink.Len() == 0 {
+			t.Fatalf("setAttr(%+v) wrote nothing", a)
+		}
+		sink.Reset()
+		tm.setAttr(a)
+		tm.flush()
+		if sink.Len() != 0 {
+			t.Errorf("setAttr(%+v) wrote %q the second time, want nothing", a, sink.String())
+		}
+	}
+}

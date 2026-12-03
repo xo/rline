@@ -132,14 +132,6 @@ func checkSessions() []Session {
 					Typing(`\color`), Press("Return"),
 				},
 			},
-			Session{
-				Name:  "completion-pick",
-				About: "Backlog item 21: a pick from the completion menu by its number. The line that ran says whether the 2 picked the second word or went into the line.",
-				Watch: true,
-				Keys: []Step{
-					slow("se"), slowKey("Tab"), slow("2"), slow(";"), Press("Return"),
-				},
-			},
 		},
 	)
 }

@@ -340,10 +340,19 @@ key at a time, so none of them changes.
 
 bash 5.3 draws the steps of some commands even while keys wait. Esc 1 5
 shows `(arg: 1)` before `(arg: 15)`, and a search typed ahead shows its
-prompt after each character. rline draws once, when no more keys wait,
-because the highlighter runs in each draw (D125). The screen ends the
-same, and only the bytes differ. This departs from bash, and the C draws
-after every key.
+prompt after each character. On a terminal that draws rows, rline draws
+once, when no more keys wait, because the highlighter runs in each draw
+(D125). The screen ends the same, and only the bytes differ. This departs
+from bash, and the C draws after every key. In one row, on a dumb terminal
+or with horizontal-scroll-mode, rline draws before each key that does not
+type a character, as bash draws after each command (D147).
+
+In one row, bash draws a numeric argument in two steps that rline does not
+draw, also when each key comes alone. M-3 writes `(arg: 1)` and then
+`(arg: 3)`, and when the argument ends, bash draws the row with its prompt
+before the command runs. rline writes `(arg: 3)` at once, and draws the row
+with the command. The screen ends the same. This departs from bash, not
+from the C, and backlog item 170 holds it.
 
 isocline goes back to the left edge of the row for each draw, so a prompt
 drawn after output that did not end its row draws over that output at the
@@ -590,11 +599,18 @@ turns bracketed paste off and on between the two lines. rline writes the
 newline and the prompt of the new row, as bash does, but keeps the rows in
 one line, as `WithContinue` says (D139). So rline does not turn bracketed
 paste off and on there. Enter in the middle of the row breaks the line at
-the cursor. No key goes back before the newline, as in bash (D143). bash
-also puts the line before the newline in its history at once, so that its
-history keys in the row find it first, and rline does not (backlog item
-159). This departs from bash, not from the C, which has no dumb terminal.
-`breakRow` and `endRow` in `dumb.go` carry the comments.
+the cursor. No key goes back before the newline, as in bash (D143). This
+departs from bash, not from the C, which has no dumb terminal. `breakRow`
+and `endRow` in `dumb.go` carry the comments.
+
+bash puts each line that it reads in its history at once, also a line that
+is not finished. So in the row after PS2, previous-history finds the line
+before the newline first, M-. takes its last word, and C-r finds it. rline
+puts a line in its history when `ReadLine` returns it, so the history keys
+in the row find only finished lines. Ken chose this on 2026-12-03 (D148).
+readline leaves it to the program to put a line in the history, so this
+departs from bash, the shell, and not from readline or the C.
+`TestTheRowIsTheLineAfterANewline` holds it.
 
 Without horizontal-scroll-mode, in a locale whose characters are one byte
 each, bash 5.3 moves the cursor left with one backspace (0x08) for each byte

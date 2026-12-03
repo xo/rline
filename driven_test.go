@@ -121,7 +121,11 @@ func (f *feedKeys) readByte(timeout time.Duration) (byte, bool) {
 		return 0, false
 	}
 	if f.pauses[f.pos] {
-		delete(f.pauses, f.pos)
+		// Nothing more arrives until the reader waits for it, so a look at
+		// what waits finds nothing as often as it looks (D147).
+		if timeout != 0 {
+			delete(f.pauses, f.pos)
+		}
 		return 0, false
 	}
 	if d, ok := f.gaps[f.pos]; ok {
@@ -3725,14 +3729,19 @@ func TestAPasteIsDrawnOnceItIsAllRead(t *testing.T) {
 	t.Parallel()
 	row := "insert into t values (1, 'one'); "
 	paste := strings.Repeat(row, 20)
+	// A terminal that draws rows draws once for keys that move too, where one
+	// row draws before each of them (D125, D147).
+	moved := strings.Repeat(row+kCtrlB+kCtrlF, 20)
 	for _, tc := range []struct {
 		name      string
+		keys      string
 		typeahead bool
 		most      int
 		least     int
 	}{
-		{"typed one key at a time", false, len(paste) * 2, len(paste)},
-		{"pasted", true, 3, 1},
+		{"typed one key at a time", paste, false, len(paste) * 2, len(paste)},
+		{"pasted", paste, true, 3, 1},
+		{"pasted with moves", moved, true, 3, 1},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
@@ -3740,9 +3749,13 @@ func TestAPasteIsDrawnOnceItIsAllRead(t *testing.T) {
 			h := HighlighterFunc(func(*LineStyle) { calls++ })
 			// editLine draws the line once more when it is finished, which
 			// is the draw that shows a paste.
-			ev, sink := feedEnv(t, paste+kEnter, feedOpts{
+			// The pause keeps the test reader from giving the Ctrl-C that
+			// ends its keys with them, because no line is drawn while a
+			// Ctrl-C waits (D147).
+			ev, sink := feedEnv(t, tc.keys+kEnter, feedOpts{
 				Highlighter: h,
 				Typeahead:   tc.typeahead,
+				Pauses:      map[int]bool{len(tc.keys + kEnter): true},
 			})
 			line, _, _ := ev.editLine("")
 			ev.term.flush()

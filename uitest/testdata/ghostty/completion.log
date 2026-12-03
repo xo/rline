@@ -1,0 +1,35 @@
+< \e[m\e[1mrline\e[22m SQL example.\n
+< \e[90mA statement ends at a semicolon. \\q or exit leaves.\e[39m\n
+< \e[90mEnter carries on until then, and the rows are one statement.\e[39m\n
+< \e[90m\\pass reads a password without showing it, then echoes it back.\e[39m\n
+< \e[32msql> \e[39m
+< \r\e[32msql> \e[39m\e[K\r\e[5C
+> s
+< \r\e[5Cs\e[K\r\e[6C
+> e
+< \r\e[5Cse\e[K\r\e[7C
+> \t
+< \r\e[5Cse\e[K\n\e[90m 1 \e[39mset\e[K\n\e[90m 2 \e[39mselect\e[K\n\e[90m 3 \e[39mserial\e[K\r\e[3A\e[7C
+> \e
+< \r\e[5Cse\e[K\n\r\e[K\n\r\e[K\n\r\e[K\r\e[3A\e[7C
+> \t
+< \r\e[5Cse\e[K\n\e[90m 1 \e[39mset\e[K\n\e[90m 2 \e[39mselect\e[K\n\e[90m 3 \e[39mserial\e[K\r\e[3A\e[7C
+> 2
+< \r\e[5C\e[91m\e[1mselect\e[39m\e[22m\e[K\n\r\e[K\n\r\e[K\n\r\e[K\r\e[3A\e[11C
+>  
+< \r\e[5C\e[91m\e[1mselect\e[39m\e[22m \e[K\r\e[12C
+> z
+< \r\e[5C\e[91m\e[1mselect\e[39m\e[22m z\e[K\r\e[13C
+> z
+< \r\e[5C\e[91m\e[1mselect\e[39m\e[22m zz\e[K\r\e[14C
+> z
+< \r\e[5C\e[91m\e[1mselect\e[39m\e[22m zzz\e[K\r\e[15C
+> \t
+> ;
+< \r\e[5C\e[91m\e[1mselect\e[39m\e[22m zzz;\e[K\r\e[16C
+> \r
+< \r\e[16C
+< \n
+= select zzz;
+< ran 1 line(s): select zzz;\n
+< \e[32msql> \e[39m

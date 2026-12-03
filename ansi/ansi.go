@@ -15,6 +15,9 @@
 // A color or an attribute can be read out of text: [ParseSGR] from an escape
 // sequence, [ParseColor] from a name or a hex value, [ParseANSI256] from a
 // palette index. Each reads the way the C's sscanf does, quirks and all.
+// [ScanSpec] reads the words of a style spec, such as "bold color=red", and
+// [SpecSGR] gives the escape sequences that rline writes for one. [SGR]
+// gives the sequences that change one Attr to another.
 //
 // Which palette a terminal has is not decided here. That is a question about
 // the environment rather than about color, so the caller works it out and

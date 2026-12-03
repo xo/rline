@@ -618,48 +618,28 @@ func escapeFor(on bool, yes, no string) string {
 	return ansi.CSI + no
 }
 
-// setColor sets the color of the text.
-func (t *term) setColor(c ansi.Code) { t.write(ansi.Format(t.palette, c, false)) }
-
-// setBgColor sets the color behind the text.
-func (t *term) setBgColor(c ansi.Code) { t.write(ansi.Format(t.palette, c, true)) }
-
-// setAttr makes the terminal show a, writing only what has to change.
+// setAttr makes the terminal show a, writing only what has to change. The
+// bytes come from ansi.SGR, which ansi.SpecSGR uses too, so that a program
+// writes for a style what rline writes (D149).
 //
-// Nothing here assigns to t.attr. Each piece is set by writing an escape
-// sequence, and appendEsc reads every sequence that goes past and updates
-// t.attr from it. The two places below that do assign are covering for that:
-// when the terminal cannot show the exact color, the sequence that goes out
-// names the nearest color it can show, so reading it back would record the
-// approximation. Storing the color that was asked for instead stops the next
-// call sending the same sequence again.
+// Nothing here assigns to t.attr from the bytes. appendEsc reads every
+// sequence that goes past and updates t.attr from it. The two assignments
+// below cover for that: when the terminal cannot show the exact color, the
+// sequence that goes out names the nearest color it can show, so reading it
+// back would record the approximation. Storing the color that was asked for
+// instead stops the next call sending the same sequence again.
 func (t *term) setAttr(a ansi.Attr) {
 	if !t.color {
 		return
 	}
-	if a.Fg != t.attr.Fg && a.Fg != ansi.None {
-		t.setColor(a.Fg)
-		if t.palette < ansi.PaletteTrueColor && a.Fg.IsRGB() {
+	t.write(ansi.SGR(t.attr, a, t.palette))
+	if t.palette < ansi.PaletteTrueColor {
+		if a.Fg != ansi.None && a.Fg.IsRGB() {
 			t.attr.Fg = a.Fg
 		}
-	}
-	if a.Bg != t.attr.Bg && a.Bg != ansi.None {
-		t.setBgColor(a.Bg)
-		if t.palette < ansi.PaletteTrueColor && a.Bg.IsRGB() {
+		if a.Bg != ansi.None && a.Bg.IsRGB() {
 			t.attr.Bg = a.Bg
 		}
-	}
-	if a.Bold != t.attr.Bold && a.Bold != ansi.FlagUnset {
-		t.bold(a.Bold == ansi.FlagOn)
-	}
-	if a.Underline != t.attr.Underline && a.Underline != ansi.FlagUnset {
-		t.underline(a.Underline == ansi.FlagOn)
-	}
-	if a.Reverse != t.attr.Reverse && a.Reverse != ansi.FlagUnset {
-		t.reverse(a.Reverse == ansi.FlagOn)
-	}
-	if a.Italic != t.attr.Italic && a.Italic != ansi.FlagUnset {
-		t.italic(a.Italic == ansi.FlagOn)
 	}
 }
 

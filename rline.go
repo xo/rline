@@ -188,7 +188,8 @@ const (
 	// DefaultHintDelay is how long to wait before showing a hint.
 	DefaultHintDelay = 400 * time.Millisecond
 
-	// DefaultMultilineEOL ends a line that carries on below.
+	// DefaultMultilineEOL ends a row of a line that carries on below, when
+	// the program has no WithContinue. WithMultilineEOL sets another.
 	DefaultMultilineEOL = '\\'
 
 	// DefaultAppName is the name of the program that $if tests in an inputrc
@@ -631,9 +632,26 @@ func WithCompleter(completer Completer) Option {
 // Enter and Ctrl-J both run readline's accept-line. When cont answers true,
 // the line breaks at the cursor, wherever the cursor is.
 //
-// Without this, Enter always finishes the line.
+// With this, the line continuation character of WithMultilineEOL is text
+// like any other: it stays in the line, the function sees it, and the line
+// goes on only when the function says so (D146). So a function that reads
+// the line as a shell does can tell `a\` from `a\\`, where the second
+// backslash is escaped. Without this, Enter finishes the line, unless the
+// line continuation character is before the cursor at the end of a row.
 func WithContinue(cont func(text string) bool) Option {
 	return option("WithContinue", func(c *config) { c.cont = cont })
+}
+
+// WithMultilineEOL sets the line continuation character, which is
+// DefaultMultilineEOL, a backslash, unless this sets another. Zero turns the
+// rule off.
+//
+// The rule is for a program that has no WithContinue. When Enter is typed
+// with the cursor after the character, at the end of a row, the character
+// turns into a newline, and the line goes on in the next row. With
+// WithContinue the rule does not apply, and the function decides (D146).
+func WithMultilineEOL(multilineEOL rune) Option {
+	return option("WithMultilineEOL", func(c *config) { c.opts.MultilineEOL = multilineEOL })
 }
 
 // WithRowPrompt gives each row that starts after a newline its own prompt,
@@ -1692,10 +1710,17 @@ func (ev *env) settings() *config {
 // its input is not a terminal, still writes color to a terminal, and so
 // gives the palette that it found.
 //
+// It is ansi.PaletteMono too when TERM or COLORTERM says that the terminal
+// has no color, such as xterm-mono or COLORTERM=nocolor. Color stays on
+// there, and rline writes bold, italic, underline and reverse, and no
+// color. So PaletteMono does not tell the two apart, and a program that
+// wants no escape sequences at all when color is off checks for that
+// itself, as from WithColor(false) or NO_COLOR (D150).
+//
 // A program that writes colors of its own, outside the line, can format them
-// for the palette with ansi.Format, so that it writes the colors that rline
-// writes. The palette does not change after New, so Palette is safe to call
-// from any goroutine.
+// for the palette with ansi.Format, or a style spec with ansi.SpecSGR, so
+// that it writes what rline writes. The palette does not change after New,
+// so Palette is safe to call from any goroutine.
 func (s *Session) Palette() ansi.Palette {
 	if s.env == nil || s.env.term == nil {
 		return ansi.PaletteMono

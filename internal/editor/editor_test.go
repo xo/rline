@@ -260,3 +260,25 @@ func TestEditStackReset(t *testing.T) {
 		t.Errorf("after reset the stack gave %q at %d, want %q at %d", input, pos, "again", 7)
 	}
 }
+
+// TestMultilineEOLOfMoreThanOneByte checks the line continuation character
+// that WithMultilineEOL sets (D146). A character of two bytes turns into one
+// newline, and the cursor stays after the newline. Zero turns the rule off.
+func TestMultilineEOLOfMoreThanOneByte(t *testing.T) {
+	t.Parallel()
+	e := &Editor{Opts: EditOptions{MultilineEOL: '¬'}, TermW: 80, CurRows: 1}
+	e.Input.Replace("a¬b")
+	e.Pos = len("a¬")
+	if !e.MultilineEOL() {
+		t.Fatal("MultilineEOL found no line continuation character before the cursor")
+	}
+	if got := e.Input.String(); got != "a\nb" || e.Pos != 2 {
+		t.Errorf("the line is %q with the cursor at %d, want %q at 2", got, e.Pos, "a\nb")
+	}
+	off := &Editor{TermW: 80, CurRows: 1}
+	off.Input.Replace(`a\`)
+	off.Pos = 2
+	if off.AtMultilineEOL() || off.MultilineEOL() {
+		t.Errorf("with no character, the rule took %q", off.Input.String())
+	}
+}

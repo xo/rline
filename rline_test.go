@@ -2493,6 +2493,7 @@ func everyOption() map[string]Option {
 		"WithColor":                  WithColor(false),
 		"WithBeep":                   WithBeep(false),
 		"WithMultiline":              WithMultiline(false),
+		"WithMultilineEOL":           WithMultilineEOL(0),
 		"WithBraceMatching":          WithBraceMatching(false),
 		"WithBraceInsertion":         WithBraceInsertion(false),
 		"WithUserInputrc":            WithUserInputrc(true),
@@ -3029,5 +3030,121 @@ func TestPaletteIsWhatRlineWrites(t *testing.T) {
 	}
 	if got := (&Session{}).Palette(); got != ansi.PaletteMono {
 		t.Errorf("a Session that New did not make gives %v, want %v", got, ansi.PaletteMono)
+	}
+}
+
+// endsWithEscape answers as a shell answers for a line that ends with
+// backslashes: the line goes on when the last backslash is not escaped by
+// the one before it, so when there is an odd number of them.
+func endsWithEscape(text string) bool {
+	n := len(text) - len(strings.TrimRight(text, `\`))
+	return n%2 == 1
+}
+
+// TestTheLineContinuationRule checks the rule of D146. Without WithContinue,
+// a line continuation character before the cursor at the end of the line
+// turns into a newline at Enter, and WithMultilineEOL sets the character or
+// turns the rule off. With WithContinue, the text keeps the character, the
+// function sees it, and only the function says that the line goes on. hail
+// found that bash 5.3.20 ran `echo a\`, Enter, `b` and Enter as one command,
+// and read `x=a\\` and Enter as a finished line, where the second backslash
+// is escaped.
+func TestTheLineContinuationRule(t *testing.T) {
+	t.Parallel()
+	for _, tc := range []struct {
+		name string
+		opts []Option
+		keys []string
+		want string
+		// seen is what the function of WithContinue is handed, in order.
+		seen []string
+	}{
+		{
+			name: "the default character",
+			keys: []string{`a\` + "\r", "b\r"},
+			want: "a\nb",
+		},
+		{
+			name: "the rule off",
+			opts: []Option{WithMultilineEOL(0)},
+			keys: []string{`a\` + "\r"},
+			want: `a\`,
+		},
+		{
+			name: "a character of two bytes",
+			opts: []Option{WithMultilineEOL('¬')},
+			keys: []string{"a¬\r", "b\r"},
+			want: "a\nb",
+		},
+		{
+			name: "a backslash after another character is set",
+			opts: []Option{WithMultilineEOL('¬')},
+			keys: []string{`a\` + "\r"},
+			want: `a\`,
+		},
+		{
+			name: "a continue function that says the line goes on",
+			opts: []Option{WithContinue(endsWithEscape)},
+			keys: []string{`echo a\` + "\r", "b\r"},
+			want: "echo a\\\nb",
+			seen: []string{`echo a\`, "echo a\\\nb"},
+		},
+		{
+			name: "an escaped backslash",
+			opts: []Option{WithContinue(endsWithEscape)},
+			keys: []string{`x=a\\` + "\r"},
+			want: `x=a\\`,
+			seen: []string{`x=a\\`},
+		},
+		{
+			// The function says that the line is finished, and the rule
+			// does not take its place.
+			name: "a continue function that says the line is finished",
+			opts: []Option{WithContinue(func(string) bool { return false })},
+			keys: []string{`a\` + "\r"},
+			want: `a\`,
+			seen: []string{`a\`},
+		},
+		{
+			name: "another character with a continue function",
+			opts: []Option{WithMultilineEOL('¬'), WithContinue(func(string) bool { return false })},
+			keys: []string{"a¬\r"},
+			want: "a¬",
+			seen: []string{"a¬"},
+		},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			var mu sync.Mutex
+			var seen []string
+			opts := slices.Clone(tc.opts)
+			for i, o := range opts {
+				if o.name != "WithContinue" {
+					continue
+				}
+				// The function of the case is wrapped, so that what it is
+				// handed is kept.
+				cont := tc.opts[i]
+				opts[i] = WithContinue(func(text string) bool {
+					mu.Lock()
+					seen = append(seen, text)
+					mu.Unlock()
+					c := &config{}
+					cont.apply(c)
+					return c.cont(text)
+				})
+			}
+			f := newFakeTerminal()
+			p := newHostSession(t, f, opts...)
+			line, err := readLineFrom(t, p, f, tc.keys...)
+			if err != nil || line != tc.want {
+				t.Errorf("ReadLine = %q, %v, want %q", line, err, tc.want)
+			}
+			mu.Lock()
+			defer mu.Unlock()
+			if !slices.Equal(seen, tc.seen) {
+				t.Errorf("the continue function saw %q, want %q", seen, tc.seen)
+			}
+		})
 	}
 }

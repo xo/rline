@@ -518,17 +518,6 @@ func (ev *env) writeCells(cells []dumbCell) {
 	}
 }
 
-// refreshDumbAs draws the line as though it held line with the cursor at
-// pos, and leaves the editor as it was.
-func (ev *env) refreshDumbAs(e *editor.Editor, line string, pos int) {
-	now, nowPos := e.Input.String(), e.Pos
-	e.Input.Replace(line)
-	e.Pos = pos
-	ev.refreshDumb(e)
-	e.Input.Replace(now)
-	e.Pos = nowPos
-}
-
 // dumbMove moves the cursor on the row from the column from to the column to.
 // A move right is ESC [ C for each column with horizontal-scroll-mode, or
 // the columns written again on a terminal that does not send UTF-8 (D138).
@@ -536,7 +525,8 @@ func (ev *env) refreshDumbAs(e *editor.Editor, line string, pos int) {
 // A move left is a backspace for each column, or a carriage return and a
 // move right from the left edge when that is shorter, as bash chose: when
 // the column it goes to, and one more, is less than the number of columns it
-// moves.
+// moves. A move to the left edge is a carriage return, also from the column
+// after it, as bash 5.3.20 wrote it (D147).
 func (ev *env) dumbMove(row []dumbCell, from, to int) {
 	switch {
 	case to == from:
@@ -547,7 +537,7 @@ func (ev *env) dumbMove(row []dumbCell, from, to int) {
 		ev.writeCells(row[min(from, len(row)):min(to, len(row))])
 	case to > from:
 		ev.dumbRight(to - from)
-	case to+1 < from-to:
+	case to == 0 || to+1 < from-to:
 		ev.term.write("\r")
 		if ev.dumb && to > 0 {
 			// A dumb terminal has no way to move right but to write what

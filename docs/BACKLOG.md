@@ -21,8 +21,9 @@ usql started W90 on config/v0.1.0 on 2026-12-03, and asked for three
 things. None of them blocks usql, which works around each one. D140 gave
 `Session.Palette` for item 154, D141 gave `Session.Set` for item 155, and
 D144 gave `Styles.SpecLanguage` for item 153. D145 did item 158, which came
-from D141. usql gets the last two with the next release of the config
-module, and `Set` with the next release of rline.
+from D141. rline v0.17.0 and config/v0.2.0 released them on 2026-12-03, and
+usql moved to both. D149 gave `ansi.SpecSGR` for item 163, which usql asked
+about on the same day.
 
 ## Faults of rline's own
 
@@ -59,19 +60,7 @@ module, and `Set` with the next release of rline.
     foot, and the blue stopped at the end of the text in each. The pictures
     and a README.txt are in /tmp/claude-1000/-home-ken-src-go-src-github-com-xo-rline/24c6c66d-619c-4aa6-b561-4fefea54517f/scratchpad/uitest/20/.
     The item waits for Ken to look at them.
-21. `uitest` cannot time the completion menu, so that session compares
-    nothing. On macOS and Windows it types on the shared desktop with a focus
-    check, and has no private compositor. From: "Tests against a real
-    terminal" in [LESSONS.md](LESSONS.md).
-    The session `completion-pick` types se, Tab and 2, and the line that
-    runs says whether the 2 picked the second word. On 2026-12-02 it ran 8
-    times in each of kitty, ghostty, wezterm, gnome-terminal, tmux and
-    foot, and the 2 picked the word in all 48 runs. The old flake was most
-    likely the dropped keys of wtype, which the key path had then. Ken must
-    say whether the session `completion` picks by number again and stops
-    being `Watch`. The pictures, the logs and a README.txt are in
-    /tmp/claude-1000/-home-ken-src-go-src-github-com-xo-rline/24c6c66d-619c-4aa6-b561-4fefea54517f/scratchpad/uitest/21/.
-    macOS and Windows still have no private compositor.
+
 ## Found while completion moved to readline
 
 65. Make the README GIF again with `contrib/make-demo-gif.sh`, and put it on
@@ -119,23 +108,10 @@ module, and `Set` with the next release of rline.
        So the headless harness checks only what xterm.js draws. To check the
        bytes of a key, `@xterm/xterm` must run in a browser, such as Chromium
        driven by Playwright, which is a much larger dependency.
-75. No tmux or Windows session is blessed yet, and the blessed logs of the
-    other terminals are stale, because the banner of `_examples/sql` changed
-    after they were blessed. The format of the log did not change with D54.
-    `go run ./uitest -terminal tmux` runs, and its screenshots looked right
-    on 2026-10-30. A person looks at the logs and the screenshots, and then
-    runs it again with `-update`. The four Windows entries were written
-    without a Windows host, and have not run. From: D60.
-    Every session ran on 2026-12-02 in kitty, ghostty, wezterm,
-    gnome-terminal, tmux and foot, and nothing was blessed. Each of the 75
-    blessed logs differs from the new one. The first lines that differ are
-    the banner, and then each draw of the line without the prompt, which
-    rline has written once since D90. A diff of the files also shows the
-    repaints at the end that the harness drops before it compares, so the
-    output of a run names the lines that count. The new logs, a diff for
-    each and the pictures are in /tmp/claude-1000/-home-ken-src-go-src-github-com-xo-rline/24c6c66d-619c-4aa6-b561-4fefea54517f/scratchpad/uitest/75/,
-    with a README.txt. The first tmux runs found that the harness left
-    the tmux server running after each run, and the harness now ends it.
+75. The four Windows entries of the matrix, conhost and Windows Terminal
+    with cmd.exe and with PowerShell, have no blessed logs. They were
+    written without a Windows host and have never run. A Linux host cannot
+    run them. From: D60.
 
 ## Found while the screen model learned to scroll
 
@@ -263,12 +239,6 @@ These came from backlog item 150 and D138, on 2026-12-03.
 
 These came from backlog item 157 and D143, on 2026-12-03.
 
-159. In the row after PS2, bash finds in its history the line before the
-    newline first, because bash puts each line that it reads in its history
-    at once. rline puts a line in its history when `ReadLine` returns it,
-    so previous-history, M-. and C-r in the row find only finished lines.
-    The twenty-second open question in [PLAN.md](PLAN.md) asks Ken. From:
-    D143.
 160. In vi command mode the cursor is on a character, and Enter on a line
     that goes on puts the newline before that character, as Enter puts it
     at the cursor (D139). So `if true`, Esc and Enter make the rows `if tru`
@@ -281,6 +251,69 @@ These came from backlog item 157 and D143, on 2026-12-03.
     draws rows was not measured. From: D143.
 162. In vi command mode, bash 5.3.20 rang the bell for w and W on the last
     word of the line on 2026-12-03, and rline rings none. From: D143.
+
+## Found while the uitest logs were blessed
+
+These came from backlog item 75, on 2026-12-03.
+
+166. In tmux, the session `resize-narrow` loses the last row of the banner.
+    The line fits in one row at 80 columns. At 40 columns, tmux wraps that
+    row into two, and rline draws the line again over them with a line
+    break and the wrap mark. tmux still takes the first of the two rows as
+    wrapped, so at 100 columns it joins them again. rline then moves up
+    one row too many, and draws the line over the row
+    `\pass reads a password ...`. kitty, ghostty, wezterm, gnome-terminal
+    and foot keep the row. bash 5.3 in tmux leaves a row of its old draw on
+    the screen at 40 columns instead. Item 145 and D91 describe the same
+    kind of fault. The log of tmux is blessed, because its bytes are those
+    of the other terminals. Ken decided on 2026-12-03 to keep it blessed and
+    leave this item open. From: item 75.
+167. The sessions `demo`, `multiline-edit`, `resize-multiline` and
+    `hints-multiline` press Up and Down to move between the rows of a
+    statement, and their comments and `About` say so. Since D44, Up and
+    Down walk the history, and Home and End go to the ends of the whole
+    statement. So in `multiline-edit`, Backspace and `A,` change the last
+    row, and Up and Down draw nothing in the others. The blessed logs hold
+    what rline does now. Ken chose both on 2026-12-03: a session that is
+    about moving between rows gets keys that move between rows now, and a
+    session that is not keeps its keys, with comments and `About` that say
+    what the keys do now. Bless the changed logs again. From: item 75.
+168. A hint can come in the middle of a word that a session types in one
+    step. The keys of one step are 12 ms apart, but a key sometimes comes
+    more than 400 ms after the key before it, and rline then draws the
+    hint (DefaultHintDelay). In the runs of 2026-12-03, this put a hint in
+    kitty/arrows, kitty/resize-multiline (twice), wezterm/basic,
+    wezterm/demo and ghostty/wrap, mostly after `sel`. The harness does not
+    know why the key is late. The blessed logs hold runs without such a
+    hint, but a run fails when one comes. Ken chose both fixes on
+    2026-12-03: the harness turns hints off for each session that is not
+    about hints, and the SQL example takes a flag for the hint delay, which
+    the harness sets well past 400 ms for the sessions about hints. From:
+    item 75.
+169. The harness ends gnome-terminal with SIGKILL to `dbus-run-session`,
+    which then cannot end its bus. So the bus, gnome-terminal-server and
+    its window stay until the run ends, and the bus, `gvfsd-fuse` and its
+    mounts in `/tmp/uitest-rt*` stay after it. Each session in
+    gnome-terminal on 2026-12-03 left one `dbus-daemon`. The windows that stay change the
+    pictures: after the session `resize-multiline` makes its window 80 by
+    18, each later session of the run photographs the place of that old
+    window, with the new window over part of it. The logs are not changed.
+    A fix could end the whole process group of the run. On 2026-12-03 the
+    leftovers of all earlier runs were cleaned up, with Ken's approval: 96
+    mounts, and 793 processes whose XDG_RUNTIME_DIR was /tmp/uitest-rt*.
+    From: item 75.
+
+## Found while one row came to draw the keys typed ahead
+
+These came from backlog item 164 and D147, on 2026-12-03.
+
+170. In one row, bash 5.3.20 draws a numeric argument in two more steps,
+    also when each key comes alone. M-3 wrote `(arg: 1)` and then
+    `(arg: 3)`, and when the argument ended, bash drew the row with its
+    prompt before the command ran. rline writes `(arg: 3)` at once, and
+    draws the row with the command. The screen ends the same.
+    `TestOneRowDrawsBeforeAKeyThatDoesNotInsert` compares only the screen
+    for its three cases with an argument. From: D147.
 
 ## Known and not asked for
 
