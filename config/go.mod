@@ -4,7 +4,7 @@ go 1.27.4
 
 require (
 	github.com/xo/hail/pattern v0.1.0
-	github.com/xo/rline v0.16.0
+	github.com/xo/rline v0.17.0
 	github.com/xo/transit/styles v0.8.0
 )
 
