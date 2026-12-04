@@ -45,42 +45,70 @@
 < \r\e[1A\e[5C\e[91m\e[1mselect\e[39m\e[22m name whe\e[K\n\e[32m...> \e[39mfro\e[90mm\e[39m\e[K\r\e[8C
 > \e
 > [
-> A
-< \r\e[1A\e[5C\e[91m\e[1mselect\e[39m\e[22m name whe\e[K\n\e[32m...> \e[39mfro\e[K\r\e[8C
+> 1
+> ;
+> 5
+> D
+< \r\e[1A\e[5C\e[91m\e[1mselect\e[39m\e[22m name whe\e[K\n\e[32m...> \e[39mfro\e[K\r\e[5C
+> \e
+> [
+> D
+< \r\e[1A\e[5C\e[91m\e[1mselect\e[39m\e[22m name whe\e[K\n\e[32m...> \e[39mfro\e[K\r\e[1A\e[20C
+> r
+< \r\e[5C\e[91m\e[1mselect\e[39m\e[22m name wher\e[K\n\e[32m...> \e[39mfro\e[K\r\e[1A\e[21C
+< \r\e[5C\e[91m\e[1mselect\e[39m\e[22m name wher\e[90me\e[39m\e[K\n\e[32m...> \e[39mfro\e[K\r\e[1A\e[21C
+> \e
+> [
+> C
+< \r\e[5C\e[91m\e[1mselect\e[39m\e[22m name \e[91m\e[1mwhere\e[39m\e[22m\e[K\n\e[32m...> \e[39mfro\e[K\r\e[1A\e[22C
+< \r\e[5C\e[91m\e[1mselect\e[39m\e[22m name \e[91m\e[1mwhere\e[39m\e[22m\e[K\n\e[32m...> \e[39mfro\e[K\r\e[1A\e[22C
 > \e
 > [
 > 4
 > ~
-> \e
-> [
-> B
-> \e
-> [
-> 4
-> ~
+< \r\e[5C\e[91m\e[1mselect\e[39m\e[22m name \e[91m\e[1mwhere\e[39m\e[22m\e[K\n\e[32m...> \e[39mfro\e[K\r\e[8C
 > \r
-< \r\e[1A\e[5C\e[91m\e[1mselect\e[39m\e[22m name whe\e[K\n\e[32m...> \e[39mfro\e[K\n\e[32m...> \e[39m\e[K\r\e[5C
+< \r\e[1A\e[5C\e[91m\e[1mselect\e[39m\e[22m name \e[91m\e[1mwhere\e[39m\e[22m\e[K\n\e[32m...> \e[39mfro\e[K\n\e[32m...> \e[39m\e[K\r\e[5C
 > w
-< \r\e[2A\e[5C\e[91m\e[1mselect\e[39m\e[22m name whe\e[K\n\e[32m...> \e[39mfro\e[K\n\e[32m...> \e[39mw\e[K\r\e[6C
+< \r\e[2A\e[5C\e[91m\e[1mselect\e[39m\e[22m name \e[91m\e[1mwhere\e[39m\e[22m\e[K\n\e[32m...> \e[39mfro\e[K\n\e[32m...> \e[39mw\e[K\r\e[6C
 > h
-< \r\e[2A\e[5C\e[91m\e[1mselect\e[39m\e[22m name whe\e[K\n\e[32m...> \e[39mfro\e[K\n\e[32m...> \e[39mwh\e[K\r\e[7C
+< \r\e[2A\e[5C\e[91m\e[1mselect\e[39m\e[22m name \e[91m\e[1mwhere\e[39m\e[22m\e[K\n\e[32m...> \e[39mfro\e[K\n\e[32m...> \e[39mwh\e[K\r\e[7C
 > e
-< \r\e[2A\e[5C\e[91m\e[1mselect\e[39m\e[22m name whe\e[K\n\e[32m...> \e[39mfro\e[K\n\e[32m...> \e[39mwhe\e[K\r\e[8C
-< \r\e[2A\e[5C\e[91m\e[1mselect\e[39m\e[22m name whe\e[K\n\e[32m...> \e[39mfro\e[K\n\e[32m...> \e[39mwhe\e[90mre\e[39m\e[K\r\e[8C
+< \r\e[2A\e[5C\e[91m\e[1mselect\e[39m\e[22m name \e[91m\e[1mwhere\e[39m\e[22m\e[K\n\e[32m...> \e[39mfro\e[K\n\e[32m...> \e[39mwhe\e[K\r\e[8C
+< \r\e[2A\e[5C\e[91m\e[1mselect\e[39m\e[22m name \e[91m\e[1mwhere\e[39m\e[22m\e[K\n\e[32m...> \e[39mfro\e[K\n\e[32m...> \e[39mwhe\e[90mre\e[39m\e[K\r\e[8C
 > \e
 > [
-> A
-< \r\e[2A\e[5C\e[91m\e[1mselect\e[39m\e[22m name whe\e[K\n\e[32m...> \e[39mfro\e[K\n\e[32m...> \e[39mwhe\e[K\r\e[8C
+> 1
+> ;
+> 5
+> D
+< \r\e[2A\e[5C\e[91m\e[1mselect\e[39m\e[22m name \e[91m\e[1mwhere\e[39m\e[22m\e[K\n\e[32m...> \e[39mfro\e[K\n\e[32m...> \e[39mwhe\e[K\r\e[5C
 > \e
 > [
-> A
+> D
+< \r\e[2A\e[5C\e[91m\e[1mselect\e[39m\e[22m name \e[91m\e[1mwhere\e[39m\e[22m\e[K\n\e[32m...> \e[39mfro\e[K\n\e[32m...> \e[39mwhe\e[K\r\e[1A\e[8C
 > \e
 > [
-> B
+> 1
+> ;
+> 5
+> D
+< \r\e[1A\e[5C\e[91m\e[1mselect\e[39m\e[22m name \e[91m\e[1mwhere\e[39m\e[22m\e[K\n\e[32m...> \e[39mfro\e[K\n\e[32m...> \e[39mwhe\e[K\r\e[1A\e[5C
 > \e
 > [
-> B
+> D
+< \r\e[1A\e[5C\e[91m\e[1mselect\e[39m\e[22m name \e[91m\e[1mwhere\e[39m\e[22m\e[K\n\e[32m...> \e[39mfro\e[K\n\e[32m...> \e[39mwhe\e[K\r\e[2A\e[22C
 > \e
 > [
-> 4
-> ~
+> 1
+> ;
+> 5
+> C
+< \r\e[5C\e[91m\e[1mselect\e[39m\e[22m name \e[91m\e[1mwhere\e[39m\e[22m\e[K\n\e[32m...> \e[39mfro\e[K\n\e[32m...> \e[39mwhe\e[K\r\e[1A\e[8C
+> \e
+> [
+> 1
+> ;
+> 5
+> C
+< \r\e[1A\e[5C\e[91m\e[1mselect\e[39m\e[22m name \e[91m\e[1mwhere\e[39m\e[22m\e[K\n\e[32m...> \e[39mfro\e[K\n\e[32m...> \e[39mwhe\e[K\r\e[8C

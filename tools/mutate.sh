@@ -3,6 +3,11 @@
 #
 # Usage: tools/mutate.sh <file> <find> <replace> [test pattern]
 #
+# MUTATE_MODULE names the folder of another module whose tests run instead,
+# such as MUTATE_MODULE=test for the tests that drive rline in ghostty-web
+# (D151). That module replaces rline with the code beside it, so its tests
+# see the broken file.
+#
 # It answers one of three things, and the third is the point of it. "caught"
 # means the test failed, which is what a mutation is for. "NOT CAUGHT" means
 # the test passed with the code broken, which names either a missing case or a
@@ -31,6 +36,10 @@ while [ ! -f "$module/go.mod" ]; do
     [ "$module" = / ] && { echo "no go.mod above $file"; exit 2; }
     module=$(dirname "$module")
 done
+if [ -n "${MUTATE_MODULE:-}" ]; then
+    module=$root/$MUTATE_MODULE
+    [ -f "$module/go.mod" ] || { echo "no go.mod in $module"; exit 2; }
+fi
 cd "$module" || exit 2
 
 # A run owns the tree while it lasts. Anything else reading the tree meanwhile

@@ -45,7 +45,7 @@ type sizer interface {
 // term writes to a terminal.
 type term struct {
 	// Where the bytes go, and what is waiting to go there. stderr is where
-	// the audible bell goes.
+	// the audible bell goes: os.Stderr, or the writer of WithStderr (D153).
 	out    io.Writer
 	stderr io.Writer
 	sz     sizer
@@ -417,7 +417,9 @@ func (t *term) writef(format string, args ...any) {
 // bell sounds the terminal bell, unless beeping is off.
 //
 // The C writes to standard error rather than to the terminal, so the bell
-// still sounds while output is being collected. The port does the same.
+// still sounds while output is being collected. The port does the same, and
+// standard error is the writer of WithStderr when the program gives one
+// (D153).
 //
 // When readline's bell-style is visible, the bell is the terminal's flash
 // sequence instead. It goes to the terminal after what is waiting there, and
@@ -460,9 +462,14 @@ func (t *term) appendEsc(s []byte) {
 // A byte that is not part of valid UTF-8 was decoded into the raw plane, and
 // goes out as the single byte it came from. That is what carries text in some
 // other encoding through unchanged.
+//
+// A character that DecodeRune reads only in part goes out whole. That is
+// U+D000 to U+D03F, which DecodeRune refuses as the C does, where NextOfs
+// takes them as characters of UTF-8. Writing only the byte that DecodeRune
+// read would lose the bytes after it.
 func (t *term) appendUTF8(s []byte) {
-	r, _ := text.DecodeRune(s)
-	if c, ok := text.RawByte(r); ok {
+	r, n := text.DecodeRune(s)
+	if c, ok := text.RawByte(r); ok && n == len(s) {
 		t.buf.AppendByte(c)
 		return
 	}

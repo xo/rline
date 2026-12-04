@@ -64,6 +64,19 @@ of rline that they use, run their checks inside them as well:
 (cd _examples/transit && go vet ./... && go test ./...)
 ```
 
+The test module in `test/` has a `go.mod` of its own too (D151). Its tests
+drive rline in ghostty-web, a terminal in a web page, in headless Chrome.
+They need Chrome or Chromium, and npm to install ghostty-web. If you
+changed what rline draws or how it reads keys, run them:
+
+```sh
+(cd test && npm ci && go vet ./... && go test ./...)
+```
+
+If no Chrome is found, the tests skip. If `RLINE_REQUIRE_CHROME` is 1, they
+fail instead. CI sets it in the job linux-amd64, which runs the module
+(D154).
+
 CI also builds `_examples/bash` with TinyGo 0.44.0 (D115). If TinyGo is
 installed, run the same builds. The build for `wasip2` also needs
 `wasm-tools` in `PATH`:

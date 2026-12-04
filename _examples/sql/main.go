@@ -24,6 +24,13 @@
 // drawn without watching it happen. The log is a log/slog handler, and byteLog
 // below writes it in the form that uitest compares.
 //
+// A hint is the rest of the only word that fits, drawn in grey after the
+// cursor when the typing stops. Pass -hints=false to turn the hints off, and
+// -hint-delay to set how long the typing must stop before a hint is drawn.
+// uitest turns the hints off in each session that is not about hints, and
+// sets a long delay in the sessions that are, so that a key that comes late
+// does not draw a hint in the middle of a word.
+//
 // \color prints a row with a background color that the markup leaves open.
 // The color must stop at the end of the text, and the rows below it must have
 // no background. uitest types it, and a person looks at the screen.
@@ -62,6 +69,8 @@ func run() error {
 	logPath := flag.String("log", "", "record the session to this file")
 	vi := flag.Bool("vi", false, "edit with vi keys, as set -o vi does in bash")
 	inputrcFile := flag.String("inputrc", "", "read this inputrc file")
+	hints := flag.Bool("hints", true, "show the rest of the only word that fits, in grey after the cursor")
+	hintDelay := flag.Duration("hint-delay", rline.DefaultHintDelay, "how long the typing must stop before a hint is drawn")
 	flag.Parse()
 
 	opts := []rline.Option{
@@ -70,6 +79,8 @@ func run() error {
 		rline.WithCompleter(rline.CompleterFunc(complete)),
 		rline.WithCompletionMenu(true),
 		rline.WithViMode(*vi),
+		rline.WithHints(*hints),
+		rline.WithHintDelay(*hintDelay),
 		rline.WithContinue(incomplete),
 		// In the working directory rather than the home directory, so that
 		// running the example leaves nothing outside the directory it was

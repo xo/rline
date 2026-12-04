@@ -12,7 +12,10 @@
 rline_example_history
 .mutate.lock/
 /uitest/uitest
+/test/node_modules/
 /uitest/uitest.exe
 .claude/settings.local.json
 rline_example_bash_history
 rline_example_isocline_history
+# The lock files of the history of the examples (D157).
+.rline_example_*history.lock

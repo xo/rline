@@ -120,8 +120,12 @@ configuration.
 
 foot is outside the matrix. It runs only when `-terminal foot` names it,
 because `contrib/make-demo-gif.sh` records the README GIF in it. The VS Code
-terminal is in the matrix of D60, and the harness cannot open it yet
-(backlog 74).
+terminal is in the matrix of D60, and the harness cannot open it. Its
+terminal is xterm.js. The module in `test/` drives ghostty-web, which has
+the API of xterm.js, in headless Chrome (D151). It covers how a terminal in
+a web page encodes the keys and draws what rline writes, with the parser of
+Ghostty. It does not cover the parser of xterm.js, VS Code itself, or the
+pixels that a person sees.
 
 `gnome-terminal-latin1` is also outside the matrix, and runs only when it is
 named. It is VTE with its profile set to ISO-8859-1, so that it sends é as

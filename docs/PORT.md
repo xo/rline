@@ -297,6 +297,63 @@ from bash, not from the C, which has no such question.
 bytes of bash in the one case that shows it, and the answered case of the
 edit loop in `prompt.go` carries the comment.
 
+A character of UTF-8 is a grapheme cluster, and every command that moves
+by a character steps over the whole cluster (D158). The C steps over one
+code point. The corpus of `internal/text` holds one string with a cluster,
+e and U+0301, and the 163 calls on it that now differ from the C are in
+`internal/text/testdata/stringbuf-delta.txt`. `TestStringbufPort` says so
+and checks that the set does not change. A cluster of more than one code
+point takes the width that go-runewidth's `StringWidth` gives it, where
+the C adds the widths of the code points. On Windows the C raises the width
+of each code point to 1, so in step 1 of the session `hangul-jamo` it puts
+the cursor 4 columns after the syllable U+1100 U+1161 U+11A8, and rline
+puts it 2 columns after. `exampleDepartures` in
+`internal/capture/screen_test.go` lists the step. That was not run on
+Windows. `ClusterEnd` in `internal/text/text.go` carries the comment.
+
+A byte that is not part of a code point of UTF-8 is a character of one
+column, as bash 5.3 counts it (D156, backlog item 178). The C counts the
+continuation bytes after any byte as part of the character of that byte.
+So it took the three bytes ED A0 80 of a UTF-16 surrogate half as one
+character, read it as U+D800 and gave it no column. It took the byte 80
+after x as part of the x. Its terminal writer then wrote only the first
+byte of such a character, so the line on the screen, and every line that a
+program wrote through the Session, lost the bytes after it. The line in
+the buffer, the line that `ReadLine` returned and the history held every
+byte. Three corpora of the C differ:
+
+- `internal/text/testdata/stringbuf-delta.txt` holds the calls on the 5
+  strings of the corpus that are not UTF-8, and the 240 calls of
+  `RowColAtPos` at a position inside a code point. `TestStringbufPort`
+  says so.
+- `TestEditorMatchesC` in `internal/editor` lists 10 lines in
+  `edDepartures`. A quote typed inside a character closes itself and is
+  taken out again. The C takes the continuation bytes after the quote
+  with it and loses them, and rline keeps them.
+- `TestRefreshMatchesC` in the root changes 96 redraws by the rule of
+  `refreshDeparture`. With the cursor after two of the three bytes of a
+  character, the two bytes are 2 columns where the C counts 1. A hint
+  there comes after both bytes, where the C writes the first and loses
+  the second.
+
+No edit puts the cursor inside a code point, so only the probes of the C
+reach the last two kinds. `NextOfs` and `PrevOfs` still give the C's answer
+at such a place. `utf8Len` in `internal/text/text.go` and `appendUTF8` in
+`term.go` carry the comments, and `TestBytesThatAreNotUTF8TakeAColumnEach`
+in `host_test.go` holds what bash did.
+
+rline departs from bash for an emoji sequence of more than one wide code
+point (D158). One step of the cursor takes the ZWJ family, a skin tone or a
+flag of two regional indicators, where bash 5.3 takes one step for each
+wide code point. Such a sequence is 2 columns, where bash adds the widths
+of the code points, unless the Terminal of `WithTerminal` says
+`SumsCodePoints`. In a locale of ja, ko or zh, a character of ambiguous
+width is 2 columns, as go-runewidth gives it, and bash counts 1. These
+depart from bash, not from the C. `TestAnEmojiSequenceIsOneCharacter` in
+`internal/readline` and `TestAnAmbiguousCharacterIsWideInAJapaneseLocale`
+in `internal/text` hold them, and `nextChar` in
+`internal/readline/line.go` carries the comment.
+
 One departure is over a behaviour rather than a fault, and is the only one.
 `ReadLine` answers `ErrInterrupted` when the user presses Ctrl-C or Ctrl-G,
 where the C clears the line and hands back an empty string that no caller can
@@ -307,7 +364,11 @@ rline departs further, and follows bash: the line stays on the screen with
 
 The QUTF-8 decoder refuses the byte pair `0xED 0x80`, which encodes U+D000 to
 U+D03F. Those are ordinary characters. The test that refuses UTF-16 surrogate
-halves is one value too wide.
+halves is one value too wide. The decoder of keys still reads such a
+character as three bytes, and the line holds the same three bytes. `NextOfs`
+reads them by the rule of `unicode/utf8`, as `readline.Line` does, so the
+character is 2 columns and one step, as in bash 5.3. The terminal writer
+writes all three bytes, where the C writes only the first.
 
 The QUTF-8 encoder does encode a surrogate code point, and the decoder will not
 read one back. The encoder and the decoder disagree.
@@ -527,8 +588,12 @@ profile came back with an access control list that holds only SYSTEM,
 Administrators and the user, measured on a real host, but that list is
 inherited from the directory rather than set by the code. Write the history
 somewhere with a looser inherited list and the protection is gone with
-nothing to show it. Making it a guarantee on Windows needs
-`SetNamedSecurityInfo` with an explicit list (backlog 11).
+nothing to show it. Since D157 and D159, rline sets a protected list of
+its own with `SetNamedSecurityInfo` when the mode gives nothing to the
+group and to others, as 0600 does: the user, SYSTEM and Administrators. It
+sets the list on a new file and on each temporary file, before the first
+write. A wider mode keeps the list of the folder. The test that reads the
+list back has not run on Windows yet (backlog item 183).
 
 Case-insensitive comparison compares C `char` values, and the result depends on
 whether `char` is signed. Any byte above 0x7f sorts before every ASCII
@@ -627,11 +692,11 @@ In bash, an assignment to `HISTFILESIZE` cuts the history file at once.
 bash 5.3.20 read a file of four lines with `history -r` on 2026-12-03, and
 `HISTFILESIZE=2` then left the last two lines in the file. `Session.Set`
 with `WithHistoryFileLimit` changes the limit, and rline cuts the file at
-the next save (D141). `ReadLine` saves after each line, and `SaveHistory`
-saves at once. A save writes the whole file from the history, so it holds
-the newest entries of the history and not the last lines of the old file.
-This departs from bash, not from the C, which has no such limit. `Set` in
-`rline.go` carries the comment.
+the next write (D141). `ReadLine` appends to the file after each line, and
+then cuts it to its newest lines, as bash cuts them, when it holds more
+than the limit (D159). `SaveHistory` writes the newest entries of the
+history over the file at once. This departs from bash, not from the C,
+which has no such limit. `Set` in `rline.go` carries the comment.
 
 bash edits as on a dumb terminal when terminfo has no entry for the name in
 `TERM`, such as `DUMB` or `xterm-kitty` on a host without that entry. rline
@@ -686,7 +751,8 @@ go-runewidth is newer than the table in `wcwidth.c`, and the two disagree for
 being right about characters that Unicode added after the C table was written.
 They disagreed for 3877 until go-runewidth v0.0.31, which gives width 0 to
 more format characters, as the C table does.
-Three parts need a decision, and none is settled.
+Three parts needed a decision. D158 settles them, as the last paragraph of
+this section says.
 
 U+1160 to U+11FF are Hangul Jamo vowels and final consonants. The C table
 gives them width 0, because they combine with the syllable in front of them.
@@ -700,6 +766,339 @@ them width 1.
 U+D800 to U+DFFF are the UTF-16 surrogate halves, and they account for 2048 of
 the 3870. They cannot appear in text that the decoder accepts, so this part
 does not matter in practice.
+
+D156 chose how to settle the three parts, and D158 builds it. A Hangul
+vowel or final consonant after a lead consonant, and the tags of a flag, are
+in the grapheme cluster of the character before them. The cluster takes the
+width that go-runewidth's `StringWidth` gives it, so the syllable and the
+flag are 2 columns, as the C table and glibc give them. A surrogate half is
+three bytes that are not UTF-8, each a character of one column, as bash 5.3
+counts them. The next section holds the measurements that D156 uses.
+
+## Widths measured on 2026-12-04
+
+These measurements are for D156 and backlog item 73. They were made on one
+Linux amd64 host with glibc 2.44 and bash 5.3.20. The programs that made them
+are not in the repository. A program in Go read the table of
+`internal/text/testdata/wcwidth.txt` and go-runewidth v0.0.31. A program in C
+printed glibc's `wcwidth` for every code point in the locale `C.UTF-8`.
+
+### The 3870 code points, by kind
+
+isocline's table and go-runewidth v0.0.31 disagree on these code points. The
+last column gives glibc's answer for the same code points. A width of -1 is a
+character that cannot be printed.
+
+| Code points | Kind | isocline | go-runewidth | glibc |
+| --- | --- | --- | --- | --- |
+| 2048 | UTF-16 surrogate halves, U+D800 to U+DFFF (open) | 1 | 0 | -1 |
+| 1089 | Wide characters newer than the C table, such as U+1F6D5 | 1 | 2 | 2 |
+| 326 | Marks and format characters newer than the C table, such as U+0897 | 1 | 0 | 0 for 298, 1 for 26, -1 for 2 |
+| 160 | Hangul medial vowels and final consonants, U+1160 to U+11FF (open) | 0 | 1 | 0 |
+| 96 | Tag characters, U+E0020 to U+E007F (open) | 0 | 1 | 0 |
+| 83 | Points that the C table makes wide, such as U+3040. 81 are not assigned | 2 | 1 | -1 for 81, 1 for 2 |
+| 64 | C0 and C1 controls | -1 | 0 | -1 |
+| 2 | Marks that Unicode made spacing, U+1734 and U+1171E | 0 | 1 | 1 |
+| 2 | Noncharacters U+FFFE and U+FFFF | 1 | 0 | -1 |
+
+The 326 marks and format characters are 298 nonspacing marks, 17 format
+characters, 9 spacing marks, U+2028 and U+2029.
+
+### go-runewidth against glibc
+
+go-runewidth v0.0.31 and glibc 2.44 disagree on 370 code points that Unicode
+17.0.0 assigns, with controls, private use and surrogates left out.
+
+| Code points | What they are | go-runewidth | glibc |
+| --- | --- | --- | --- |
+| 233 | Hangul: U+1160 to U+11FF, the 72 assigned in U+D7B0 to U+D7FF, and U+FFA0 | 1 | 0 |
+| 96 | Tag characters | 1 | 0 |
+| 21 | Format characters, such as U+00AD SOFT HYPHEN and U+FFF9 | 0 | 1 |
+| 9 | Spacing marks, such as U+0CF3 and U+1D165 | 0 | 1 |
+| 8 | Circled numbers U+3248 to U+324F | 1 | 2 |
+| 2 | U+2028 and U+2029 | 0 | -1 |
+| 1 | U+3164 HANGUL FILLER | 2 | 0 |
+
+isocline's table agrees with go-runewidth on U+D7B0 to U+D7FF and on U+FFA0
+HALFWIDTH HANGUL FILLER, so those 73 code points are not in the 3870.
+
+### The samples
+
+Each number is the count of columns from the start of the sample to the
+cursor after it. A number for a terminal is the column that the terminal
+reported after it drew the sample, less one.
+
+These are the samples:
+
+- jamo LVT: U+1100 U+1161 U+11A8, the syllable U+AC01 made of conjoining
+  jamo.
+- jamo VT: U+1161 U+11A8, a vowel and a final consonant with no lead
+  consonant.
+- tag flag: U+1F3F4, the tags of "gbeng", and U+E007F. This is the flag of
+  England.
+- surrogate: the bytes ED A0 80. They are the form of U+D800 that UTF-8
+  does not allow.
+- RI flag: U+1F1EF U+1F1F5, the flag of Japan.
+- ZWJ family: U+1F468 U+200D U+1F469 U+200D U+1F467.
+- skin tone: U+1F44D U+1F3FD.
+- VS16: U+2764 U+FE0F.
+- combining: e and U+0301.
+
+U+AC01, U+6F22, U+1F3F4 alone and two ASCII letters were 2 columns in every
+measure.
+
+| Sample | isocline | rline today | `StringWidth` | glibc `wcswidth` | bash 5.3 |
+| --- | --- | --- | --- | --- | --- |
+| jamo LVT | 2 | 4 | 2 | 2 | 2 |
+| jamo VT | 0 | 2 | 2 | 0 | 0 |
+| tag flag | 2 | 8 | 2 | 2 | 2 |
+| surrogate | 1 | 0 | 3 | not UTF-8 | 3 |
+| RI flag | 2 | 2 | 2 | 2 | 2 |
+| ZWJ family | 6 | 6 | 2 | 6 | 6 |
+| skin tone | 4 | 4 | 2 | 4 | 4 |
+| VS16 | 1 | 1 | 1 | 1 | 1 |
+| combining | 1 | 1 | 1 | 1 | 1 |
+
+"isocline" adds the widths of isocline's table for each code point. "rline
+today" is where `_examples/bash` put the cursor after C-e, under a
+pseudo-terminal. `StringWidth` is go-runewidth v0.0.31, which measures by
+grapheme cluster, as tblfmt does. "bash 5.3" is the count of backspaces that
+readline wrote for C-a, under a pseudo-terminal with `LC_ALL=C.UTF-8`.
+
+| Sample | foot | kitty | ghostty | wezterm | VTE | tmux | ghostty-web |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| jamo LVT | 2 | 2 | 2 | 2 | 2 | 2 | 2 |
+| jamo VT | 2 | 1 | 0 | 0 | 0 | 0 | 0 |
+| tag flag | 2 | 2 | 2 | 2 | 2 | 2 | 2 |
+| surrogate | 0 | 3 | 3 | 1 | 3 | 1 | 3 |
+| RI flag | 2 | 2 | 2 | 2 | 2 | 2 | 2 |
+| ZWJ family | 2 | 2 | 2 | 2 | 6 | 2 | 2 |
+| skin tone | 2 | 2 | 2 | 2 | 4 | 2 | 2 |
+| VS16 | 2 | 2 | 2 | 1 | 1 | 2 | 2 |
+| combining | 1 | 1 | 1 | 1 | 1 | 1 | 1 |
+
+The terminals were foot 1.28.0, kitty 0.51.1, Ghostty 1.4.0, WezTerm
+20260716-195552-76b606ec, gnome-terminal 3.60.0 with VTE 0.84.2, tmux 3.8 and
+ghostty-web 0.4.0. Each native terminal ran on a private headless sway, as
+`uitest` runs them, on a private D-Bus, with an empty home and no
+configuration. A program in the terminal wrote each sample at the first
+column and asked for the cursor position with `CSI 6 n`. It typed no keys.
+tmux gave the same answers detached and inside WezTerm. ghostty-web ran in
+Node, with its WebAssembly and no page.
+
+### Mode 2027
+
+Mode 2027 asks a terminal to measure by grapheme cluster. The table gives the
+answer of each terminal to `CSI ? 2027 $ p` (DECRQM), before and after the
+program sent `CSI ? 2027 h`.
+
+| Terminal | DECRQM | By cluster |
+| --- | --- | --- |
+| foot | 1, set | Yes |
+| kitty | 0, not recognized | Yes, always |
+| Ghostty | 1, set | Yes |
+| WezTerm | 3, permanently set | Yes, but VS16 is 1 column |
+| VTE | 4, permanently reset | No |
+| tmux | 0, not recognized | Yes, always |
+| ghostty-web | no reply in Node, and `getMode(2027)` is true | Yes. After `CSI ? 2027 l`, it adds each code point: RI flag 4, ZWJ family 6, skin tone 4, VS16 1 |
+
+The answer to DECRQM does not tell how a terminal draws. kitty and tmux
+measure by cluster and do not know the mode.
+
+### xterm.js
+
+xterm.js 6.0.0 was read from its source at the tag `6.0.0`, and was not run.
+Its parser has no mode 2027, and DECRQM answers 0 for it. Its default table,
+Unicode 6, gives the conjoining jamo and the tags 0 columns. It gives each
+code point above U+FFFF 1 column, so U+1F3F4 is 1 column. The addon
+`@xterm/addon-unicode11` gives the emoji 2 columns and adds each code point,
+as glibc does. The addon `@xterm/addon-unicode-graphemes` joins a cluster and
+gives it the widest width in it. The decoder drops the bytes of a surrogate
+half, so they take no column.
+
+### How bash and rline step over the samples
+
+One C-b in bash 5.3 steps over a code point and the code points of width 0
+after it. So it steps over the jamo LVT, the tag flag and the combining sample
+in one step each. It steps over the ZWJ family in three steps of 2 columns.
+It steps over the 3 bytes of a surrogate half in one step of 3 columns.
+
+One C-b in rline today steps over one code point. C-b and X after e and
+U+0301 give e, X and U+0301, where bash gives X, e and U+0301. rline keeps
+the first byte of a surrogate half and drops the other two (backlog item
+178).
+
+Since D158, one C-b in rline steps over a whole grapheme cluster. So C-b
+and X after e and U+0301 give X, e and U+0301, as in bash, and one C-b
+steps over the ZWJ family, where bash takes three.
+
+bash 5.3.20, with readline 8.3, read five more lines with `read -e` under a
+pseudo-terminal on 2026-12-04, in `en_US.UTF-8` with no inputrc, for
+backlog item 178. It wrote each byte as it came, and gave each byte that is
+not UTF-8 one column. The line held every byte that was typed.
+
+- x, ED A0 80 and y: C-b from the end went back 1 column, then 3, then 1.
+  So one C-b took the three bytes of the surrogate half, as D118 says. From
+  the start, C-f went forward 1 column each time, over one byte. Delete
+  took ED alone, and Backspace after the half took all three bytes.
+- x, 80 and y: the lone continuation byte was one character of one column
+  in both directions.
+- x, E2, A and y: E2 was one character of one column, and A another.
+- x, ED 80 80 and y: ED 80 80 is U+D000, one character of 2 columns.
+- x, E6 and 97, the first two bytes of 日: C-b took both bytes, 2 columns,
+  and C-f took one byte each time.
+
+Since backlog item 178 was done, rline does the same: it keeps every byte,
+and gives each byte that is not UTF-8 one column. Before, it gave the
+surrogate half no column and showed only its first byte.
+
+## History measured on 2026-12-04
+
+These measurements are for D157 and backlog items 11 and 56, which D159
+did. They were made on one Linux amd64 host with bash 5.3.20. The programs
+that made them are not in the repository. Each bash ran as `bash --norc --noprofile -i`, with its
+input from a pipe or a FIFO, and with `HOME` and `HISTFILE` in a temporary
+folder. For two shells at once, each shell read from its own FIFO, and the
+lines went to the two FIFOs in turn. A program in Go made two Prompts on one
+file with `WithTerminal`, and typed lines into them. It used the rline of the
+working tree on 2026-12-04.
+
+### Two bash shells on one file
+
+The file held `a` and `b` first. Shell 1 typed `echo x1` and `echo x2`, and
+shell 2 typed `echo y1` and `echo y2`, in turn. Shell 1 exited first. The
+first column is what each shell set first.
+
+| Setting | File after both shells exit |
+| --- | --- |
+| None: HISTSIZE 500, histappend off | `a`, `b`, the lines of shell 1, the lines of shell 2 |
+| `HISTSIZE=3`, histappend off | the last 3 lines of shell 2 only |
+| `HISTSIZE=3`, histappend on | `a`, `b`, the lines of shell 1, the lines of shell 2 |
+| `HISTFILESIZE=3` | the last 3 lines of shell 2 only |
+
+bash appends the lines of the session at exit when they all still fit in the
+list, also with histappend off. When they do not fit, it writes the list over
+the file. histappend makes it append in every case. Then it cuts the file to
+`HISTFILESIZE` lines.
+
+### history -a, -n, -r and -w
+
+Shell 1 typed `echo x1` and `history -a`. Shell 2 then typed `echo y1`,
+`history -n`, `history -r` and `history -w`.
+
+| Command | What it did |
+| --- | --- |
+| `history -a` in shell 1 | appended `echo x1` and `history -a` to the file |
+| `history -n` in shell 2 | added to the list the 2 lines that the file gained since shell 2 read it |
+| `history -r` in shell 2 | added the whole file to the list again, so `a` and `b` were in it twice |
+| `history -w` in shell 2 | wrote the list over the file |
+| exit of shell 2 | appended every entry after its `history -n`, so 9 entries were in the file twice |
+
+### Times, entries of several lines, bytes and modes
+
+| Case | File |
+| --- | --- |
+| `HISTTIMEFORMAT` set | a line `#` and the time in seconds before each entry |
+| A `for` loop typed on 3 lines, cmdhist on, which is the default | one line, `for i in 1 2; do echo $i; done` |
+| The same with lithist on | 3 lines |
+| The same with cmdhist off | 3 lines |
+| `echo é#x` | the bytes as typed, `é` as C3 A9 and `#` as it is |
+| A new file, under umask 022 and 000 | mode 0600 |
+| A file of mode 0644 that exists | mode 0644 after the exit |
+
+A new shell read the 3 lines of the lithist entry as 3 entries. It read them
+as one entry only when the file had times and `HISTTIMEFORMAT` was in its
+environment when it read the file.
+
+A cut to `HISTFILESIZE` and `history -w` left a file with a new inode, so bash
+writes a new file and renames it. An append at exit left the inode as it was.
+
+Four more cases were run on 2026-12-04 for D159, with the same bash, as
+`bash --norc --noprofile -i` with its input from a here-document. Each file
+had mode 0644 or held the lines in the first column before bash started.
+
+| Case | File after the exit |
+| --- | --- |
+| Mode 0644, `history -w` | mode 0600 |
+| Mode 0644, `HISTFILESIZE=2`, one command | mode 0600, and d and `echo x1` of a, b, c, d |
+| a to e, `HISTSIZE=3` at the start, two commands | the newest 3 lines: e and the two commands |
+| a to d, `HISTFILESIZE=2`, a command and `history -a` | c, d, the command and `history -a` |
+
+So a full write makes the file 0600 again, and the default file limit is the
+`HISTSIZE` that bash started with. bash cut the file to `HISTFILESIZE` when
+it read it at the start, and `history -a` did not cut it.
+
+rline writes one line for each entry. A newline is `\n`, a tab `\t`, a
+backslash `\\`, and every byte below a space or above `~`, and `#`, is two
+hexadecimal digits after `\x`. The entry `select 'é#x'` went into the file as
+`select '\xC3\xA9\x23x'`. rline skips a line that starts with `#` when it
+reads, so a file that bash wrote with times loses the times at the next save
+of rline.
+
+### Two writers at once
+
+Two bash shells typed 2000 commands each at the same time, with
+`PROMPT_COMMAND='history -a'`, `HISTSIZE=-1` and the file limit in the first
+column. For rline, two processes typed 300 lines each at the same time, with
+no file limit.
+
+| Writer | File limit | Runs | Result |
+| --- | --- | --- | --- |
+| bash | none, `HISTFILESIZE=-1` | 3 | 4006 lines, all 4000 commands in each run |
+| bash | `HISTFILESIZE=1000` | 5 | 1000 lines, with 2 or 3 lines missing inside the kept range in each run |
+| rline | none | 3 | 300 lines, all from one process, none from the other |
+
+In bash, a cut that read the file before an append and renamed the new file
+after it lost the appended lines. In rline, each save writes the list of its
+own process over the file, so the last save wins. No run of rline left a
+temporary file or a torn file.
+
+Two rline Prompts on one file, each typing one line in turn, did this. The
+file held `a` and `b` first.
+
+| Step | File |
+| --- | --- |
+| Prompt 1 reads `x1` | `a`, `b`, `x1` |
+| Prompt 2 reads `y1` | `a`, `b`, `y1` |
+| Prompt 1 reads `x2` | `a`, `b`, `x1`, `x2` |
+
+### Keys at the end of the line
+
+bash 5.3.20 ran under `script` with `TERM=xterm` and `INPUTRC=/dev/null`. The
+line was `abc`, and the cursor was at its end.
+
+| Key | Command | Bells |
+| --- | --- | --- |
+| C-f | forward-char | 1 |
+| Right | forward-char | 1 |
+| C-e | end-of-line | 0 |
+| End | end-of-line | 0 |
+| M-f | forward-word | 0 |
+
+### Other programs
+
+fish 4.9.3 was read from its manual pages and from `bind` with no
+configuration. It suggests the rest of an entry of its history, of a
+completion or of a path that exists, after the cursor. Right and C-f at the
+end of the line take the whole suggestion, and so do End and C-e. Alt-Right
+and Alt-f take one word of it, and C-Right one token. Shift-Delete takes the
+entry out of the history.
+
+psql was read in `src/bin/psql/input.c` of PostgreSQL. At exit it cuts the
+file with `history_truncate_file` and then appends the lines of the session
+with `append_history`. Without `append_history`, it writes the list over the
+file.
+
+PSReadLine was read in the documentation of `Set-PSReadLineOption`. It saves
+after each command by default, and shares the file between the sessions of
+PowerShell. It can also append at exit. It keeps the file in `%APPDATA%` on
+Windows, and the documentation names no access control list of its own.
+It draws a suggestion from its history after the cursor, as fish does, when
+`PredictionSource` asks for it, and the documentation gives `None` as the
+default.
+
+zsh was read in `zshoptions(1)`. It locks the history file when it writes it,
+in its own way by default, and with `fcntl` when `HIST_FCNTL_LOCK` is set.
 
 ## Bugs found in the C code
 
@@ -1038,7 +1437,9 @@ not work with a save that writes the whole list each time: measured, three
 saves of one, two and three entries left a file of six lines rather than
 three. Appending would need the save to write only what is new, which is a
 different design — a log that is compacted, as a shell does, rather than a
-file that mirrors the list.
+file that mirrors the list. D157 chose that design, as bash appends: since
+D159, `ReadLine` appends only the entries that are new, under a lock, and
+the file is written in full only past its limit or at `SaveHistory`.
 
 The C also calls `chmod` after `fopen` to force 0600, except on Windows. The
 port dropped that call and created the file 0666, so the mode was whatever

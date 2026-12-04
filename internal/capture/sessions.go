@@ -36,10 +36,16 @@ var Sessions = []Session{
 		},
 	},
 	{
+		// The word f alone also completes the names of files in the three
+		// folders of the demo, so the menu showed the folders of the
+		// machine that recorded it. /dev/null/ names no folder, as in
+		// completion-words, and the demo then completes f from its list
+		// alone. The list gives f five words that share no prefix, so the
+		// first Tab lists them and the second opens the menu.
 		Name:  "completion-menu",
 		About: "press Tab twice to open the completion menu",
 		Steps: []Step{
-			{Send: "f"},
+			{Send: "/dev/null/f"},
 			{Send: KeyTab},
 			{Send: KeyTab},
 			// The demo cannot tell the Escape key from the start of an
@@ -141,9 +147,11 @@ var Sessions = []Session{
 		// U+1100 to U+115F are width 2 in both tables. U+1160 to U+11FF are
 		// width 0 in the C table and width 1 in go-runewidth, and isocline
 		// computes cursor movement from that width. This session types one
-		// decomposed syllable, so the disagreement shows up as a difference in
-		// the recorded cursor positions once the Go port replays it. Without
-		// this session no recording touches a divergent code point at all.
+		// decomposed syllable. Without this session no recording touches a
+		// divergent code point at all. rline measures the syllable as one
+		// grapheme cluster of 2 columns (D158), as the C table does on
+		// Linux. On Windows the C raises each code point to 1 column, and
+		// exampleDepartures lists the step.
 		Steps: []Step{
 			{Send: "\u1100\u1161\u11a8"},
 			{Send: KeyEnter},

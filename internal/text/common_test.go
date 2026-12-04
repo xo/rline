@@ -30,7 +30,7 @@ const (
 	deltaPath = "testdata/wcwidth-delta.txt"
 
 	// probePath is where tools/build-probe.sh puts the compiled probe.
-	probePath = ".build/probe-common"
+	probePath = "../../.build/probe-common"
 
 	// maxReported caps how many differences a failing run prints.
 	maxReported = 20

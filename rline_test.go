@@ -1829,17 +1829,22 @@ func TestHistorySaveIsAtomic(t *testing.T) {
 	if want := "one\ntwo\nthree\n"; string(got) != want {
 		t.Errorf("the file holds %q, want %q", string(got), want)
 	}
-	// And nothing is left beside it.
+	// And nothing is left beside it but the lock file, which stays
+	// (D157). A system with no lock makes none.
 	entries, err := os.ReadDir(dir)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(entries) != 1 {
-		names := make([]string, len(entries))
-		for i, e := range entries {
-			names[i] = e.Name()
-		}
-		t.Errorf("the directory holds %q, want only the history file", names)
+	names := make([]string, len(entries))
+	for i, e := range entries {
+		names[i] = e.Name()
+	}
+	want := []string{".h.txt.lock", "h.txt"}
+	if !canLock {
+		want = want[1:]
+	}
+	if !slices.Equal(names, want) {
+		t.Errorf("the directory holds %q, want %q", names, want)
 	}
 }
 
@@ -2459,12 +2464,13 @@ func TestPasswordStaysOutOfTheLog(t *testing.T) {
 	}
 }
 
-// settableOptions are the options that Set takes, as D141 lists them.
+// settableOptions are the options that Set takes, as D141 lists them, and
+// the two of D157.
 var settableOptions = []string{
-	"WithCompleter", "WithHighlighter", "WithHistory", "WithHistoryControl",
-	"WithHistoryDuplicates", "WithHistoryFile", "WithHistoryFileLimit",
-	"WithHistoryFileMode", "WithHistoryFilter", "WithHistoryLimit",
-	"WithManualHistory", "WithPrompt",
+	"WithCompleter", "WithHighlighter", "WithHinter", "WithHistory",
+	"WithHistoryControl", "WithHistoryDuplicates", "WithHistoryFile",
+	"WithHistoryFileLimit", "WithHistoryFileMode", "WithHistoryFilter",
+	"WithHistoryHint", "WithHistoryLimit", "WithManualHistory", "WithPrompt",
 }
 
 // everyOption returns an Option made by each option function of the
@@ -2509,6 +2515,8 @@ func everyOption() map[string]Option {
 		"WithCompletionMenu":         WithCompletionMenu(true),
 		"WithAutoTab":                WithAutoTab(true),
 		"WithHintDelay":              WithHintDelay(time.Second),
+		"WithHinter":                 WithHinter(HistoryHint),
+		"WithHistoryHint":            WithHistoryHint(true),
 		"WithMatchPairs":             WithMatchPairs("()"),
 		"WithAutoPairs":              WithAutoPairs("()"),
 		"WithLogger":                 WithLogger(slog.DiscardHandler),

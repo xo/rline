@@ -2,11 +2,15 @@
 
 // What every system but Windows does with the terminal that rline writes
 // to: nothing, because a terminal there reads escape sequences without
-// being told to.
+// being told to. The mode of a history file is all that guards it there, so
+// no access control list is set either.
 
 package rline
 
-import "os"
+import (
+	"io/fs"
+	"os"
+)
 
 // outputMode is the mode of the terminal that rline writes to. Only a
 // Windows console has a mode to set, so here it holds nothing, and
@@ -25,3 +29,8 @@ func (*outputMode) ensure() error {
 
 // restore does nothing, because ensure changed nothing.
 func (*outputMode) restore() {}
+
+// protectFile does nothing, because the mode guards the file (D157).
+func protectFile(string, fs.FileMode) error {
+	return nil
+}

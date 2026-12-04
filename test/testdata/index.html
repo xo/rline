@@ -1,0 +1,106 @@
+<!doctype html>
+<html>
+<head>
+<meta charset="utf-8">
+<title>rline in ghostty-web</title>
+<style>
+  body { margin: 0; background: #000; }
+</style>
+</head>
+<body>
+<div id="terminal"></div>
+<!--
+The page that the tests in this folder open in headless Chrome. It runs one
+terminal of ghostty-web, whose size the query of the address gives. With
+reflow=0 in the query, a resize acts as it does in xterm.js 6.0.0 (D155).
+
+The Go test adds the binding rlineSend before the page loads. The page calls
+it with JSON: {"data": ...} for what the keyboard of the terminal sends, and
+{"cols": ..., "rows": ...} when the terminal changes its size. The Go test
+calls rlineWrite with what rline draws, rlineScreen to read the screen, and
+rlineResize to change the size. rlineBells counts the times the terminal rang
+its bell. rlineReady is true when the terminal is open, and rlineError holds
+the error when it could not open.
+-->
+<script type="module">
+try {
+  const { init, Terminal } = await import('/ghostty-web/ghostty-web.js');
+  await init();
+  const query = new URLSearchParams(location.search);
+  const term = new Terminal({
+    cols: Number(query.get('cols')),
+    rows: Number(query.get('rows')),
+    fontSize: 14,
+    cursorBlink: false,
+  });
+  term.open(document.getElementById('terminal'));
+  term.onData((data) => window.rlineSend(JSON.stringify({ data })));
+  term.onResize(({ cols, rows }) => window.rlineSend(JSON.stringify({ cols, rows })));
+  window.rlineBells = 0;
+  term.onBell(() => { window.rlineBells++; });
+
+  // rlineWrite writes the bytes that rline drew, which come in base64,
+  // because they need not be UTF-8.
+  window.rlineWrite = (b64) => {
+    const s = atob(b64);
+    const bytes = new Uint8Array(s.length);
+    for (let i = 0; i < s.length; i++) {
+      bytes[i] = s.charCodeAt(i);
+    }
+    term.write(bytes);
+  };
+
+  // rlineScreen returns each row of the screen, with an empty cell read as a
+  // space and the spaces at the end of the row cut, and the cursor.
+  window.rlineScreen = () => {
+    const buf = term.buffer.active;
+    const top = buf.length - term.rows;
+    const rows = [];
+    for (let y = 0; y < term.rows; y++) {
+      const line = buf.getLine(top + y);
+      let text = '';
+      for (let x = 0; line && x < line.length; x++) {
+        const cell = line.getCell(x);
+        if (cell.getWidth() === 0) {
+          continue;
+        }
+        text += cell.getChars() || ' ';
+      }
+      rows.push(text.trimEnd());
+    }
+    return { rows, x: buf.cursorX, y: buf.cursorY, cols: term.cols };
+  };
+
+  // rlineResize changes the size of the terminal. ghostty-web reflows the
+  // rows, as Ghostty does, and has no setting that stops it. xterm.js 6.0.0
+  // does not reflow the row of the cursor: it cuts the row at the new width,
+  // and keeps the cursor on its row, at the last column or before it
+  // (D155). With reflow=0 in the query, the page does the same:
+  // it reads the screen before the resize, and writes each row again after
+  // it, cut at the new width, with the cursor on its old row. It counts one
+  // column for each character, which holds for the text of the tests, and
+  // the colors of the rows are lost.
+  const reflow = query.get('reflow') !== '0';
+  window.rlineResize = (cols, rows) => {
+    if (reflow) {
+      term.resize(cols, rows);
+      return;
+    }
+    const before = window.rlineScreen();
+    term.resize(cols, rows);
+    let out = '\x1b[3J\x1b[H\x1b[2J';
+    before.rows.slice(0, rows).forEach((row, y) => {
+      out += `\x1b[${y + 1};1H` + Array.from(row).slice(0, cols).join('');
+    });
+    out += `\x1b[${Math.min(before.y, rows - 1) + 1};${Math.min(before.x, cols - 1) + 1}H`;
+    term.write(out);
+  };
+
+  term.focus();
+  window.rlineReady = true;
+} catch (e) {
+  window.rlineError = String(e && e.stack || e);
+}
+</script>
+</body>
+</html>

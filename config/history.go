@@ -24,10 +24,12 @@ import (
 // The options always hold rline.WithHistoryLimit, rline.WithHistoryFileLimit
 // and rline.WithHistoryFilter, for history.size, history.file_size and
 // history.ignore. An empty value, or a value that is not a number, gives
-// the default of rline: rline.DefaultHistoryEntries, rline.NoHistoryLimit
-// and no filter. So New does with an empty value what it does with no
-// option, and Session.Set goes back to the default (rline D145). These
-// options win over the same options that come before them.
+// the default: rline.DefaultHistoryEntries for history.size, the value of
+// history.size for history.file_size, as HISTFILESIZE gets the value of
+// HISTSIZE when bash starts, and no filter. So New does with an empty value
+// what it does with no option, and Session.Set goes back to the default
+// (rline D145, rline D159). These options win over the same options that
+// come before them.
 //
 // A non-empty history.ignore gives a filter that leaves out a line that a
 // pattern of HISTIGNORE matches, as bash does (rline D106). The patterns
@@ -50,12 +52,15 @@ func HistoryOptions(h History, p Program) ([]rline.Option, []string) {
 			opts = append(opts, rline.WithHistoryFile(f))
 		}
 	}
-	size, fileSize := rline.DefaultHistoryEntries, rline.NoHistoryLimit
+	size := rline.DefaultHistoryEntries
 	if n, ok, err := parseCount(h.Size); err != nil {
 		warnings = append(warnings, warning("history.size", "%v", err))
 	} else if ok {
 		size = n
 	}
+	// rline appends to the file, so the file can hold more entries than
+	// the history, and rline.NoHistoryLimit lets it grow without end.
+	fileSize := size
 	if n, ok, err := parseCount(h.FileSize); err != nil {
 		warnings = append(warnings, warning("history.file_size", "%v", err))
 	} else if ok {

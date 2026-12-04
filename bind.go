@@ -236,6 +236,10 @@ func (ev *env) command(e *editor.Editor, l *readline.Line, name string, c key.Co
 		ev.acceptHint(e)
 		ev.handLine(e, l)
 		return true
+	case "forward-char", "end-of-line", "forward-word":
+		// At the end of the line these take the hint of the hinter, and
+		// elsewhere they do what they do (D157).
+		return ev.takeHint(l, name)
 	case "clear-screen", "clear-display":
 		ev.clearScreen(e)
 		return true

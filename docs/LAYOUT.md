@@ -149,6 +149,8 @@ The module holds three public packages: `rline`, `key` and `ansi` (D8,
 D23). It also holds four internal packages, `internal/text`,
 `internal/editor`, `internal/readline` and `internal/capture`, and the
 program `uitest`, which drives real terminals and does not run in CI.
+`config/`, `test/`, `_examples/transit` and `tools/lint` each hold a module
+of their own, with a `go.mod` of their own.
 
 `key` holds the key codes that rline reads from a terminal, so that a
 program that binds keys or reads them can name them. It needs nothing else
@@ -162,10 +164,11 @@ the 172 color names and reads a color out of written text. It depends on
 nothing outside the standard library, and a caller can use it on its own.
 
 `internal/text` is the bytes below everything: the buffer a line is edited in,
-the widths, the word and line boundaries, the rows and columns, the QUTF-8
-codec, and in `brace.go` the matching of one bracket to its partner, which both
-the editor and the highlighter ask for. It calls nothing outside the standard
-library.
+the widths, the grapheme clusters, the word and line boundaries, the rows and
+columns, the QUTF-8 codec, and in `brace.go` the matching of one bracket to
+its partner, which both the editor and the highlighter ask for. Outside the
+standard library it calls only go-runewidth for the widths (D7) and uax29 for
+the grapheme clusters (D158).
 
 `internal/editor` is a line being edited and the operations that change it,
 with the undo stack behind them. It depends on `internal/text` and on `ansi`
@@ -246,6 +249,15 @@ systems that have the `TIOCSTI` ioctl, and `tty_nosti.go` is
 `termsize_other.go` are both `(!unix || aix || wasip2) && !windows`, which is
 the fallback.
 
+The lock of the history file splits on the call that takes it (D159).
+`sys_unix.go` takes it with `flock`, and `sys_windows.go` with `LockFileEx`.
+`lock_fcntl.go` is `aix`, which has no `flock`, and takes it with `fcntl`.
+`lock_none.go` is `(!unix || wasip2) && !windows`, and takes none.
+`sys_windows.go` also sets the access control list of a private history
+file, and `sys_nowindows.go` holds the half of it that does nothing. The
+choice of the list, and its text in SDDL, are in `history.go`, with no build
+tag, so that every system tests them.
+
 Test files follow the source files rather than the old one-to-one pairing,
 with one exception: `driven_test.go` holds the keystroke harness and the tests
 built on it, because those are one thing and neither half is useful alone.
@@ -287,6 +299,34 @@ replace directive (D38). Release the two modules in this order:
    in a folder starts with the name of the folder.
 5. If the work after the tag needs the rline beside it, put the replace
    directive back in `config/go.mod`.
+
+## The test module
+
+`test/` holds the module `github.com/xo/rline/test` (D151). Its tests run a
+Session with `WithTerminal` on ghostty-web, a terminal in a web page with
+the API of xterm.js, in headless Chrome driven by chromedp. It has a
+`go.mod` of its own, so that the module of rline takes no dependency from
+it (D7).
+
+- `doc.go` holds the comment of the package, and nothing else.
+- `page_test.go` holds the harness: the server, Chrome, the page as a
+  Terminal of rline, and the screen read from the terminal.
+- `ghostty_test.go` holds the tests.
+- `testdata/index.html` is the page.
+- `package.json` and `package-lock.json` pin the npm package ghostty-web.
+  `npm ci` installs it into `node_modules`, which git ignores.
+
+`./...` from the root leaves the module out. Run its checks inside it:
+
+```sh
+cd test
+npm ci
+go vet ./...
+go test ./...
+```
+
+Its `go.mod` requires rline and replaces it with `../`, so that it tests the
+code beside it. Nothing imports the module, and it has no release.
 
 ## The terminal types are named for what they are
 

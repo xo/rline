@@ -142,6 +142,51 @@ The tests hold these, and each one was broken with `tools/mutate.sh`:
 When usql starts to use something more of rline, add it to the fake and
 give it a case here.
 
+L4 has a second part in the module `test/` (D151). It runs a Session with
+`WithTerminal` on ghostty-web, a terminal in a web page with the API of
+xterm.js and the parser of Ghostty, in headless Chrome driven by chromedp.
+The keys go in as key events of Chrome, so ghostty-web encodes them as the
+VS Code terminal and hail's page would. Each test reads the rows of the
+screen and the cursor from the buffer of the terminal, and waits until they
+are what bash or a decision says. A failure prints the screen and every
+byte that rline wrote. Run it with `cd test && npm ci && go test ./...`.
+CI runs it in the job linux-amd64 only, with `RLINE_REQUIRE_CHROME=1`, so
+that a missing Chrome fails the job there and does not skip the tests
+(D154).
+
+The tests hold these, and `tools/mutate.sh` with `MUTATE_MODULE=test` broke
+each of them:
+
+- `TestTypingALineAndEnterGivesTheLine`: letters, a space and Enter, and
+  the cursor at the start of the next row after Enter.
+- `TestALineWrapsAtTheWidth`: a row that the line fills to the edge, the
+  cursor at the start of the next row, and the whole line at Enter.
+- `TestLeftHomeAndEndMoveTheCursor`: the sequences ESC [ D, ESC [ H and
+  ESC [ F that ghostty-web sends, and the commands they run.
+- `TestCtrlRFindsALineInTheHistory`: the prompt of reverse-i-search, the
+  newest match, and the cursor at the start of the match.
+- `TestTabCompletesAWordAndListsTheChoices`: one completion with its
+  space, the shared prefix, the Tab that lists only after a Tab that
+  changed nothing, the columns of the list, and the bells that ghostty-web
+  rings, which `WithStderr` sends to the page (D153).
+- `TestAResizeDrawsTheLineAtTheNewWidth`: a line that a narrower terminal
+  reflows, with rows above it that must stay, and the new width after it.
+- `TestAResizeWithoutReflowDrawsTheLineWhereItWas`: the same line in a
+  terminal that cuts the row and does not reflow it, as xterm.js 6.0.0
+  does. The page acts as xterm.js when its address has `reflow=0`, and
+  its Terminal says that it does not reflow (D155).
+
+The module does not show what the parser of xterm.js draws, and it does not
+run rline as WebAssembly in the page: rline runs in Go on the host. It
+found that a Terminal needed a carriage return in front of each newline,
+which rline now writes itself (D152). Its Terminal writes the bytes as it
+gets them, so every test holds that. It also found that ghostty-web 0.4.0
+puts a cursor after the end of the text in the wrong place when a resize
+reflows it (backlog item 176), and that the bell did not reach the
+Terminal, which D153 changed. The measurements of that fault showed that
+rline drew a line one row too high in xterm.js after a resize, which D155
+changed.
+
 ## The gaps, by feature
 
 Both models were asked to name these specifically rather than in general, and

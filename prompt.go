@@ -9,6 +9,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"iter"
 	"maps"
 	"slices"
 	"strings"
@@ -227,6 +228,16 @@ type env struct {
 	// terminal, as WithWrapMark(false) asks (D86).
 	noWrapMark bool
 
+	// noReflow says that the Terminal of WithTerminal keeps the row of the
+	// cursor where it was when its width changes, and cuts it, as xterm.js
+	// does (D155).
+	noReflow bool
+
+	// sumCodePoints says that the Terminal of WithTerminal gives a grapheme
+	// cluster the sum of the widths of its code points, as xterm.js does
+	// without its graphemes addon (D158).
+	sumCodePoints bool
+
 	// lineStale says that the edit loop ended with the line not drawn as it
 	// stands (D89).
 	lineStale bool
@@ -281,6 +292,21 @@ type env struct {
 	// hintDelay is how long to wait before showing a hint. Zero shows it at
 	// once.
 	hintDelay time.Duration
+
+	// hinter gives the hint after the cursor at the end of the line when no
+	// completion hint shows, such as HistoryHint (D157). It may be nil.
+	hinter Hinter
+
+	// suggested says that the hint in the editor came from hinter, and
+	// hintDrawn that it is on the screen already, so that readKey does not
+	// wait to draw it. suggestion is the hint of hinter that the keys take,
+	// which stays while the keys of a sequence, such as the Esc of M-f, or
+	// a numeric argument come in. keepHint is the rest of the hint after
+	// forward-word took a word of it, which shows again after the command.
+	suggested  bool
+	hintDrawn  bool
+	suggestion string
+	keepHint   string
 }
 
 // promptWidth returns how wide the prompt is on the first row of the text,
@@ -899,12 +925,16 @@ func (ev *env) ttyIsUTF8() bool {
 // charset returns how the bytes that are written to the terminal make
 // characters: one byte each when it does not send UTF-8 (D111). The prompt
 // and the program's output are measured so. readline writes them as they
-// are, and shows no byte of them in octal.
+// are, and shows no byte of them in octal. A grapheme cluster takes the sum
+// of the widths of its code points on a Terminal that says it does (D158).
 func (ev *env) charset() text.Encoding {
-	if ev.ttyIsUTF8() {
-		return text.UTF8
+	switch {
+	case !ev.ttyIsUTF8():
+		return text.SingleByte
+	case ev.sumCodePoints:
+		return text.UTF8 | text.SumCodePoints
 	}
-	return text.SingleByte
+	return text.UTF8
 }
 
 // encoding returns how the bytes of the line make characters on this
@@ -1446,36 +1476,150 @@ func appendHintHelp(e *editor.Editor, help string) {
 // refreshHint draws the line and works out the hint to show inside it.
 //
 // A hint is the rest of the only completion that fits. When more than one
-// fits there is nothing to hint at.
+// fits there is nothing to hint at. Then, when the cursor is at the end of
+// the line, the hint is what the program's hinter gives, such as the rest
+// of an entry of the history (D157).
 func (ev *env) refreshHint(e *editor.Editor) {
-	if !ev.hints || ev.hintDelay > 0 {
+	ev.suggested, ev.hintDrawn = false, false
+	if !ev.hints && ev.hinter == nil {
+		ev.refresh(e)
+		return
+	}
+	if ev.hintDelay > 0 {
 		// Draw without the hint first, so the line appears at once and the
 		// hint follows when it is ready.
 		ev.refresh(e)
-		if !ev.hints {
-			return
-		}
+	}
+	if !ev.completionHint(e) {
+		ev.programHint(e)
+	}
+	if ev.hintDelay <= 0 {
+		ev.refresh(e)
+		ev.hintDrawn = true
+	}
+}
+
+// completionHint puts the rest of the only completion that fits in the
+// hint, and reports whether there is one.
+func (ev *env) completionHint(e *editor.Editor) bool {
+	if !ev.hints {
+		return false
 	}
 	// Asking for two answers is enough: one means there is a hint, and more
 	// than one means there is not.
 	if ev.generateInRow(e, 2) != 1 {
-		if ev.hintDelay <= 0 {
-			ev.refresh(e)
-		}
-		return
+		return false
 	}
 	hint, help, ok := ev.completions.hintAt(0)
-	if ok {
-		e.Hint.Reset()
-		e.Hint.WriteString(hint)
-		appendHintHelp(e, help)
-		if ev.completeAutoTab {
-			ev.extendHint(e, hint)
+	if !ok || hint == "" {
+		return false
+	}
+	e.Hint.Reset()
+	e.Hint.WriteString(hint)
+	appendHintHelp(e, help)
+	if ev.completeAutoTab {
+		ev.extendHint(e, hint)
+	}
+	return true
+}
+
+// programHint puts in the hint what the hinter gives for the line, when the
+// cursor is at its end (D157). In one row, after a newline that Enter put
+// in, the line is the row, as a completion sees it (D143).
+func (ev *env) programHint(e *editor.Editor) {
+	if ev.hinter == nil {
+		return
+	}
+	row, pos := ev.rowInput(e)
+	if pos != len(row) {
+		return
+	}
+	hint := ev.hinter.Hint(row, ev.history.newest())
+	if hint == "" {
+		return
+	}
+	e.Hint.Reset()
+	e.Hint.WriteString(hint)
+	e.HintHelp.Reset()
+	ev.suggested = true
+}
+
+// takeHint takes the hint of the hinter at the end of the line, as fish
+// takes its suggestion (D157). forward-char and end-of-line take all of it,
+// and forward-word takes the words of readline up to the end of the next
+// one. The rest of the hint shows again after forward-word. It reports
+// false when no such hint shows or the cursor is not at the end of the
+// line, and the command then does what it does: there bash rings the bell
+// for forward-char, and does nothing for the other two.
+func (ev *env) takeHint(l *readline.Line, name string) bool {
+	hint, text := ev.suggestion, l.Text()
+	if hint == "" || l.Point() != len(text) {
+		return false
+	}
+	ev.suggestion = ""
+	if name != "forward-word" {
+		l.Edit(text+hint, len(text)+len(hint))
+		return true
+	}
+	// readline's forward-word finds the end of the word in the line with
+	// the hint, and the line keeps the hint up to there. The two edits are
+	// one command, so one undo takes the word back out.
+	l.Edit(text+hint, len(text))
+	l.Default()
+	end := l.Point()
+	l.Edit(text+hint[:end-len(text)], end)
+	ev.keepHint = hint[end-len(text):]
+	return true
+}
+
+// A Hinter gives the hint that rline shows after the cursor, in the style
+// rline-hint, when the cursor is at the end of the line and no completion
+// hint shows (D157). WithHinter sets it, and HistoryHint is the one of
+// WithHistoryHint.
+//
+// Hint gets the line, and the entries of the history, newest first. It
+// returns the text to show after the line, or "" for none. rline asks it
+// after a typed character, as it asks the completer for a completion hint,
+// and after WithHintDelay. At the end of the line, forward-char and
+// end-of-line, which Right, C-f, End and C-e run, take all of the hint, and
+// forward-word, which M-f runs, takes one word of it, as in fish. Elsewhere
+// the keys do what they do. In one row, after a newline that Enter put in,
+// the line is the row after the newline (D143).
+//
+// This is an interface rather than a function type so that a hinter can
+// grow a second method without breaking everyone who has one. Wrap a plain
+// function in HinterFunc.
+type Hinter interface {
+	Hint(line string, history iter.Seq[string]) string
+}
+
+// HinterFunc makes a Hinter out of an ordinary function.
+type HinterFunc func(line string, history iter.Seq[string]) string
+
+// Hint satisfies Hinter.
+func (f HinterFunc) Hint(line string, history iter.Seq[string]) string { return f(line, history) }
+
+// HistoryHint is the Hinter of WithHistoryHint: the rest of the newest entry
+// of the history that starts with the line and is longer, as fish suggests
+// it (D157). An empty line gets no hint. A program's own Hinter can fall
+// back on it.
+var HistoryHint Hinter = historyHinter{}
+
+// historyHinter is the type of HistoryHint. It is a struct, and not a
+// HinterFunc, so that a program can compare a Hinter with HistoryHint.
+type historyHinter struct{}
+
+// Hint satisfies Hinter.
+func (historyHinter) Hint(line string, history iter.Seq[string]) string {
+	if line == "" {
+		return ""
+	}
+	for entry := range history {
+		if rest, ok := strings.CutPrefix(entry, line); ok && rest != "" {
+			return rest
 		}
 	}
-	if ev.hintDelay <= 0 {
-		ev.refresh(e)
-	}
+	return ""
 }
 
 // extendHint keeps completing past the hint while each step has exactly one
@@ -1528,8 +1672,20 @@ func (ev *env) resize(e *editor.Editor) bool {
 		ev.resizeDumb(e)
 		return true
 	}
-	// The terminal may have moved the rows, the prompt with them (D90).
+	// The terminal may have moved the rows, the prompt with them (D90), or
+	// cut them at the new width.
 	ev.drawnPrompt = ""
+	if ev.noReflow {
+		// The terminal kept each row where the last draw left it, cut at the
+		// new width, with the cursor on its row. bash 5.3 counts the rows as
+		// it drew them at the old width, and draws the line again from the
+		// first of them, after it clears each one. refresh starts from the
+		// row of the cursor as it was drawn and clears each row of the last
+		// draw, so the rows and the cursor stay as they are (D155).
+		e.TermW = newW
+		ev.refresh(e)
+		return true
+	}
 	promptw, cpromptw := ev.promptWidth(e, false)
 	// The hint counts as part of the line while the rows are measured.
 	e.Input.InsertAt(e.Hint.String(), e.Pos)
@@ -1565,7 +1721,7 @@ func (ev *env) resize(e *editor.Editor) bool {
 // readKey waits for the next key, showing the hint if one is pending and the
 // user pauses long enough.
 func (ev *env) readKey(e *editor.Editor) key.Code {
-	if ev.hintDelay <= 0 || e.Hint.Len() == 0 {
+	if ev.hintDelay <= 0 || e.Hint.Len() == 0 || ev.hintDrawn {
 		return ev.keys.read()
 	}
 	c, ok := ev.keys.readTimeout(ev.hintDelay)
@@ -1677,6 +1833,7 @@ func (ev *env) readLine(promptText string) (string, bool, error) {
 func (ev *env) runEditLoop(e *editor.Editor) key.Code {
 	ev.ensureKeymaps()
 	ev.menu, ev.menuAutoTab = nil, false
+	ev.suggested, ev.hintDrawn, ev.suggestion, ev.keepHint = false, false, "", ""
 	ev.region = activeRegion{}
 	ev.asking, ev.askedRows = false, 0
 	hist := ev.readlineHistory()
@@ -1767,10 +1924,17 @@ func (ev *env) runEditLoop(e *editor.Editor) key.Code {
 			ev.resize(e)
 		}
 		// The hint is dropped after a possible resize, so that the resize
-		// measures the rows the hint was drawn on.
+		// measures the rows the hint was drawn on. A hint of the hinter is
+		// kept for the command of the key to take (D157).
 		hadHint := e.Hint.Len() > 0
+		suggested := hadHint && ev.suggested
+		ev.suggestion = ""
+		if suggested {
+			ev.suggestion = e.Hint.String()
+		}
 		e.Hint.Reset()
 		e.HintHelp.Reset()
+		ev.suggested, ev.hintDrawn = false, false
 		// A command of rline's copies the line into the editor itself, so
 		// what changed is measured against the line before the key.
 		before, beforePoint := l.Text(), l.Point()
@@ -1806,6 +1970,12 @@ func (ev *env) runEditLoop(e *editor.Editor) key.Code {
 		case c == key.EventStop:
 			return c
 		case c == key.None:
+			if suggested {
+				// No key came, and the hint of the hinter stays on the
+				// screen for the next one (D157).
+				e.Hint.WriteString(ev.suggestion)
+				ev.suggested, ev.hintDrawn = true, true
+			}
 			continue
 		case c == key.EventResize:
 			ev.resize(e)
@@ -1823,9 +1993,10 @@ func (ev *env) runEditLoop(e *editor.Editor) key.Code {
 			// No key came after keys that are bound and could go on, so
 			// they run as they stand (D98).
 			c = l.Timeout()
-		case c == key.Right && hadHint:
-			// Right takes a hint that is shown, and moves the cursor when
-			// none is (D46).
+		case c == key.Right && hadHint && !suggested:
+			// Right takes a completion hint that is shown, and moves the
+			// cursor when none is (D46). The hint of the hinter is taken by
+			// forward-char, which Right runs (D157).
 			l.Run("rline-accept-hint", c)
 		default:
 			l.Key(c)
@@ -1833,6 +2004,18 @@ func (ev *env) runEditLoop(e *editor.Editor) key.Code {
 		ev.runPending(l, c, lastBefore)
 		ev.showLine(e, l)
 		changed := l.Text() != before || l.Point() != beforePoint
+		switch {
+		case ev.keepHint != "":
+			// forward-word took a word of the hint, and the rest shows at
+			// once, with the line that the word changed.
+			e.Hint.WriteString(ev.keepHint)
+			ev.suggested, ev.hintDrawn, ev.keepHint = true, true, ""
+		case ev.suggestion != "" && l.InSequence() && !changed:
+			// The Esc of M-f, or a numeric argument, leaves the hint on the
+			// screen as it is.
+			e.Hint.WriteString(ev.suggestion)
+			ev.suggested, ev.hintDrawn, hadHint = true, true, false
+		}
 		// The active region shows until the next command, and its end draws
 		// the line again (D107).
 		if r := ev.regionOf(l); r != ev.region {
@@ -2146,7 +2329,9 @@ func (ev *env) editLine(promptText string) (string, bool, key.Code) {
 	if !ev.manualHistory && ok && c != key.CtrlC && e.Input.Length() >= shortest {
 		ev.history.add(e.Input.String())
 	}
-	_ = ev.history.save()
+	// What went into the history since the last write is appended to the
+	// file under its lock, as history -a appends it in bash (D159).
+	_ = ev.history.sync()
 	return line, ok, c
 }
 

@@ -110,6 +110,22 @@ jobs:
           go vet ./...
           go test -count=1 ./...
 
+      # The test module drives rline in ghostty-web, in headless Chrome
+      # (D151). It has a go.mod of its own, so the steps above leave it out.
+      # It runs on this job only, whose runner has Google Chrome and Node.js
+      # installed. RLINE_REQUIRE_CHROME makes a missing Chrome fail the step,
+      # and not skip the tests (D154).
+      - name: test module
+        if: matrix.name == 'linux-amd64'
+        shell: bash
+        env:
+          RLINE_REQUIRE_CHROME: "1"
+        run: |
+          cd test
+          npm ci
+          go vet ./...
+          go test -count=1 ./...
+
       # The transit example has a go.mod of its own too, so that rline gets
       # no new dependency from it (D7). It replaces rline with this checkout.
       # It asks for Go 1.27.1, and go fetches that toolchain as above.

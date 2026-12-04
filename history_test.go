@@ -5,11 +5,14 @@ import (
 	"bytes"
 	"errors"
 	"fmt"
+	"io"
+	"io/fs"
 	"os"
 	"os/exec"
 	"path/filepath"
 	"runtime"
 	"slices"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -313,7 +316,8 @@ func TestHistorySaveWithoutAFileDoesNothing(t *testing.T) {
 // has a letter in it, a leading zero, a sign, a number above 32 bits, more
 // after the number, no dot in front, or the name of another file. A file
 // that is too new stays, as it can belong to a save that runs now, and so
-// does a folder with the name of a leftover.
+// does a folder with the name of a leftover. The lock file stays too
+// (D157).
 func TestHistorySaveRemovesLeftovers(t *testing.T) {
 	t.Parallel()
 	dir := t.TempDir()
@@ -350,6 +354,9 @@ func TestHistorySaveRemovesLeftovers(t *testing.T) {
 		t.Fatal(err)
 	}
 	want := slices.Concat(kept, []string{recent, folder, "hist"})
+	if canLock {
+		want = append(want, ".hist.lock")
+	}
 	if runtime.GOOS == "windows" {
 		// Windows takes the dot off the end of a file name, so ".hist."
 		// is made as ".hist". That name is kept too.
@@ -582,5 +589,489 @@ func TestHistoryPushRemovesEveryCopy(t *testing.T) {
 	h.push("a")
 	if want := []string{"b", "a"}; !equalStrings(h.entries, want) {
 		t.Errorf("the list holds %q, want %q", h.entries, want)
+	}
+}
+
+// typist is a Session on a history file whose keys a test types, a line at
+// a time, as a person at the prompt types them.
+type typist struct {
+	s  *Prompt
+	ft *fakeTerminal
+}
+
+// newTypist returns a typist on the history file name, which keeps every
+// line as bash does, with opts after its own options.
+func newTypist(t *testing.T, name string, opts ...Option) *typist {
+	t.Helper()
+	ft := newFakeTerminal()
+	s, err := New(append([]Option{
+		WithTerminal(ft), WithHistoryFile(name),
+		WithHistoryDuplicates(true), WithHistoryControl(0),
+	}, opts...)...)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() {
+		_ = ft.keys.Close()
+		_ = s.Close()
+	})
+	return &typist{s: s, ft: ft}
+}
+
+// line types line and Enter, and reads it. ReadLine puts it in the history
+// and appends it to the file.
+func (ty *typist) line(t *testing.T, line string) {
+	t.Helper()
+	go func() { _, _ = io.WriteString(ty.ft.keys, line+"\r") }()
+	got, err := ty.s.ReadLine("")
+	if err != nil {
+		t.Fatalf("reading %q: %v", line, err)
+	}
+	if got != line {
+		t.Fatalf("read %q, want %q", got, line)
+	}
+}
+
+// fileLines returns the lines of the file name.
+func fileLines(t *testing.T, name string) []string {
+	t.Helper()
+	b, err := os.ReadFile(name)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return strings.Split(strings.TrimSuffix(string(b), "\n"), "\n")
+}
+
+// writeLines makes the file name with the lines, and the mode.
+func writeLines(t *testing.T, name string, mode fs.FileMode, lines ...string) {
+	t.Helper()
+	if err := os.WriteFile(name, []byte(strings.Join(lines, "\n")+"\n"), mode); err != nil {
+		t.Fatal(err)
+	}
+	// WriteFile leaves the mode to the umask.
+	if err := os.Chmod(name, mode); err != nil {
+		t.Fatal(err)
+	}
+}
+
+// TestTwoSessionsKeepEachOthersLines checks that two Sessions on one file,
+// which each read a line in turn, keep the lines of both, as two bash
+// shells do when each runs history -a after each line (D157). In "History
+// measured on 2026-12-04" in docs/PORT.md, history -a appended the lines of
+// the shell to the file, and the other shell did not read them. Before
+// D159, the Session that saved last wrote its own list over the file, and
+// the file held a, b, x1 and x2 at the end.
+func TestTwoSessionsKeepEachOthersLines(t *testing.T) {
+	t.Parallel()
+	name := filepath.Join(t.TempDir(), "history")
+	writeLines(t, name, 0o600, "a", "b")
+	one, two := newTypist(t, name), newTypist(t, name)
+	for _, step := range []struct {
+		ty   *typist
+		line string
+		want []string
+	}{
+		{one, "x1", []string{"a", "b", "x1"}},
+		{two, "y1", []string{"a", "b", "x1", "y1"}},
+		{one, "x2", []string{"a", "b", "x1", "y1", "x2"}},
+	} {
+		step.ty.line(t, step.line)
+		if got := fileLines(t, name); !slices.Equal(got, step.want) {
+			t.Errorf("after %s the file holds %q, want %q", step.line, got, step.want)
+		}
+	}
+	// A Session does not read what the other appended, as bash does not.
+	if got, want := two.s.History(), []string{"y1", "b", "a"}; !slices.Equal(got, want) {
+		t.Errorf("the second Session walks %q, want %q", got, want)
+	}
+	if err := two.s.LoadHistory(); err != nil {
+		t.Fatal(err)
+	}
+	if got, want := two.s.History(), []string{"x2", "y1", "x1", "b", "a"}; !slices.Equal(got, want) {
+		t.Errorf("after LoadHistory the second Session walks %q, want %q", got, want)
+	}
+}
+
+// TestTheCutKeepsTheLinesOfOtherSessions checks that the cut of the file
+// keeps its newest lines, the lines of the other Session among them, as
+// bash keeps the newest lines of the file and not of its own list (D159).
+func TestTheCutKeepsTheLinesOfOtherSessions(t *testing.T) {
+	t.Parallel()
+	name := filepath.Join(t.TempDir(), "history")
+	writeLines(t, name, 0o600, "a", "b")
+	one, two := newTypist(t, name, WithHistoryFileLimit(3)), newTypist(t, name, WithHistoryFileLimit(3))
+	for _, step := range []struct {
+		ty   *typist
+		line string
+		want []string
+	}{
+		{one, "x1", []string{"a", "b", "x1"}},
+		{two, "y1", []string{"b", "x1", "y1"}},
+		{one, "x2", []string{"x1", "y1", "x2"}},
+	} {
+		step.ty.line(t, step.line)
+		if got := fileLines(t, name); !slices.Equal(got, step.want) {
+			t.Errorf("after %s the file holds %q, want %q", step.line, got, step.want)
+		}
+	}
+}
+
+// writerChildEnv names the file, the tag, the number of lines and the file
+// limit of TestHistoryWriterChild, which runs in a process of its own.
+const writerChildEnv = "RLINE_HISTORY_WRITER"
+
+// TestTwoProcessesKeepEveryLine checks that two processes that read 300
+// lines each at the same time leave every line in the file, in the order in
+// which each process read them (D157). Two bash shells with history -a after
+// each of 2000 commands left every command with no file limit. With
+// HISTFILESIZE=1000 they lost 2 or 3 lines inside the range that the file
+// kept, because a cut raced an append. rline cuts under the lock, so with a
+// file limit of 100 the file holds the newest 100 lines, and the lines of
+// each process in it are the last ones that it read, with none missing.
+// Before D159, the file held the 300 lines of one process only.
+func TestTwoProcessesKeepEveryLine(t *testing.T) {
+	t.Parallel()
+	const n = 300
+	for _, tc := range []struct {
+		name  string
+		limit int
+		want  int
+	}{
+		{"with no file limit", NoHistoryLimit, 2 * n},
+		{"with a file limit", 100, 100},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			dir := t.TempDir()
+			name, start := filepath.Join(dir, "history"), filepath.Join(dir, "start")
+			cmds := make([]*exec.Cmd, 2)
+			outs := make([]bytes.Buffer, 2)
+			for i, tag := range []string{"A", "B"} {
+				cmd := exec.Command(os.Args[0], "-test.run=^TestHistoryWriterChild$", "-test.count=1")
+				cmd.Env = append(os.Environ(), writerChildEnv+"="+strings.Join(
+					[]string{name, start, tag, strconv.Itoa(n), strconv.Itoa(tc.limit)}, "\t"))
+				cmd.Stdout, cmd.Stderr = &outs[i], &outs[i]
+				if err := cmd.Start(); err != nil {
+					t.Fatal(err)
+				}
+				cmds[i] = cmd
+			}
+			// Both start to type once both are running.
+			if err := os.WriteFile(start, nil, 0o600); err != nil {
+				t.Fatal(err)
+			}
+			for i, cmd := range cmds {
+				if err := cmd.Wait(); err != nil {
+					t.Fatalf("the child failed: %v\n%s", err, outs[i].String())
+				}
+			}
+			lines := fileLines(t, name)
+			if len(lines) != tc.want {
+				t.Errorf("the file holds %d lines, want %d", len(lines), tc.want)
+			}
+			kept := map[byte][]int{}
+			for _, l := range lines {
+				i, err := strconv.Atoi(l[1:])
+				if err != nil || (l[0] != 'A' && l[0] != 'B') {
+					t.Fatalf("the file holds the line %q, which no child read", l)
+				}
+				kept[l[0]] = append(kept[l[0]], i)
+			}
+			for _, tag := range []byte("AB") {
+				got := kept[tag]
+				// The last lines of the child, in order: k+1 to n.
+				for j, i := range got {
+					if want := n - len(got) + 1 + j; i != want {
+						t.Errorf("the lines of %c in the file are %v, want %d to %d in order", tag, got, n-len(got)+1, n)
+						break
+					}
+				}
+			}
+		})
+	}
+}
+
+// TestHistoryWriterChild reads lines into a history file, as one of the two
+// processes of TestTwoProcessesKeepEveryLine.
+func TestHistoryWriterChild(t *testing.T) {
+	env := os.Getenv(writerChildEnv)
+	if env == "" {
+		t.Skip("run only as a child process of TestTwoProcessesKeepEveryLine")
+	}
+	f := strings.Split(env, "\t")
+	name, start, tag := f[0], f[1], f[2]
+	n, _ := strconv.Atoi(f[3])
+	limit, _ := strconv.Atoi(f[4])
+	ty := newTypist(t, name, WithHistoryLimit(NoHistoryLimit), WithHistoryFileLimit(limit))
+	for deadline := time.Now().Add(10 * time.Second); ; time.Sleep(time.Millisecond) {
+		if _, err := os.Stat(start); err == nil {
+			break
+		}
+		if time.Now().After(deadline) {
+			t.Fatal("the parent did not say to start")
+		}
+	}
+	for i := 1; i <= n; i++ {
+		ty.line(t, tag+strconv.Itoa(i))
+		if err := ty.s.HistoryErr(); err != nil {
+			t.Fatalf("after line %d: %v", i, err)
+		}
+	}
+}
+
+// TestTheFileKeepsItsNewestLines checks the cut of the file after a line is
+// appended. bash 5.3.20 ran on 2026-12-04 with a file of a, b, c and d, and
+// HISTFILESIZE=2, read echo x1 and exited. The file held d and echo x1: the
+// newest lines of the file, after the append. With HISTSIZE=3 and no
+// HISTFILESIZE, and a file of a to e, bash kept the newest 3 lines of the
+// file, because HISTFILESIZE is HISTSIZE by default. rline cuts the file in
+// the same way, with WithHistoryFileLimit and without it (D159).
+func TestTheFileKeepsItsNewestLines(t *testing.T) {
+	t.Parallel()
+	for _, tc := range []struct {
+		name  string
+		file  []string
+		opts  []Option
+		lines []string
+		want  []string
+	}{
+		{"with a file limit", []string{"a", "b", "c", "d"},
+			[]Option{WithHistoryFileLimit(2)}, []string{"x1"}, []string{"d", "x1"}},
+		{"with the limit of the history", []string{"a", "b", "c", "d", "e"},
+			[]Option{WithHistoryLimit(3)}, []string{"x1"}, []string{"d", "e", "x1"}},
+		{"with no file limit", []string{"a", "b", "c", "d"},
+			[]Option{WithHistoryLimit(2), WithHistoryFileLimit(NoHistoryLimit)},
+			[]string{"x1", "x2"}, []string{"a", "b", "c", "d", "x1", "x2"}},
+		{"under the limit", []string{"a"}, nil, []string{"x1"}, []string{"a", "x1"}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			name := filepath.Join(t.TempDir(), "history")
+			writeLines(t, name, 0o600, tc.file...)
+			ty := newTypist(t, name, tc.opts...)
+			for _, l := range tc.lines {
+				ty.line(t, l)
+			}
+			if got := fileLines(t, name); !slices.Equal(got, tc.want) {
+				t.Errorf("the file holds %q, want %q", got, tc.want)
+			}
+			if err := ty.s.HistoryErr(); err != nil {
+				t.Errorf("HistoryErr is %v", err)
+			}
+		})
+	}
+}
+
+// TestSaveHistoryWritesTheListOverTheFile checks that SaveHistory does what
+// history -w does in bash: in "History measured on 2026-12-04" in
+// docs/PORT.md, history -w in the second shell wrote its list over the
+// file, and the line that the first shell had appended went (D159).
+func TestSaveHistoryWritesTheListOverTheFile(t *testing.T) {
+	t.Parallel()
+	name := filepath.Join(t.TempDir(), "history")
+	writeLines(t, name, 0o600, "a", "b")
+	one, two := newTypist(t, name), newTypist(t, name, WithHistoryFileLimit(2))
+	one.line(t, "x1")
+	two.line(t, "y1")
+	two.line(t, "y2")
+	// The cut after y2 kept the newest two lines of the file.
+	if got, want := fileLines(t, name), []string{"y1", "y2"}; !slices.Equal(got, want) {
+		t.Errorf("before SaveHistory the file holds %q, want %q", got, want)
+	}
+	two.s.RemoveLastHistory()
+	if err := two.s.SaveHistory(); err != nil {
+		t.Fatal(err)
+	}
+	// The newest two entries of the list of the second Session: b and y1.
+	if got, want := fileLines(t, name), []string{"b", "y1"}; !slices.Equal(got, want) {
+		t.Errorf("after SaveHistory the file holds %q, want %q", got, want)
+	}
+}
+
+// TestTheModeOfTheHistoryFile checks the mode of the file after each kind of
+// write. bash 5.3.20 made a new file 0600 under a umask of 022 and of 000.
+// It kept the mode 0644 of a file that it appended to, and gave a file of
+// mode 0644 the mode 0600 when it cut it to HISTFILESIZE and at history -w,
+// because those write a new file (docs/PORT.md).
+func TestTheModeOfTheHistoryFile(t *testing.T) {
+	t.Parallel()
+	if runtime.GOOS == "windows" || runtime.GOOS == "plan9" || runtime.GOOS == "js" || runtime.GOOS == "wasip1" {
+		t.Skipf("%s keeps no permission bits of Unix, so no mode was checked", runtime.GOOS)
+	}
+	for _, tc := range []struct {
+		name string
+		file []string // nil makes no file
+		opts []Option
+		save bool
+		want fs.FileMode
+	}{
+		{"a new file", nil, nil, false, 0o600},
+		{"an append to a file of 0644", []string{"a"}, nil, false, 0o644},
+		{"a cut of a file of 0644", []string{"a", "b"}, []Option{WithHistoryFileLimit(2)}, false, 0o600},
+		{"SaveHistory over a file of 0644", []string{"a"}, nil, true, 0o600},
+		// The umask of a test is 022 or narrower, and does not narrow
+		// the mode, as it does not in bash.
+		{"a new file with a mode of the program", nil, []Option{WithHistoryFileMode(0o666)}, false, 0o666},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			name := filepath.Join(t.TempDir(), "history")
+			if tc.file != nil {
+				writeLines(t, name, 0o644, tc.file...)
+			}
+			ty := newTypist(t, name, tc.opts...)
+			ty.line(t, "x1")
+			if tc.save {
+				if err := ty.s.SaveHistory(); err != nil {
+					t.Fatal(err)
+				}
+			}
+			info, err := os.Stat(name)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if got := info.Mode().Perm(); got != tc.want {
+				t.Errorf("the file is %04o, want %04o", got, tc.want)
+			}
+		})
+	}
+}
+
+// TestAWriteWaitsForTheLock checks what a write does while another session
+// holds the lock for longer than lockWait (D157). The line still goes into
+// the file, as every append of bash goes in, and HistoryErr says that the
+// lock did not come. SaveHistory writes nothing and says so. The cut waits
+// for a write that gets the lock.
+func TestAWriteWaitsForTheLock(t *testing.T) {
+	t.Parallel()
+	if !canLock {
+		t.Skipf("%s has no lock, so no wait for one was checked", runtime.GOOS)
+	}
+	name := filepath.Join(t.TempDir(), "history")
+	writeLines(t, name, 0o600, "a", "b", "c")
+	unlock, err := lockHistory(name, 0o600)
+	if err != nil {
+		t.Fatal(err)
+	}
+	ty := newTypist(t, name, WithHistoryFileLimit(2))
+	began := time.Now()
+	ty.line(t, "x1")
+	if waited := time.Since(began); waited < lockWait {
+		t.Errorf("the line was read after %v, want a wait of %v for the lock", waited, lockWait)
+	}
+	if err := ty.s.HistoryErr(); !errors.Is(err, ErrHistoryLocked) {
+		t.Errorf("HistoryErr is %v, want %v", err, ErrHistoryLocked)
+	}
+	if got, want := fileLines(t, name), []string{"a", "b", "c", "x1"}; !slices.Equal(got, want) {
+		t.Errorf("without the lock the file holds %q, want %q, appended and not cut", got, want)
+	}
+	if err := ty.s.SaveHistory(); !errors.Is(err, ErrHistoryLocked) {
+		t.Errorf("SaveHistory without the lock gave %v, want %v", err, ErrHistoryLocked)
+	}
+	if got, want := fileLines(t, name), []string{"a", "b", "c", "x1"}; !slices.Equal(got, want) {
+		t.Errorf("after SaveHistory without the lock the file holds %q, want %q", got, want)
+	}
+	unlock()
+	ty.line(t, "x2")
+	if err := ty.s.HistoryErr(); err != nil {
+		t.Errorf("with the lock HistoryErr is %v", err)
+	}
+	if got, want := fileLines(t, name), []string{"x1", "x2"}; !slices.Equal(got, want) {
+		t.Errorf("with the lock the file holds %q, want %q", got, want)
+	}
+	if _, err := os.Stat(lockName(name)); err != nil {
+		t.Errorf("the lock file is gone: %v", err)
+	}
+}
+
+// TestAFileReadInPartTakesAnAppend checks that a file that could not be read
+// in full still takes an append, which destroys nothing, and refuses a full
+// write, which would write the shorter list over it (D21, D157).
+func TestAFileReadInPartTakesAnAppend(t *testing.T) {
+	t.Parallel()
+	if runtime.GOOS == "windows" || runtime.GOOS == "plan9" || runtime.GOOS == "js" || runtime.GOOS == "wasip1" {
+		t.Skipf("%s has no mode that lets a file be written and not read, so nothing was checked", runtime.GOOS)
+	}
+	name := filepath.Join(t.TempDir(), "history")
+	writeLines(t, name, 0o200, "a", "b")
+	ty := newTypist(t, name, WithHistoryFileLimit(1))
+	if ty.s.HistoryErr() == nil {
+		t.Skip("the file of mode 0200 could be read, as it can by root, so nothing was checked")
+	}
+	ty.line(t, "x1")
+	if err := ty.s.SaveHistory(); err == nil || !strings.Contains(err.Error(), "not read in full") {
+		t.Errorf("SaveHistory gave %v, want a refusal", err)
+	}
+	if err := os.Chmod(name, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if got, want := fileLines(t, name), []string{"a", "b", "x1"}; !slices.Equal(got, want) {
+		t.Errorf("the file holds %q, want %q", got, want)
+	}
+}
+
+// TestOnlyNewEntriesAreAppended checks which entries an append writes: those
+// that went into the history since the last write, and none that went out
+// again before it (D159).
+func TestOnlyNewEntriesAreAppended(t *testing.T) {
+	t.Parallel()
+	name := filepath.Join(t.TempDir(), "history")
+	writeLines(t, name, 0o600, "a")
+	ty := newTypist(t, name)
+	ty.s.AddHistory("added")
+	ty.s.AddHistory("removed")
+	ty.s.RemoveLastHistory()
+	ty.line(t, "x1")
+	ty.line(t, "x2")
+	if got, want := fileLines(t, name), []string{"a", "added", "x1", "x2"}; !slices.Equal(got, want) {
+		t.Errorf("the file holds %q, want %q", got, want)
+	}
+	ty.s.AddHistory("cleared")
+	ty.s.ClearHistory()
+	ty.s.AddHistory("y1")
+	ty.line(t, "y2")
+	if got, want := fileLines(t, name), []string{"a", "added", "x1", "x2", "y1", "y2"}; !slices.Equal(got, want) {
+		t.Errorf("after ClearHistory the file holds %q, want %q", got, want)
+	}
+	// Without WithHistoryDuplicates, a line that is in the history moves
+	// to the end, and its earlier copy goes. A copy that was not appended
+	// yet is not appended, and one in the file stays there.
+	ty.s.AddHistory("z")
+	if err := ty.s.Set(WithHistoryDuplicates(false)); err != nil {
+		t.Fatal(err)
+	}
+	ty.s.AddHistory("z")
+	ty.s.AddHistory("y2")
+	ty.line(t, "z2")
+	if got, want := fileLines(t, name), []string{"a", "added", "x1", "x2", "y1", "y2", "z", "y2", "z2"}; !slices.Equal(got, want) {
+		t.Errorf("without duplicates the file holds %q, want %q", got, want)
+	}
+}
+
+// TestAPrivateModeGetsAListOfItsOwn checks the access control list that a
+// history file gets on Windows (D157). A mode that gives nothing to the
+// group and to others is private, and gets a list, in SDDL, that allows the
+// user, SYSTEM and Administrators, as a file under the profile got in the
+// measurement of "Known departures from the C code" in docs/PORT.md, and
+// that the list of the folder does not reach. Every system runs this,
+// because it makes no system call. sys_windows_test.go reads the list back
+// from a file on Windows.
+func TestAPrivateModeGetsAListOfItsOwn(t *testing.T) {
+	t.Parallel()
+	for _, tc := range []struct {
+		mode fs.FileMode
+		want bool
+	}{
+		{0o600, true}, {0o400, true}, {0o700, true},
+		{0o640, false}, {0o604, false}, {0o644, false}, {0o666, false}, {0o610, false}, {0o601, false},
+	} {
+		if got := privateMode(tc.mode); got != tc.want {
+			t.Errorf("privateMode(%04o) is %t, want %t", tc.mode, got, tc.want)
+		}
+	}
+	const user = "S-1-5-21-1004336348-1177238915-682003330-1001"
+	want := "D:P(A;;FA;;;" + user + ")(A;;FA;;;SY)(A;;FA;;;BA)"
+	if got := privateSDDL(user); got != want {
+		t.Errorf("privateSDDL(%q) is %q, want %q", user, got, want)
 	}
 }

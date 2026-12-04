@@ -6,11 +6,13 @@ import (
 	"math/rand/v2"
 	"os"
 	"os/exec"
+	"runtime"
 	"slices"
 	"sort"
 	"strconv"
 	"strings"
 	"testing"
+	"unicode/utf8"
 )
 
 // --------------------------------------------------------------------------
@@ -21,11 +23,13 @@ const (
 	sbufCorpusPath = "testdata/stringbuf.txt"
 
 	// sbufDeltaPath holds the recorded calls whose answer differs because the
-	// port measures character width with go-runewidth.
+	// port measures character width with go-runewidth, because it steps
+	// over a grapheme cluster where the C steps over a code point (D158), or
+	// because it takes a byte that is not UTF-8 alone (D156).
 	sbufDeltaPath = "testdata/stringbuf-delta.txt"
 
 	// sbufProbePath is where tools/build-probe-stringbuf.sh puts the probe.
-	sbufProbePath = ".build/probe-stringbuf"
+	sbufProbePath = "../../.build/probe-stringbuf"
 )
 
 // tokenClasses is the order that the probe names a character class by.
@@ -36,12 +40,18 @@ var tokenClasses = []CharClass{
 // TestStringbufPort replays every recorded call to a C function in
 // stringbuf.c and checks that the Go port answers the same.
 //
-// A difference is a failure, with one exception. The port does not carry the
+// A difference is a failure, with two exceptions. The port does not carry the
 // width table of the C code, so anything that adds up column widths differs
-// for a string that holds a character the two tables disagree about. Those
-// calls go to testdata/stringbuf-delta.txt instead, and the test checks that
-// the file has not changed. A call that differs for any other reason fails,
-// and so does a width difference in a string that holds no such character.
+// for a string that holds a character the two tables disagree about. And the
+// port steps over a grapheme cluster of more than one code point as one
+// character, where the C steps over each code point (D158), so any call on a
+// string that holds such a cluster can differ. Those calls go to
+// testdata/stringbuf-delta.txt instead, and the test checks that the file has
+// not changed. So do the calls on a string that holds a byte that is not part
+// of a code point of UTF-8, which the port takes as a character of one column
+// (D156), where the C takes it with the continuation bytes after it. A call
+// that differs for any other reason fails, and so does a width difference in
+// a string that holds no such character.
 func TestStringbufPort(t *testing.T) {
 	if *update {
 		regenerateStringbuf(t)
@@ -84,6 +94,21 @@ func TestStringbufPort(t *testing.T) {
 		kind, hard, soft := checkStringbufLine(t, line)
 		counts[kind]++
 		switch {
+		case (hard != "" || soft != "") && kind != "class" && clusterIn(corpusOf(t, line)):
+			// A departure from the C (D158): the port steps over the cluster
+			// in one step.
+			deltas = append(deltas, line)
+		case (hard != "" || soft != "") && kind != "class" && !utf8.Valid(corpusOf(t, line)):
+			// A departure from the C (D156): a byte that is not part of a
+			// code point of UTF-8 is a character of one column, where the C
+			// takes it with the continuation bytes after it.
+			deltas = append(deltas, line)
+		case soft != "" && kind == "rc" && insideRune(corpusOf(t, line), mustInt(t, strings.Fields(line)[5])):
+			// The same departure (D156): the column of a position inside a
+			// code point counts the bytes of the code point in front of it
+			// one column each, as bytes that are not UTF-8. No edit puts the
+			// cursor there.
+			deltas = append(deltas, line)
 		case hard != "":
 			bad++
 			if bad <= maxReported {
@@ -120,11 +145,11 @@ func TestStringbufPort(t *testing.T) {
 		return
 	}
 	checkStringbufDelta(t, deltas)
-	t.Logf("checked %d calls, %d of them differ by width alone", len(lines), len(deltas))
+	t.Logf("checked %d calls, %d of them differ by width or by cluster alone", len(lines), len(deltas))
 }
 
-// checkStringbufDelta compares the calls that differ by width against the
-// committed record of them.
+// checkStringbufDelta compares the calls that differ by width or by cluster
+// against the committed record of them.
 func checkStringbufDelta(t *testing.T, deltas []string) {
 	t.Helper()
 	slices.Sort(deltas)
@@ -150,7 +175,7 @@ func checkStringbufDelta(t *testing.T, deltas []string) {
 	for i := range max(len(a), len(b)) {
 		x, y := lineAt(a, i), lineAt(b, i)
 		if x != y {
-			t.Fatalf("the set of calls that differ by width changed.\n"+
+			t.Fatalf("the set of calls that differ by width or by cluster changed.\n"+
 				"%s line %d\n  now:      %s\n  recorded: %s\n"+
 				"If go-runewidth was upgraded, check what moved, then run go test -update.",
 				sbufDeltaPath, i+1, x, y)
@@ -209,6 +234,27 @@ func widthDiverges(ranges []widthRange, s []byte) bool {
 			return false
 		}
 		if cCharWidth(ranges, s[pos:pos+ofs]) != w {
+			return true
+		}
+		pos += ofs
+	}
+	return false
+}
+
+// clusterIn reports whether s holds a grapheme cluster of more than one code
+// point, which NextOfs steps over as one character and the C steps over one
+// code point at a time (D158).
+func clusterIn(s []byte) bool {
+	for pos := 0; pos < len(s); {
+		ofs, _ := NextOfs(s, pos)
+		if ofs <= 0 {
+			return false
+		}
+		unit := 1
+		for pos+unit < len(s) && IsCont(s[pos+unit]) {
+			unit++
+		}
+		if s[pos] != '\x1B' && ofs > unit {
 			return true
 		}
 		pos += ofs
@@ -1006,7 +1052,7 @@ func TestStepsAgreeWithTheWidth(t *testing.T) {
 	pieces := []string{
 		"a", " ", cp(0xe9), cp('e', 0x301), cp(0x301), cp(0x200d), cp(0x200b), cp(0x65e5), cp(0xd55c),
 		cp(0x1f468, 0x200d, 0x1f469, 0x200d, 0x1f467), cp(0x1f1ef, 0x1f1f5), cp(0x2764, 0xfe0f),
-		"\t", "\x01", cp(0xff71), cp(0xff21),
+		"\t", "\x01", cp(0xff71), cp(0xff21), "\xe9",
 	}
 	for seed := range uint64(500) {
 		r := rand.New(rand.NewPCG(seed, 14))
@@ -1015,7 +1061,7 @@ func TestStepsAgreeWithTheWidth(t *testing.T) {
 			sb.WriteString(pieces[r.IntN(len(pieces))])
 		}
 		s := []byte(sb.String())
-		for _, enc := range []Encoding{UTF8, SingleByte} {
+		for _, enc := range []Encoding{UTF8, UTF8 | SumCodePoints, SingleByte} {
 			var forward []int
 			width := 0
 			for pos := 0; pos < len(s); {
@@ -1052,6 +1098,193 @@ func TestStepsAgreeWithTheWidth(t *testing.T) {
 				t.Errorf("%q in %v: the steps back are %d columns, and StrWidth says %d", s, enc, width, got)
 			}
 		}
+	}
+}
+
+// TestAClusterIsOneCharacter checks that NextOfs and PrevOfs step over a
+// grapheme cluster as one character, with the width of a terminal that
+// measures clusters, or with the width that bash 5.3 counts when the code
+// points are summed (D158). The widths are those of WezTerm and of bash in
+// "Widths measured on 2026-12-04" in docs/PORT.md, which agree with
+// go-runewidth's StringWidth and with glibc's wcswidth. The jamo VT sample
+// is 2 columns in StringWidth and 0 in glibc. Each sample is put between a
+// and b.
+func TestAClusterIsOneCharacter(t *testing.T) {
+	t.Parallel()
+	for _, tc := range []struct {
+		name              string
+		text              string
+		byCluster, summed int
+	}{
+		{"jamo LVT", "\u1100\u1161\u11a8", 2, 2},
+		{"jamo VT", "\u1161\u11a8", 2, 0},
+		{"tag flag", "\U0001f3f4\U000e0067\U000e0062\U000e0065\U000e006e\U000e0067\U000e007f", 2, 2},
+		{"RI flag", "\U0001f1ef\U0001f1f5", 2, 2},
+		{"ZWJ family", "\U0001f468\u200d\U0001f469\u200d\U0001f467", 2, 6},
+		{"skin tone", "\U0001f44d\U0001f3fd", 2, 4},
+		{"VS16", "\u2764\ufe0f", 1, 1},
+		{"combining", "e\u0301", 1, 1},
+		{"wide", "\u6f22", 2, 2},
+	} {
+		s := []byte("a" + tc.text + "b")
+		n := len(tc.text)
+		for _, enc := range []Encoding{UTF8, UTF8 | SumCodePoints} {
+			want := tc.byCluster
+			if enc&SumCodePoints != 0 {
+				want = tc.summed
+			}
+			if got := enc.StrWidth(s); got != 2+want {
+				t.Errorf("%s in %v: StrWidth = %d, want %d", tc.name, enc, got, 2+want)
+			}
+			if ofs, w := enc.NextOfs(s, 1); ofs != n || w != want {
+				t.Errorf("%s in %v: NextOfs after a = %d bytes of width %d, want %d of width %d", tc.name, enc, ofs, w, n, want)
+			}
+			if ofs, w := enc.PrevOfs(s, 1+n); ofs != n || w != want {
+				t.Errorf("%s in %v: PrevOfs before b = %d bytes of width %d, want %d of width %d", tc.name, enc, ofs, w, n, want)
+			}
+		}
+	}
+}
+
+// TestAClusterKeepsTheOldCharacters checks the three rules that keep a
+// character what it was before clusters (D158). A byte that is not UTF-8 is
+// a character of one column, and a mark after it is a character of its
+// own. An ASCII byte ends a cluster, so a carriage return and a newline are
+// two characters, as readline counts them. An escape sequence is one
+// character of no column, and a mark after it is one of its own.
+func TestAClusterKeepsTheOldCharacters(t *testing.T) {
+	t.Parallel()
+	for _, tc := range []struct {
+		name string
+		s    string
+		// steps is the length and the width of each character from the
+		// start. A width below 0 is not checked.
+		steps [][2]int
+	}{
+		{"a byte that is not UTF-8", "a\xe9\u0301b", [][2]int{{1, 1}, {1, 1}, {2, 0}, {1, 1}}},
+		{"a byte that is not UTF-8 after a letter", "e\xe9b", [][2]int{{1, 1}, {1, 1}, {1, 1}}},
+		{"a byte that is not UTF-8 after a mark", "e\u0301\xe9b", [][2]int{{3, 1}, {1, 1}, {1, 1}}},
+		{"two bytes that are not UTF-8 after a letter", "\u00e9\xe9\xe9", [][2]int{{2, 1}, {1, 1}, {1, 1}}},
+		// UAX #29 puts the digit in the cluster of U+0600, a prepended
+		// mark. An ASCII byte ends a cluster in rline.
+		{"an ASCII byte after a prepended mark", "\u0600\u06001", [][2]int{{4, -1}, {1, 1}}},
+		{"a carriage return and a newline", "a\r\nb", [][2]int{{1, 1}, {1, 0}, {1, 0}, {1, 1}}},
+		{"an escape sequence", "\x1b[31m\u0301x", [][2]int{{5, 0}, {2, 0}, {1, 1}}},
+	} {
+		s := []byte(tc.s)
+		for _, enc := range []Encoding{UTF8, UTF8 | SumCodePoints} {
+			pos := 0
+			for i, want := range tc.steps {
+				ofs, w := enc.NextOfs(s, pos)
+				if want[1] < 0 {
+					// The width of the character is not what this checks.
+					w = want[1]
+				}
+				if ofs != want[0] || w != want[1] {
+					t.Errorf("%s in %v: character %d at %d is %d bytes of width %d, want %d of width %d",
+						tc.name, enc, i, pos, ofs, w, want[0], want[1])
+					break
+				}
+				pos += ofs
+			}
+		}
+	}
+}
+
+// TestABrokenCharacterIsOneColumnEachByte checks that a byte that is not
+// part of a code point of UTF-8 is a character of one column, in both
+// directions (D156, backlog item 178). bash 5.3.20 gave each such byte one
+// column on 2026-12-04, and C-f stepped over one byte: the surrogate half
+// ED A0 80, the lone continuation byte 80, the lead byte E2 before ASCII,
+// and E6 97, a character cut short. readline's step back over such bytes
+// is in internal/readline (D118). ED 80 80 is U+D000, a character of UTF-8
+// of 2 columns, as bash counted it.
+func TestABrokenCharacterIsOneColumnEachByte(t *testing.T) {
+	t.Parallel()
+	for _, tc := range []struct {
+		name string
+		s    string
+		// steps is the length and the width of each character from the
+		// start.
+		steps [][2]int
+	}{
+		{"a surrogate half", "x\xed\xa0\x80y", [][2]int{{1, 1}, {1, 1}, {1, 1}, {1, 1}, {1, 1}}},
+		{"a surrogate half at the end", "x\xed\xa0\x80", [][2]int{{1, 1}, {1, 1}, {1, 1}, {1, 1}}},
+		{"a lone continuation byte", "x\x80y", [][2]int{{1, 1}, {1, 1}, {1, 1}}},
+		{"a lead byte before ASCII", "x\xe2Ay", [][2]int{{1, 1}, {1, 1}, {1, 1}, {1, 1}}},
+		{"a character cut short", "x\xe6\x97", [][2]int{{1, 1}, {1, 1}, {1, 1}}},
+		{"U+D000", "x\xed\x80\x80y", [][2]int{{1, 1}, {3, 2}, {1, 1}}},
+	} {
+		s := []byte(tc.s)
+		for _, enc := range []Encoding{UTF8, UTF8 | SumCodePoints} {
+			width := 0
+			pos := 0
+			for i, want := range tc.steps {
+				ofs, w := enc.NextOfs(s, pos)
+				if ofs != want[0] || w != want[1] {
+					t.Errorf("%s in %v: character %d at %d is %d bytes of width %d, want %d of width %d",
+						tc.name, enc, i, pos, ofs, w, want[0], want[1])
+					break
+				}
+				pos += ofs
+				width += w
+			}
+			if got := enc.StrWidth(s); got != width {
+				t.Errorf("%s in %v is %d columns, want %d", tc.name, enc, got, width)
+			}
+			pos = len(s)
+			for i := len(tc.steps) - 1; i >= 0; i-- {
+				want := tc.steps[i]
+				ofs, w := enc.PrevOfs(s, pos)
+				if ofs != want[0] || w != want[1] {
+					t.Errorf("%s in %v: back from %d is %d bytes of width %d, want %d of width %d",
+						tc.name, enc, pos, ofs, w, want[0], want[1])
+					break
+				}
+				pos -= ofs
+			}
+		}
+	}
+}
+
+// TestAnAmbiguousCharacterIsWideInAJapaneseLocale checks that U+25CB, a
+// character whose width Unicode leaves to the locale, is 2 columns in the
+// locale ja_JP.UTF-8, as go-runewidth gives it and as tblfmt draws it
+// (D156). bash 5.3.20 with glibc 2.44 counted it 1 column there on
+// 2026-12-04, as it counts every ambiguous character. go-runewidth reads the
+// locale when the program starts, so a second process of this test checks
+// it.
+func TestAnAmbiguousCharacterIsWideInAJapaneseLocale(t *testing.T) {
+	const child = "RLINE_TEXT_TEST_JA"
+	if os.Getenv(child) == "1" {
+		for _, enc := range []Encoding{UTF8, UTF8 | SumCodePoints} {
+			if got := enc.StrWidth([]byte("a\u25cbb")); got != 4 {
+				t.Errorf("in %v, a U+25CB b is %d columns, want 4", enc, got)
+			}
+		}
+		return
+	}
+	t.Parallel()
+	if runtime.GOOS == "js" || runtime.GOOS == "wasip1" || runtime.GOOS == "wasip2" {
+		t.Skipf("SKIPPED, NOT CHECKED: the width in a Japanese locale, because %s cannot start a process", runtime.GOOS)
+	}
+	cmd := exec.Command(os.Args[0], "-test.run=^TestAnAmbiguousCharacterIsWideInAJapaneseLocale$", "-test.count=1")
+	env := []string{child + "=1", "LC_ALL=ja_JP.UTF-8"}
+	if runtime.GOOS == "windows" {
+		// go-runewidth asks the code page of the console on Windows, and
+		// not the locale.
+		env = append(env, "RUNEWIDTH_EASTASIAN=1")
+	}
+	for _, kv := range os.Environ() {
+		switch name, _, _ := strings.Cut(kv, "="); name {
+		case "LC_ALL", "LC_CTYPE", "LANG", "RUNEWIDTH_EASTASIAN", child:
+		default:
+			env = append(env, kv)
+		}
+	}
+	cmd.Env = env
+	if out, err := cmd.CombinedOutput(); err != nil {
+		t.Errorf("the test in the locale ja_JP.UTF-8 failed: %v\n%s", err, out)
 	}
 }
 

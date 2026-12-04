@@ -29,12 +29,32 @@ recv:
 
 ## step 1
 send:
-f
+/dev/null/f
 
 recv:
 \r
-\e[31misoclinε> \e[39mf\e[K\r
-\e[11C
+\e[31misoclinε> \e[39m/\e[K\r
+\e[11C\r
+\e[31misoclinε> \e[39m/d\e[K\r
+\e[12C\r
+\e[31misoclinε> \e[39m/de\e[K\r
+\e[13C\r
+\e[31misoclinε> \e[39m/dev\e[K\r
+\e[14C\r
+\e[31misoclinε> \e[39m/dev/\e[K\r
+\e[15C\r
+\e[31misoclinε> \e[39m/dev/n\e[K\r
+\e[16C\r
+\e[31misoclinε> \e[39m/dev/nu\e[K\r
+\e[17C\r
+\e[31misoclinε> \e[39m/dev/nul\e[K\r
+\e[18C\r
+\e[31misoclinε> \e[39m/dev/null\e[K\r
+\e[19C\r
+\e[31misoclinε> \e[39m/dev/null/\e[K\r
+\e[20C\r
+\e[31misoclinε> \e[39m/dev/null/f\e[K\r
+\e[21C
 
 
 ## step 2
@@ -43,14 +63,14 @@ send:
 
 recv:
 \r
-\e[31misoclinε> \e[39mf\e[K\r
+\e[31misoclinε> \e[39m/dev/null/f\e[K\r
 \n
 \e[90m 1 \e[39mapples 🍎              \e[90m 4 \e[39mzero‍width-joiner       \e[K\r
 \n
 \e[90m 2 \e[39m猕猴桃 wide            \e[90m 5 \e[39m〈pear〉with brackets  \e[K\r
 \n
 \e[90m 3 \e[39mbanana 🍌 etc.           \e[K\r
-\e[3A\e[11C
+\e[3A\e[21C
 
 
 ## step 3
@@ -59,14 +79,14 @@ send:
 
 recv:
 \r
-\e[31misoclinε> \e[39mapples 🍎\e[K\r
+\e[31misoclinε> \e[39m/dev/null/apples 🍎\e[K\r
 \n
 \e[90m→1 \e[38;5;230mapples 🍎            \e[39m  \e[90m 4 \e[39mzero‍width-joiner       \e[K\r
 \n
 \e[90m 2 \e[39m猕猴桃 wide            \e[90m 5 \e[39m〈pear〉with brackets  \e[K\r
 \n
 \e[90m 3 \e[39mbanana 🍌 etc.           \e[K\r
-\e[3A\e[19C
+\e[3A\e[29C
 
 
 ## step 4
@@ -75,7 +95,7 @@ send:
 
 recv:
 \r
-\e[31misoclinε> \e[39mf\e[K\r
+\e[31misoclinε> \e[39m/dev/null/f\e[K\r
 \n
 \r
 \e[K\r
@@ -85,7 +105,7 @@ recv:
 \n
 \r
 \e[K\r
-\e[3A\e[11C
+\e[3A\e[21C
 
 
 ## step 5

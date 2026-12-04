@@ -1,0 +1,9 @@
+{
+  "name": "rline-test",
+  "private": true,
+  "description": "The terminal that the tests in this folder drive in headless Chrome.",
+  "license": "MIT",
+  "dependencies": {
+    "ghostty-web": "0.4.0"
+  }
+}

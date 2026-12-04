@@ -23,8 +23,12 @@ system.
 
 In a web page, GOOS=js has no terminal of its own. A program there gives
 rline one with `WithTerminal`, such as xterm.js, and rline edits lines on it
-(D79). That is built with Go and with TinyGo, and is not tested in a browser
-here. hail is the program that runs it.
+(D79). That is built with Go and with TinyGo. The module in `test/` runs a
+Session on a terminal in a web page: ghostty-web, which has the API of
+xterm.js, in headless Chrome (D151). There rline runs in Go on the host and
+not as WebAssembly in the page. hail is the program that runs it in a page.
+CI runs that module in the job linux-amd64 only, and a missing Chrome fails
+the job there (D154).
 
 TinyGo also builds rline for WASI preview 2 (D95). It builds that target as
 linux with the tag `wasip2`, so the Unix files leave that tag out, and the
@@ -146,9 +150,12 @@ writes again after a query, before it sends the first step. Until
 session on macOS: it read the first byte as the answer, and threw the rest
 away when it turned raw mode on. hail-macos (macOS 15.8.1, Intel) recorded
 the whole macOS set again on 2026-12-02, with the recorder that waits. Its
-recording of `completion-menu` lists a folder of that Mac, and backlog item
-149 holds that. On Linux the query is not compiled in at all, because
-`GIO_CMAP` is.
+recording of `completion-menu` listed `Frameworks/`, a folder in
+`/usr/local` of that Mac, because the session typed only `f`. The session
+now types `/dev/null/f`, as `completion-words` types `/dev/null/p`, so the
+demo completes from its list of words alone. Linux, macOS and Windows
+recorded it again on 2026-12-03 (backlog item 149). On Linux the query is
+not compiled in at all, because `GIO_CMAP` is.
 
 Linux and macOS compare bytes, and Windows compares screens (D135). A set
 that is missing for the system the test runs on is a failure rather than a
@@ -387,13 +394,16 @@ GOOS=windows GOARCH=amd64 go test -c -o .build/capture.test.exe ./internal/captu
 
 Copy the three programs from `.build` to one folder on the VM, such as
 `C:\rline2`. Then run these in pwsh in that folder. Each one writes its
-output to a file, and `$LASTEXITCODE` is its exit status:
+output to a file, and `$LASTEXITCODE` is its exit status. Put each flag
+that holds a dot in quotes, with its value after `=`. pwsh 7 splits a bare
+`-test.run` into `-test` and `.run`, and the test binary then stops with
+"flag provided but not defined: -test":
 
 ```powershell
-.\capture.test.exe -test.run TestRecordScreensTypesIntoCmd -test.v > cmd.txt 2>&1; $LASTEXITCODE
-.\capture.test.exe -test.run '^TestRecordScreens$' -test.v -update -demo C:\rline2\example.exe > record.txt 2>&1; $LASTEXITCODE
-.\capture.test.exe -test.run 'TestRecordScreensIsStable|TestGoldenSetIsPresent' -test.v -demo C:\rline2\example.exe > stable.txt 2>&1; $LASTEXITCODE
-.\capture.test.exe -test.run TestExampleMatchesTheC -test.v -example C:\rline2\isocline.exe > compare.txt 2>&1; $LASTEXITCODE
+.\capture.test.exe '-test.run=TestRecordScreensTypesIntoCmd' '-test.v' > cmd.txt 2>&1; $LASTEXITCODE
+.\capture.test.exe '-test.run=^TestRecordScreens$' '-test.v' -update -demo C:\rline2\example.exe > record.txt 2>&1; $LASTEXITCODE
+.\capture.test.exe '-test.run=TestRecordScreensIsStable|TestGoldenSetIsPresent' '-test.v' -demo C:\rline2\example.exe > stable.txt 2>&1; $LASTEXITCODE
+.\capture.test.exe '-test.run=TestExampleMatchesTheC' '-test.v' -example C:\rline2\isocline.exe > compare.txt 2>&1; $LASTEXITCODE
 ```
 
 The second command writes `testdata\windows\` in that folder. Copy that

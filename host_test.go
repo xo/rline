@@ -8,10 +8,12 @@ import (
 	"os"
 	"path/filepath"
 	"slices"
+	"strconv"
 	"strings"
 	"sync"
 	"testing"
 	"time"
+	"unicode/utf8"
 
 	"github.com/xo/rline/ansi"
 )
@@ -255,6 +257,119 @@ func TestWithTerminalTakesItsColors(t *testing.T) {
 		}
 		_ = p.Close()
 	}
+}
+
+// bareNewlines counts the newlines in s that have no carriage return in front
+// of them.
+func bareNewlines(s string) int {
+	n := 0
+	for i := range len(s) {
+		if s[i] == '\n' && (i == 0 || s[i-1] != '\r') {
+			n++
+		}
+	}
+	return n
+}
+
+// TestWithTerminalWritesACarriageReturnBeforeEachNewline checks that a
+// Terminal gets a carriage return in front of each newline, as a terminal of
+// Unix puts one there with its flag ONLCR, so that xterm.js and ghostty-web
+// need no conversion of their own (D152). It holds for the output of the
+// program, for the draw of the line and the newline of Enter, and for the
+// errors when WithStderr is given the Terminal. A writer that is not the
+// Terminal gets the bytes as the program wrote them, as a file of the program
+// gets them on a real terminal.
+func TestWithTerminalWritesACarriageReturnBeforeEachNewline(t *testing.T) {
+	t.Run("the Terminal", func(t *testing.T) {
+		f := newFakeTerminal()
+		p := newHostSession(t, f, WithStderr(f))
+		if _, err := p.WriteString("one\ntwo\n"); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := io.WriteString(p.Stderr(), "err\n"); err != nil {
+			t.Fatal(err)
+		}
+		// A line of 100 letters wraps at the 80 columns of the Terminal.
+		long := strings.Repeat("x", 100)
+		if line, err := readLineFrom(t, p, f, long+"\r"); err != nil || line != long {
+			t.Fatalf("the line is %q, %v, want %q", line, err, long)
+		}
+		out := f.output()
+		for _, want := range []string{"one\r\ntwo\r\n", "err\r\n"} {
+			if !strings.Contains(out, want) {
+				t.Errorf("the Terminal did not get %q:\n%q", want, out)
+			}
+		}
+		if n := bareNewlines(out); n != 0 {
+			t.Errorf("the Terminal got %d newlines with no carriage return in front:\n%q", n, out)
+		}
+		if !strings.HasSuffix(out, "\n") {
+			t.Errorf("the Terminal did not get the newline of Enter at the end:\n%q", out)
+		}
+	})
+	t.Run("another writer", func(t *testing.T) {
+		f := newFakeTerminal()
+		var errs bytes.Buffer
+		p := newHostSession(t, f, WithStderr(&errs))
+		if _, err := io.WriteString(p.Stderr(), "err\none\n"); err != nil {
+			t.Fatal(err)
+		}
+		if got, want := errs.String(), "err\none\n"; got != want {
+			t.Errorf("WithStderr got %q, want %q", got, want)
+		}
+		var out bytes.Buffer
+		q, err := New(WithStdout(&out), WithStdin(strings.NewReader("")))
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer func() { _ = q.Close() }()
+		if _, err := q.WriteString("one\ntwo\n"); err != nil {
+			t.Fatal(err)
+		}
+		if got, want := out.String(), "one\ntwo\n"; !strings.HasSuffix(got, want) || strings.Contains(got, "\r") {
+			t.Errorf("WithStdout got %q, want %q at the end and no carriage return", got, want)
+		}
+	})
+}
+
+// TestTheBellGoesToWithStderr checks that the bell goes to the writer of
+// WithStderr, and to os.Stderr without it, as readline writes the bell to
+// standard error (D153). A Tab on a word that has no completion rings it
+// once, as in bash 5.3, where "zzzz" and Tab under a pseudo-terminal wrote
+// one BEL on 2026-12-04. A Terminal gets the bell when WithStderr is given
+// the Terminal, and not otherwise.
+func TestTheBellGoesToWithStderr(t *testing.T) {
+	none := WithCompleter(CompleterFunc(func(*Completion, string) {}))
+	t.Run("a writer", func(t *testing.T) {
+		f := newFakeTerminal()
+		var errs bytes.Buffer
+		p := newHostSession(t, f, none, WithStderr(&errs))
+		if _, err := readLineFrom(t, p, f, "zzzz\t", "\r"); err != nil {
+			t.Fatal(err)
+		}
+		if got, want := errs.String(), "\a"; got != want {
+			t.Errorf("WithStderr got %q, want %q", got, want)
+		}
+		if out := f.output(); strings.Contains(out, "\a") {
+			t.Errorf("the Terminal got the bell, which goes to WithStderr:\n%q", out)
+		}
+	})
+	t.Run("the Terminal", func(t *testing.T) {
+		f := newFakeTerminal()
+		p := newHostSession(t, f, none, WithStderr(f))
+		if _, err := readLineFrom(t, p, f, "zzzz\t", "\r"); err != nil {
+			t.Fatal(err)
+		}
+		if got := strings.Count(f.output(), "\a"); got != 1 {
+			t.Errorf("the Terminal got %d bells, want 1:\n%q", got, f.output())
+		}
+	})
+	t.Run("no WithStderr", func(t *testing.T) {
+		p := newHostSession(t, newFakeTerminal())
+		if p.env.term.stderr != os.Stderr {
+			t.Errorf("the bell goes to %v, want os.Stderr", p.env.term.stderr)
+		}
+	})
 }
 
 // TestRunAtPromptWhileTheLineWaits checks that RunAtPrompt, called from
@@ -828,6 +943,424 @@ func TestAResizeMeasuresTheRowsAsTheyWereDrawn(t *testing.T) {
 			}
 			f.typed(t, "\r")
 			<-done
+		})
+	}
+}
+
+// reflowTerminal is a fakeTerminal that says whether it reflows the row of
+// the cursor when its width changes.
+type reflowTerminal struct {
+	*fakeTerminal
+
+	reflows bool
+}
+
+func (r reflowTerminal) Reflows() bool { return r.reflows }
+
+// TestAResizeFindsTheLineWhereTheTerminalLeftIt checks that a Terminal that
+// does not reflow, as xterm.js 6.0.0 does not, gets the line drawn again from
+// the first row that the last draw used, as bash 5.3 draws it, and that a
+// Terminal that reflows, or does not say, gets it drawn from the first row of
+// the rows as they reflowed (D155).
+//
+// The line is "$ " and the letters, at 40 columns, and the terminal goes to
+// 20. The first two cases were measured on 2026-12-04, as D155 records.
+// xterm.js 6.0.0 cut the row at column 20 and kept the cursor on it, and
+// bash was right there, where rline went up one row. In native Ghostty the
+// row reflowed onto two rows, with the cursor on the second, and rline was
+// right to go up one row. bash 5.3.20 under a pseudo-terminal gave the up of
+// the third and the fourth case on 2026-12-04: it cleared the rows of the
+// last draw from the last one up, and drew from the first.
+func TestAResizeFindsTheLineWhereTheTerminalLeftIt(t *testing.T) {
+	t.Parallel()
+	letters := "abcdefghijklmnopqrstuvwxyz0123"
+	for _, tc := range []struct {
+		name string
+		keys string
+		// up is how many rows the draw goes up when the terminal does not
+		// reflow, and upReflow when it does.
+		up, upReflow int
+	}{
+		// 32 columns, one row. Reflowed, the cursor is on the second row.
+		{"the cursor after the end", letters, 0, 1},
+		// The cursor is on the x, in column 25, which reflows onto the
+		// second row.
+		{"the cursor on the x", letters + strings.Repeat("\x1b[D", 7), 0, 1},
+		// 52 columns, two rows, the cursor in column 12 of the second.
+		// Reflowed, the first row takes two rows of 20, and the cursor is
+		// on the third.
+		{"two rows, the cursor after the end", letters + "ABCDEFGHIJKLMNOPQRST", 1, 2},
+		// 92 columns, three rows, the cursor in column 7 of the second.
+		// Reflowed, the first row takes two rows, and the cursor is on the
+		// third.
+		{"three rows, the cursor on the second", letters + "ABCDEFGHIJKLMNOPQRST" + letters + "ZYXWVUTSRQ" +
+			"\x01" + strings.Repeat("\x1b[C", 45), 1, 2},
+	} {
+		for _, term := range []struct {
+			name string
+			wrap func(*fakeTerminal) Terminal
+			// reflows says whether the terminal reflows its rows.
+			reflows bool
+		}{
+			{"Reflows false", func(f *fakeTerminal) Terminal { return reflowTerminal{f, false} }, false},
+			{"Reflows true", func(f *fakeTerminal) Terminal { return reflowTerminal{f, true} }, true},
+			{"no Reflows", func(f *fakeTerminal) Terminal { return f }, true},
+		} {
+			t.Run(tc.name+", "+term.name, func(t *testing.T) {
+				t.Parallel()
+				f := newFakeTerminal()
+				f.cols, f.rows = 40, 10
+				p, err := New(WithTerminal(term.wrap(f)), WithPrompt("$ ", "> "), WithWrapMark(false),
+					WithMultilineIndent(false), WithHints(false), WithInlineHelp(false))
+				if err != nil {
+					t.Fatal(err)
+				}
+				t.Cleanup(func() {
+					_ = f.keys.Close()
+					_ = p.Close()
+				})
+				done := make(chan struct{})
+				go func() {
+					defer close(done)
+					_, _ = p.ReadLine("")
+				}()
+				f.typed(t, tc.keys)
+				drawn := len(f.output())
+				f.mu.Lock()
+				f.cols = 20
+				f.mu.Unlock()
+				f.resized <- struct{}{}
+				deadline := time.Now().Add(5 * time.Second)
+				for len(f.output()) == drawn {
+					if time.Now().After(deadline) {
+						t.Fatal("nothing was drawn after the size changed")
+					}
+					time.Sleep(10 * time.Millisecond)
+				}
+				time.Sleep(20 * time.Millisecond)
+				after := f.output()[drawn:]
+				up := tc.up
+				if term.reflows {
+					up = tc.upReflow
+				}
+				if got := rowsUp(after); got != up {
+					t.Errorf("the draw after the resize goes up %d rows, want %d. It is %q", got, up, after)
+				}
+				// The first row of the draw is as wide as the new width.
+				first, _, _ := strings.Cut(strings.TrimPrefix(stripEscapes(after), "\r"), "\r\n")
+				if want := "$ " + letters[:18]; first != want {
+					t.Errorf("the first row of the draw after the resize is %q, want %q", first, want)
+				}
+				f.typed(t, "\r")
+				<-done
+			})
+		}
+	}
+}
+
+// rowsUp returns how many rows a draw goes up after the carriage return that
+// starts it, or -1 when it does not start with one.
+func rowsUp(draw string) int {
+	rest, ok := strings.CutPrefix(draw, "\r")
+	if !ok {
+		return -1
+	}
+	var n int
+	if _, err := fmt.Sscanf(rest, "\x1b[%dA", &n); err != nil {
+		return 0
+	}
+	return n
+}
+
+// summingTerminal is a fakeTerminal that says whether it gives a grapheme
+// cluster the sum of the widths of its code points.
+type summingTerminal struct {
+	*fakeTerminal
+
+	sums bool
+}
+
+func (s summingTerminal) SumsCodePoints() bool { return s.sums }
+
+// clusterSample is a character of more than one code point, or a wide one,
+// with the columns that a terminal gave it on 2026-12-04, as "Widths
+// measured on 2026-12-04" in docs/PORT.md records them.
+type clusterSample struct {
+	name string
+	text string
+	// byCluster is what WezTerm drew, which measures a cluster as one
+	// character, and gives U+2764 U+FE0F 1 column, as go-runewidth does.
+	// summed is what VTE drew, which adds the code points, and what bash
+	// 5.3 counted.
+	byCluster, summed int
+}
+
+// clusterSamples are the samples of D156, and a wide character.
+var clusterSamples = []clusterSample{
+	{"jamo LVT", "\u1100\u1161\u11a8", 2, 2},
+	{"tag flag", "\U0001f3f4\U000e0067\U000e0062\U000e0065\U000e006e\U000e0067\U000e007f", 2, 2},
+	{"RI flag", "\U0001f1ef\U0001f1f5", 2, 2},
+	{"ZWJ family", "\U0001f468\u200d\U0001f469\u200d\U0001f467", 2, 6},
+	{"skin tone", "\U0001f44d\U0001f3fd", 2, 4},
+	{"VS16", "\u2764\ufe0f", 1, 1},
+	{"combining", "e\u0301", 1, 1},
+	{"wide", "\u6f22", 2, 2},
+}
+
+// cursorColumn returns the column that the cursor ends in when a terminal
+// draws out, in a row of 80 columns. The terminal gives each sample the
+// width that width returns, and every other code point 1 column. It reads
+// a carriage return, a backspace, and the sequences that move the cursor
+// left and right or to a column, and leaves out every other sequence.
+func cursorColumn(out string, width func(clusterSample) int) int {
+	col := 0
+	for i := 0; i < len(out); {
+		switch c := out[i]; {
+		case c == '\r':
+			col = 0
+			i++
+		case c == '\b':
+			col = max(col-1, 0)
+			i++
+		case c == 0x1b && i+1 < len(out) && out[i+1] == '[':
+			j := i + 2
+			for j < len(out) && (out[j] < 0x40 || out[j] > 0x7e) {
+				j++
+			}
+			if j >= len(out) {
+				return col
+			}
+			n, err := strconv.Atoi(out[i+2 : j])
+			if err != nil || n == 0 {
+				n = 1
+			}
+			switch out[j] {
+			case 'C':
+				col = min(col+n, 79)
+			case 'D':
+				col = max(col-n, 0)
+			case 'G':
+				col = n - 1
+			}
+			i = j + 1
+		case c == 0x1b:
+			i += 2
+		case c < ' ':
+			i++
+		default:
+			found := false
+			for _, s := range clusterSamples {
+				if strings.HasPrefix(out[i:], s.text) {
+					col += width(s)
+					i += len(s.text)
+					found = true
+					break
+				}
+			}
+			if !found {
+				_, size := utf8.DecodeRuneInString(out[i:])
+				col++
+				i += size
+			}
+		}
+	}
+	return col
+}
+
+// TestAClusterIsOneCharacter checks that the cursor moves over a grapheme
+// cluster, and Backspace and Delete take it, as one character, and that the
+// cursor lands where the terminal drew it (D158). A Terminal that says
+// SumsCodePoints gets the widths that bash 5.3 counts, and one that does not
+// say, or says false, gets the widths of a terminal that measures each
+// cluster. Each sample is typed between a and b, after the prompt "$ ".
+//
+// The columns of the terminal are those of WezTerm and VTE in "Widths
+// measured on 2026-12-04" in docs/PORT.md. bash 5.3 steps over each sample
+// in one step but the RI flag, the ZWJ family and the skin tone, where it
+// steps over each wide code point (D156). The cases cluster-* of
+// testdata/readline-emacs.txt record the others.
+func TestAClusterIsOneCharacter(t *testing.T) {
+	t.Parallel()
+	for _, term := range []struct {
+		name string
+		wrap func(*fakeTerminal) Terminal
+		sums bool
+	}{
+		{"SumsCodePoints true", func(f *fakeTerminal) Terminal { return summingTerminal{f, true} }, true},
+		{"SumsCodePoints false", func(f *fakeTerminal) Terminal { return summingTerminal{f, false} }, false},
+		{"no SumsCodePoints", func(f *fakeTerminal) Terminal { return f }, false},
+	} {
+		width := func(s clusterSample) int {
+			if term.sums {
+				return s.summed
+			}
+			return s.byCluster
+		}
+		for _, s := range clusterSamples {
+			w := width(s)
+			line := "a" + s.text + "b"
+			for _, tc := range []struct {
+				name string
+				keys string
+				col  int
+				line string
+			}{
+				{"typed", "", 4 + w, line},
+				{"C-a", kCtrlA, 2, line},
+				{"C-e", kCtrlA + kCtrlE, 4 + w, line},
+				{"C-b", kCtrlB + kCtrlB, 3, line},
+				{"C-f", kCtrlA + kCtrlF + kCtrlF, 3 + w, line},
+				{"Backspace", kCtrlB + kBackspace, 3, "ab"},
+				{"Delete", kCtrlA + kCtrlF + kDel, 3, "ab"},
+			} {
+				t.Run(term.name+", "+s.name+", "+tc.name, func(t *testing.T) {
+					t.Parallel()
+					f := newFakeTerminal()
+					p, err := New(WithTerminal(term.wrap(f)), WithPrompt("$ ", "> "), WithHints(false), WithInlineHelp(false))
+					if err != nil {
+						t.Fatal(err)
+					}
+					t.Cleanup(func() {
+						_ = f.keys.Close()
+						_ = p.Close()
+					})
+					type result struct {
+						line string
+						err  error
+					}
+					done := make(chan result, 1)
+					go func() {
+						got, err := p.ReadLine("")
+						done <- result{got, err}
+					}()
+					f.typed(t, line)
+					if tc.keys != "" {
+						f.typed(t, tc.keys)
+					}
+					if got := cursorColumn(f.output(), width); got != tc.col {
+						t.Errorf("the cursor is in column %d, want %d. The terminal got %q", got, tc.col, f.output())
+					}
+					f.typed(t, "\r")
+					select {
+					case r := <-done:
+						if r.err != nil || r.line != tc.line {
+							t.Errorf("the line is %q, %v, want %q", r.line, r.err, tc.line)
+						}
+					case <-time.After(5 * time.Second):
+						t.Fatalf("the line never came back, and the terminal got %q", f.output())
+					}
+				})
+			}
+		}
+	}
+}
+
+// TestBytesThatAreNotUTF8TakeAColumnEach checks that rline keeps every byte
+// that is not part of a code point of UTF-8, gives each one column and puts
+// the cursor where bash puts it (D156, D158, backlog item 178). The bytes
+// ED A0 80 are the form of the UTF-16 surrogate half U+D800, which UTF-8
+// does not allow. 80 is a continuation byte with no lead byte, and E2 is a
+// lead byte that ASCII follows. ED 80 80 is U+D000, a character of UTF-8
+// of 2 columns, which the decoder of keys reads as three bytes, as the C
+// does.
+//
+// bash 5.3.20, with readline 8.3, read each line with "read -e" under a
+// pseudo-terminal on this Linux host on 2026-12-04, in en_US.UTF-8 with no
+// inputrc. It wrote each byte as it came, one column wide, and moved back
+// over each column with a backspace. C-f and Delete took one byte. C-b and
+// Backspace took the bytes back to the nearest lead byte, as D118 says, so
+// one C-b went back over ED A0 80, 3 columns. The line held every byte that
+// was typed. The cursor is checked before Z is typed, and the line after it,
+// so that the line shows where the cursor was. The prompt "$ " takes 2
+// columns.
+func TestBytesThatAreNotUTF8TakeAColumnEach(t *testing.T) {
+	t.Parallel()
+	const (
+		surrogate = "x\xed\xa0\x80y"
+		lone      = "x\x80y"
+		lead      = "x\xe2Ay"
+		hangul    = "x\xed\x80\x80y"
+	)
+	for _, tc := range []struct {
+		name  string
+		typed string
+		keys  string
+		col   int
+		line  string
+	}{
+		{"a surrogate half, typed", surrogate, "", 7, surrogate + "Z"},
+		{"a surrogate half, C-b over y", surrogate, kCtrlB, 6, "x\xed\xa0\x80Zy"},
+		{"a surrogate half, C-b over the half", surrogate, kCtrlB + kCtrlB, 3, "xZ\xed\xa0\x80y"},
+		{"a surrogate half, C-b over x", surrogate, kCtrlB + kCtrlB + kCtrlB, 2, "Zx\xed\xa0\x80y"},
+		{"a surrogate half, C-f over ED", surrogate, kCtrlA + kCtrlF + kCtrlF, 4, "x\xedZ\xa0\x80y"},
+		{"a surrogate half, C-f over A0", surrogate, kCtrlA + kCtrlF + kCtrlF + kCtrlF, 5, "x\xed\xa0Z\x80y"},
+		{"a surrogate half, C-f over 80", surrogate, kCtrlA + kCtrlF + kCtrlF + kCtrlF + kCtrlF, 6, "x\xed\xa0\x80Zy"},
+		{"a surrogate half, C-e", surrogate, kCtrlA + kCtrlE, 7, surrogate + "Z"},
+		{"a surrogate half, Backspace", "x\xed\xa0\x80", kBackspace, 3, "xZ"},
+		{"a surrogate half, Delete", surrogate, kCtrlA + kCtrlF + kCtrlD, 3, "xZ\xa0\x80y"},
+		{"a lone continuation byte, typed", lone, "", 5, lone + "Z"},
+		{"a lone continuation byte, C-b", lone, kCtrlB + kCtrlB, 3, "xZ\x80y"},
+		{"a lone continuation byte, C-f", lone, kCtrlA + kCtrlF + kCtrlF, 4, "x\x80Zy"},
+		{"a lone continuation byte, Backspace", "x\x80", kBackspace, 3, "xZ"},
+		{"a lead byte before ASCII, typed", lead, "", 6, lead + "Z"},
+		{"a lead byte before ASCII, C-b over A", lead, kCtrlB + kCtrlB, 4, "x\xe2ZAy"},
+		{"a lead byte before ASCII, C-b over E2", lead, kCtrlB + kCtrlB + kCtrlB, 3, "xZ\xe2Ay"},
+		{"a lead byte before ASCII, C-f", lead, kCtrlA + kCtrlF + kCtrlF, 4, "x\xe2ZAy"},
+		{"a lead byte before ASCII, Backspace", "x\xe2A", kBackspace + kBackspace, 3, "xZ"},
+		{"U+D000, typed", hangul, "", 6, hangul + "Z"},
+		{"U+D000, C-b", hangul, kCtrlB + kCtrlB, 3, "xZ\xed\x80\x80y"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			f := newFakeTerminal()
+			p, err := New(WithTerminal(f), WithPrompt("$ ", "> "), WithHints(false), WithInlineHelp(false))
+			if err != nil {
+				t.Fatal(err)
+			}
+			t.Cleanup(func() {
+				_ = f.keys.Close()
+				_ = p.Close()
+			})
+			type result struct {
+				line string
+				err  error
+			}
+			done := make(chan result, 1)
+			go func() {
+				got, err := p.ReadLine("")
+				done <- result{got, err}
+			}()
+			f.typed(t, tc.typed)
+			if tc.keys != "" {
+				f.typed(t, tc.keys)
+			}
+			// Each byte that is not UTF-8 is one column on this screen, as
+			// bash counted it.
+			if _, _, col := screenAtIn(f.output(), 80, true); col != tc.col {
+				t.Errorf("the cursor is in column %d, want %d. The terminal got %q", col, tc.col, f.output())
+			}
+			f.typed(t, "Z\r")
+			var r result
+			select {
+			case r = <-done:
+			case <-time.After(5 * time.Second):
+				t.Fatalf("the line never came back, and the terminal got %q", f.output())
+			}
+			if r.err != nil || r.line != tc.line {
+				t.Fatalf("the line is %q, %v, want %q", r.line, r.err, tc.line)
+			}
+			if h := p.History(); len(h) == 0 || h[len(h)-1] != tc.line {
+				t.Errorf("the history holds %q, want %q last", h, tc.line)
+			}
+			// A program that prints the line back, as _examples/bash does,
+			// writes every byte of it.
+			before := len(f.output())
+			if _, err := io.WriteString(p, tc.line); err != nil {
+				t.Fatal(err)
+			}
+			if got := f.output()[before:]; got != tc.line {
+				t.Errorf("writing the line put %q on the terminal, want %q", got, tc.line)
+			}
 		})
 	}
 }

@@ -1038,7 +1038,10 @@ func TestUTF8Editing(t *testing.T) {
 		{"four byte characters", "😀🎉" + kEnter, "😀🎉", 8},
 		{"delete a four byte character", "😀🎉" + kBackspace + kEnter, "😀", 4},
 		{"move over a four byte character", "😀x" + kLeft + kLeft + "Y" + kEnter, "Y😀x", 1},
-		{"a combining mark stays with its letter", "é" + kBackspace + kEnter, "e", 1},
+		// bash 5.3 rubs out e and U+0301 together, as the case
+		// cluster-combining-rubout of testdata/readline-emacs.txt records
+		// (D158).
+		{"a combining mark goes with its letter", "e\u0301" + kBackspace + kEnter, "", 0},
 		{"mixed widths", "a日b😀" + kEnter, "a日b😀", 9},
 		{"home and end over wide characters", "日本語" + kHome + kEnd + kEnter, "日本語", 9},
 		// readline's backward-word goes to the start of the word.
@@ -3555,31 +3558,34 @@ func TestNewReadsTerminfoForATerminal(t *testing.T) {
 
 // TestBellStyleFollowsReadline checks the bell style that an inputrc file
 // gives against what bash 5.3, with readline 8.3, does with each value of
-// bell-style and prefer-visible-bell, and with both in either order.
+// bell-style and prefer-visible-bell, and with both in either order. A value
+// that readline does not know is a fault of its line, which bash 5.3.20
+// reported on 2026-12-04, and the style stays as it was (backlog item 134).
 func TestBellStyleFollowsReadline(t *testing.T) {
 	t.Parallel()
 	tests := []struct {
-		name string
-		file string
-		want bellStyle
+		name  string
+		file  string
+		want  bellStyle
+		fault bool
 	}{
-		{"nothing set is audible", "", bellAudible},
-		{"visible", "set bell-style visible\n", bellVisible},
-		{"the case does not matter", "set bell-style VISIBLE\n", bellVisible},
-		{"None is none", "set bell-style None\n", bellNone},
-		{"audible", "set prefer-visible-bell on\nset bell-style audible\n", bellAudible},
-		{"on is audible", "set prefer-visible-bell on\nset bell-style on\n", bellAudible},
-		{"off is none", "set bell-style off\n", bellNone},
-		{"an unknown value changes nothing", "set bell-style visible\nset bell-style foo\n", bellVisible},
-		{"prefer-visible-bell on is visible", "set prefer-visible-bell on\n", bellVisible},
-		{"prefer-visible-bell off is audible", "set bell-style visible\nset prefer-visible-bell off\n", bellAudible},
-		{"the preference after bell-style wins", "set bell-style none\nset prefer-visible-bell on\n", bellVisible},
-		{"bell-style after the preference wins", "set prefer-visible-bell on\nset bell-style none\n", bellNone},
+		{"nothing set is audible", "", bellAudible, false},
+		{"visible", "set bell-style visible\n", bellVisible, false},
+		{"the case does not matter", "set bell-style VISIBLE\n", bellVisible, false},
+		{"None is none", "set bell-style None\n", bellNone, false},
+		{"audible", "set prefer-visible-bell on\nset bell-style audible\n", bellAudible, false},
+		{"on is audible", "set prefer-visible-bell on\nset bell-style on\n", bellAudible, false},
+		{"off is none", "set bell-style off\n", bellNone, false},
+		{"an unknown value changes nothing", "set bell-style visible\nset bell-style foo\n", bellVisible, true},
+		{"prefer-visible-bell on is visible", "set prefer-visible-bell on\n", bellVisible, false},
+		{"prefer-visible-bell off is audible", "set bell-style visible\nset prefer-visible-bell off\n", bellAudible, false},
+		{"the preference after bell-style wins", "set bell-style none\nset prefer-visible-bell on\n", bellVisible, false},
+		{"bell-style after the preference wins", "set prefer-visible-bell on\nset bell-style none\n", bellNone, false},
 	}
 	for _, test := range tests {
 		cfg := inputrc.NewConfig()
-		if err := inputrc.ParseBytes([]byte(test.file), cfg); err != nil {
-			t.Fatalf("%s: %v", test.name, err)
+		if err := inputrc.ParseBytes([]byte(test.file), cfg); (err != nil) != test.fault {
+			t.Fatalf("%s: the error is %v, want a fault: %v", test.name, err, test.fault)
 		}
 		if got := bellStyleOf(cfg.Vars); got != test.want {
 			t.Errorf("%s: the style is %d, want %d", test.name, got, test.want)
@@ -5880,13 +5886,17 @@ func TestSetVariableTakesEffectAtTheNextLine(t *testing.T) {
 // variables have a lowest value, and an empty number has a value of its own
 // for some of them. An on or off variable with no value is on. A text
 // variable takes the rest of the line without the spaces at its end, and a
-// value that starts with a double quote ends at the closing quote.
-// bell-style is a text variable, so a comment after its value makes the
-// value wrong. The parser of inputrc reads each value, and rline takes what
-// it gives (D109, D129).
+// value that starts with a double quote ends at the closing quote. A single
+// quote is part of the value, so a number in single quotes is 0.
+// isearch-terminators takes one word, which single quotes join. The parser
+// of inputrc reads each value, and rline takes what it gives (D109, D129).
+// TestValuesThatReadlineRefusesAreFaults holds the values that are faults.
 // Each want is what bash 5.3.20's bind -v printed after the lines, as the
-// value of INPUTRC, on 2026-11-30, and on 2026-12-02 for the text values
-// and bell-style.
+// value of INPUTRC, on 2026-11-30, on 2026-12-02 for the text values, and on
+// 2026-12-04 for the values in quotes (backlog item 134).
+//
+// inputrc v0.11.4 gave "ab cd" for the two cases of isearch-terminators
+// that bash gives "ab" for, and v0.11.5 fixed them.
 //
 // It sets INPUTRC, so it does not run in parallel.
 func TestVariablesReadAsReadlineDoes(t *testing.T) {
@@ -5932,17 +5942,137 @@ func TestVariablesReadAsReadlineDoes(t *testing.T) {
 		{[]string{`set comment-begin "a b" c`}, "comment-begin", "a b"},
 		{[]string{`set comment-begin "a b`}, "comment-begin", "a b"},
 		{[]string{"set emacs-mode-string x\ty "}, "emacs-mode-string", "x\ty"},
-		{[]string{"set bell-style visible", "set bell-style none # c"}, "bell-style", "visible"},
+		// Only a double quote ends a value. A single quote is part of a
+		// text value, and isearch-terminators takes one word, which single
+		// quotes join (backlog item 134).
+		{[]string{"set comment-begin 'x'"}, "comment-begin", "'x'"},
+		{[]string{`set comment-begin "x"`}, "comment-begin", "x"},
+		{[]string{"set isearch-terminators ab cd"}, "isearch-terminators", "ab"},
+		{[]string{"set isearch-terminators 'ab cd' ef"}, "isearch-terminators", "ab cd"},
+		{[]string{`set isearch-terminators "ab cd"`}, "isearch-terminators", "ab"},
+		{[]string{"set history-size '5'"}, "history-size", "0"},
+		{[]string{`set history-size "5"`}, "history-size", "5"},
+		{[]string{"set bell-style visible", `set bell-style "none"`}, "bell-style", "none"},
+		// A bool whose value starts with a quote is off, as readline reads
+		// only on or 1 as on. The first word counts, so on "x" is on (backlog
+		// item 177, fixed in inputrc v0.11.6).
+		{[]string{"set blink-matching-paren on", `set blink-matching-paren "on"`}, "blink-matching-paren", "off"},
+		{[]string{"set blink-matching-paren on", "set blink-matching-paren 'on'"}, "blink-matching-paren", "off"},
+		{[]string{`set blink-matching-paren on "x"`}, "blink-matching-paren", "on"},
 	} {
 		t.Run(strings.Join(tc.lines, "; "), func(t *testing.T) {
-			checkVariableOnEveryPath(t, tc.lines, tc.name, tc.want)
+			checkVariableOnEveryPath(t, tc.lines, tc.name, tc.want, "")
+		})
+	}
+}
+
+// TestValuesThatReadlineRefusesAreFaults checks that a value that readline
+// does not take for bell-style, editing-mode or keymap is a fault of the
+// line, and that the variable stays as it was. A single quote is part of the
+// value, so 'none' and 'vi' are not values that readline knows. Each want is
+// what bash 5.3.20's bind -v printed after the lines, as the value of
+// INPUTRC, on 2026-12-02 for the comment and on 2026-12-04 for the rest, and
+// each fault is what it printed on standard error, after "readline: ", the
+// file and the line (backlog item 134). The parser of inputrc finds each
+// fault, and rline takes what it gives (D109, D129).
+//
+// It sets INPUTRC, so it does not run in parallel.
+func TestValuesThatReadlineRefusesAreFaults(t *testing.T) {
+	for _, tc := range []struct {
+		lines             []string
+		name, want, fault string
+	}{
+		{[]string{"set bell-style visible", "set bell-style none # c"}, "bell-style", "visible",
+			"bell-style: could not set value to `none # c'"},
+		{[]string{"set bell-style visible", "set bell-style 'none'"}, "bell-style", "visible",
+			"bell-style: could not set value to `'none''"},
+		{[]string{"set bell-style visible", "set bell-style foo"}, "bell-style", "visible",
+			"bell-style: could not set value to `foo'"},
+		{[]string{"set editing-mode 'vi'"}, "editing-mode", "emacs",
+			"editing-mode: could not set value to `'vi''"},
+		{[]string{"set keymap 'vi'"}, "keymap", "emacs",
+			"keymap: could not set value to `'vi''"},
+	} {
+		t.Run(strings.Join(tc.lines, "; "), func(t *testing.T) {
+			checkVariableOnEveryPath(t, tc.lines, tc.name, tc.want, tc.fault)
+		})
+	}
+}
+
+// TestABindingAfterAKeymapInQuotesStaysInTheKeymap checks that a binding
+// after "set keymap 'vi'" goes to the keymap that was in use, because the
+// quotes are part of the name and the line is a fault. bash 5.3.20 bound
+// \C-xa in emacs and not in vi-command after these lines, as the value of
+// INPUTRC, on 2026-12-04 (backlog item 134).
+func TestABindingAfterAKeymapInQuotesStaysInTheKeymap(t *testing.T) {
+	t.Parallel()
+	file := filepath.Join(t.TempDir(), "inputrc")
+	if err := os.WriteFile(file, []byte("set keymap 'vi'\n\"\\C-xa\": end-of-line\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	ev, _ := feedEnv(t, "", feedOpts{})
+	s := &Session{env: ev}
+	if err := s.ReadInputrc(file); err == nil {
+		t.Error("ReadInputrc gave no error for set keymap 'vi'")
+	}
+	for _, km := range []struct {
+		name  string
+		bound bool
+	}{{"emacs", true}, {"vi-command", false}} {
+		binds, err := s.Bindings(km.name)
+		if err != nil {
+			t.Fatal(err)
+		}
+		bound := slices.Contains(binds, Binding{Keys: `\C-xa`, Command: "end-of-line"})
+		if bound != km.bound {
+			t.Errorf("\\C-xa runs end-of-line in %s: %v, want %v", km.name, bound, km.bound)
+		}
+	}
+}
+
+// TestASpaceBeforeTheColonBindsNothing checks that a key that a space ends,
+// followed by a colon, binds nothing and is no fault. readline reads the
+// name of the function as starting with the colon, and no function has such
+// a name. bash 5.3.20 bound nothing for these lines on 2026-12-04, and
+// printed no error (backlog item 177, fixed in inputrc v0.11.6).
+func TestASpaceBeforeTheColonBindsNothing(t *testing.T) {
+	t.Parallel()
+	for _, line := range []string{
+		`"\C-xa" : end-of-line`,
+		`"\C-xa" : "abc"`,
+	} {
+		t.Run(line, func(t *testing.T) {
+			t.Parallel()
+			file := filepath.Join(t.TempDir(), "inputrc")
+			if err := os.WriteFile(file, []byte(line+"\n"), 0o600); err != nil {
+				t.Fatal(err)
+			}
+			ev, _ := feedEnv(t, "", feedOpts{})
+			s := &Session{env: ev}
+			if err := s.ReadInputrc(file); err != nil {
+				t.Errorf("ReadInputrc: %v, want no error, as bash prints none", err)
+			}
+			binds, err := s.Bindings("emacs")
+			if err != nil {
+				t.Fatal(err)
+			}
+			for _, b := range binds {
+				if b.Keys == `\C-xa` {
+					t.Errorf("\\C-xa is bound to %+v, want nothing bound", b)
+				}
+			}
 		})
 	}
 }
 
 // checkVariableOnEveryPath checks that lines set the variable called name to
-// want on each of the six paths of TestVariablesReadAsReadlineDoes.
-func checkVariableOnEveryPath(t *testing.T, lines []string, name, want string) {
+// want on each of the six paths of TestVariablesReadAsReadlineDoes. When
+// fault is not empty, the last line is a fault with that message, as
+// readline words it. ReadInputrc, ParseAndBind and SetVariable then return an
+// error, and the other three paths keep a notice that ends with the number of
+// the line and the message. A notice of a variable that rline does not
+// support can be there too.
+func checkVariableOnEveryPath(t *testing.T, lines []string, name, want, fault string) {
 	t.Helper()
 	text := strings.Join(lines, "\n") + "\n"
 	dir := t.TempDir()
@@ -5990,9 +6120,22 @@ func checkVariableOnEveryPath(t *testing.T, lines []string, name, want string) {
 	} {
 		ev, _ := feedEnv(t, "", feedOpts{})
 		s := &Session{env: ev}
-		if err := path.read(ev, s); err != nil {
+		err := path.read(ev, s)
+		notices := s.Notices()
+		switch {
+		case fault == "" && err != nil:
 			t.Errorf("%q through %s: %v", lines, path.name, err)
 			continue
+		case fault != "" && path.name == "ReadInputrc", fault != "" && path.name == "ParseAndBind",
+			fault != "" && path.name == "SetVariable":
+			if err == nil {
+				t.Errorf("%q through %s gave no error, want the fault %q", lines, path.name, fault)
+			}
+		case fault != "":
+			end := fmt.Sprintf(": line %d: %s", len(lines), fault)
+			if !slices.ContainsFunc(notices, func(n string) bool { return strings.HasSuffix(n, end) }) {
+				t.Errorf("%q through %s: the notices are %q, want one that ends with %q", lines, path.name, notices, end)
+			}
 		}
 		if got := s.Variables()[name]; got != want {
 			t.Errorf("%q through %s: %s is %q, want %q as bash prints it", lines, path.name, name, got, want)

@@ -168,10 +168,50 @@ gives the options of `config.HistoryOptions` to `Session.Set` (D141). Set
 takes every option that `HistoryOptions` returns, and each option does what
 it does in `New`. A lower `history.size` drops the oldest entries, as a
 lower `HISTSIZE` does in bash, and `history.file_size` applies at the next
-save. An empty `history.size`, `history.file_size` or `history.ignore`
-gives the default of rline, so through Set it goes back to the default
-(D145). Call Set between two reads, or from the function of
-`RunAtPrompt`.
+write of the file. An empty `history.size` or `history.ignore` gives the
+default of rline, and an empty `history.file_size` gives the value of
+`history.size`, as `HISTFILESIZE` is `HISTSIZE` by default, so through Set
+each goes back to the default (D145, D159). Call Set between two reads, or
+from the function of `RunAtPrompt`.
+
+## The history file since D159
+
+Since D159, `ReadLine` appends each line to the history file under a lock,
+as bash's `history -a` does, so two usql at once keep the lines of both.
+`SaveHistory` writes the whole history over the file, as `history -w` does,
+and takes away the lines that other usql appended since this one read the
+file. So usql calls `SaveHistory` only when it means to replace the file.
+
+usql reads the answer to `\prompt` and the rows of a copy with
+`readUnrecorded` in `handler/handler.go`. It copies the history, reads the
+line, and puts the copy back with `ClearHistory`, `AddHistory` and
+`SaveHistory`. The `SaveHistory` there now takes away the lines of every
+other usql on the file. usql reads such a line with
+`Set(WithManualHistory(true))` instead, and turns it off with
+`Set(WithManualHistory(false))` after the read. `ReadLine` then puts no
+line in the history and appends none to the file, and the history after
+the read is the history before it, with no copy:
+
+```go
+func (h *Handler) readUnrecorded(prompt string) (string, error) {
+	if err := h.l.Set(rline.WithManualHistory(true)); err != nil {
+		return "", err
+	}
+	defer func() { _ = h.l.Set(rline.WithManualHistory(false)) }()
+	h.reading = true
+	defer func() { h.reading = false }()
+	return h.l.ReadLine(prompt)
+}
+```
+
+`config.HistoryOptions` never gives `WithManualHistory`, so the `Set`
+after the read puts back what usql had. When usql gives
+`WithManualHistory(true)` itself, it puts back that value instead.
+
+`WithHistoryHint(true)` shows the rest of the newest history entry that
+starts with the line, as fish does. usql gives `WithHints(false)`, which
+turns off only the completion hint, so the history hint can be on with it.
+It is off by default, and usql decides whether to give it.
 
 usql colors what `\p`, `\sv` and `\sf` print with escape codes of its own.
 `Session.Palette` gives the colors that rline writes to the terminal, and

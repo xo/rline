@@ -1,12 +1,13 @@
 //go:build unix && !aix && !wasip2
 
-// What Linux and macOS do: reading a password with the echo turned off, and
-// asking
-// the terminal how wide it is.
+// What Linux and macOS do: reading a password with the echo turned off,
+// asking the terminal how wide it is, and locking the history file with
+// flock.
 
 package rline
 
 import (
+	"errors"
 	"fmt"
 	"os"
 
@@ -75,4 +76,32 @@ func (s fileSizer) size() (int, int, bool) {
 		return 0, 0, false
 	}
 	return int(ws.Col), int(ws.Row), true
+}
+
+// --------------------------------------------------------------------------
+// The lock of the history file (D157).
+
+// canLock says that this system has a lock.
+const canLock = true
+
+// tryLock tries once to take the lock of flock on f, and reports whether it
+// did. It does not wait. A lock of flock belongs to the open file, so two
+// Sessions of one process lock each other out.
+func tryLock(f *os.File) (bool, error) {
+	err := unix.Flock(int(f.Fd()), unix.LOCK_EX|unix.LOCK_NB)
+	switch {
+	case err == nil:
+		return true, nil
+	case errors.Is(err, unix.EWOULDBLOCK):
+		return false, nil
+	}
+	return false, fmt.Errorf("flock: %w", err)
+}
+
+// unlockFile lets the lock of tryLock go.
+func unlockFile(f *os.File) error {
+	if err := unix.Flock(int(f.Fd()), unix.LOCK_UN); err != nil {
+		return fmt.Errorf("flock: %w", err)
+	}
+	return nil
 }

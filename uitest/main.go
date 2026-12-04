@@ -73,6 +73,9 @@ func run(termName, sessName, outDir string, update, keep, visible, video, vnc bo
 		return err
 	}
 	bins, err := buildDemo()
+	if bins.dir != "" {
+		defer func() { _ = os.RemoveAll(bins.dir) }()
+	}
 	if err != nil {
 		return err
 	}
@@ -150,9 +153,10 @@ type result struct {
 }
 
 // programs are the paths of the example programs that the sessions type
-// into, built for this run.
+// into, built for this run, and the directory that holds them.
 type programs struct {
 	sql, bash string
+	dir       string
 }
 
 // buildDemo builds the example programs, which are what gets driven. They
@@ -164,6 +168,7 @@ func buildDemo() (programs, error) {
 	if err != nil {
 		return p, fmt.Errorf("making a directory for the demo: %w", err)
 	}
+	p.dir = dir
 	for _, b := range []struct {
 		path *string
 		name string
@@ -271,11 +276,15 @@ func runOne(bins programs, t Terminal, s Session, outDir string, keep bool) (res
 	if t.Stop != nil {
 		t.Stop()
 	}
+	end := isolate(cmd)
 	if err := cmd.Start(); err != nil {
 		return res, fmt.Errorf("starting %s: %w", t.Name, err)
 	}
 	defer func() {
 		if cmd.Process != nil {
+			// On Linux, end ends every process of the session. The kill
+			// ends the terminal on the other systems.
+			end()
 			_ = cmd.Process.Kill()
 			_, _ = cmd.Process.Wait()
 		}

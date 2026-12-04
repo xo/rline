@@ -79,10 +79,10 @@ if ($args.Count -gt 0) {
 }
 & $bin run ./... ./_examples/sql ./_examples/bash ./_examples/isocline
 $status = $LASTEXITCODE
-# The config module (D101) and the transit example (D7) each have a go.mod
-# of their own, so ./... leaves them out. The linter runs inside each one,
-# and finds .golangci.yml in a folder above it.
-foreach ($module in @('config', '_examples/transit')) {
+# The config module (D101), the transit example (D7) and the test module
+# (D151) each have a go.mod of their own, so ./... leaves them out. The
+# linter runs inside each one, and finds .golangci.yml in a folder above it.
+foreach ($module in @('config', '_examples/transit', 'test')) {
     Push-Location (Join-Path $root $module)
     try {
         & $bin run ./...

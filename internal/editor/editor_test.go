@@ -85,8 +85,31 @@ var edOps = []struct {
 // edInserts are the bytes the probe inserts.
 var edInserts = []byte{'x', '(', ')', '[', ']', '"', '\'', ' ', '\n'}
 
+// edDepartures holds the lines of the corpus where rline departs from the C,
+// and what rline gives in their place. Each types a quote inside a
+// character of UTF-8. The quote closes itself and is then taken out again,
+// because the line does not balance. The C takes the continuation bytes
+// after the quote with it, as part of one character, and loses them. rline
+// takes a byte that is not part of a code point of UTF-8 as a character of
+// its own (D156, backlog item 178), so the line keeps every byte, with the
+// quote in it. No edit puts the cursor inside a character, but the same
+// happens to a quote typed in front of a lone continuation byte.
+var edDepartures = map[string]string{
+	`op insert-22 \xc3\xa9\xc3\xa9\xc3\xa9 1 -> \xc3"\xc3\xa9\xc3\xa9 2 1 1 0`: `op insert-22 \xc3\xa9\xc3\xa9\xc3\xa9 1 -> \xc3"\xa9\xc3\xa9\xc3\xa9 2 1 1 0`,
+	`op insert-27 \xc3\xa9\xc3\xa9\xc3\xa9 1 -> \xc3'\xc3\xa9\xc3\xa9 2 1 1 0`: `op insert-27 \xc3\xa9\xc3\xa9\xc3\xa9 1 -> \xc3'\xa9\xc3\xa9\xc3\xa9 2 1 1 0`,
+	`op insert-22 \xc3\xa9\xc3\xa9\xc3\xa9 3 -> \xc3\xa9\xc3"\xc3\xa9 4 1 1 0`: `op insert-22 \xc3\xa9\xc3\xa9\xc3\xa9 3 -> \xc3\xa9\xc3"\xa9\xc3\xa9 4 1 1 0`,
+	`op insert-27 \xc3\xa9\xc3\xa9\xc3\xa9 3 -> \xc3\xa9\xc3'\xc3\xa9 4 1 1 0`: `op insert-27 \xc3\xa9\xc3\xa9\xc3\xa9 3 -> \xc3\xa9\xc3'\xa9\xc3\xa9 4 1 1 0`,
+	`op insert-22 \xc3\xa9\xc3\xa9\xc3\xa9 5 -> \xc3\xa9\xc3\xa9\xc3" 6 1 1 0`: `op insert-22 \xc3\xa9\xc3\xa9\xc3\xa9 5 -> \xc3\xa9\xc3\xa9\xc3"\xa9 6 1 1 0`,
+	`op insert-27 \xc3\xa9\xc3\xa9\xc3\xa9 5 -> \xc3\xa9\xc3\xa9\xc3' 6 1 1 0`: `op insert-27 \xc3\xa9\xc3\xa9\xc3\xa9 5 -> \xc3\xa9\xc3\xa9\xc3'\xa9 6 1 1 0`,
+	`op insert-22 a\xe6\x97\xa5b 2 -> a\xe6"b 3 1 1 0`:                         `op insert-22 a\xe6\x97\xa5b 2 -> a\xe6"\x97\xa5b 3 1 1 0`,
+	`op insert-27 a\xe6\x97\xa5b 2 -> a\xe6'b 3 1 1 0`:                         `op insert-27 a\xe6\x97\xa5b 2 -> a\xe6'\x97\xa5b 3 1 1 0`,
+	`op insert-22 a\xe6\x97\xa5b 3 -> a\xe6\x97"b 4 1 1 0`:                     `op insert-22 a\xe6\x97\xa5b 3 -> a\xe6\x97"\xa5b 4 1 1 0`,
+	`op insert-27 a\xe6\x97\xa5b 3 -> a\xe6\x97'b 4 1 1 0`:                     `op insert-27 a\xe6\x97\xa5b 3 -> a\xe6\x97'\xa5b 4 1 1 0`,
+}
+
 // TestEditorMatchesC replays the script that tools/probe-editline.c runs and
-// checks that each operation leaves the same text, cursor and undo stacks.
+// checks that each operation leaves the same text, cursor and undo stacks,
+// but for the lines of edDepartures.
 func TestEditorMatchesC(t *testing.T) {
 	if *update {
 		edRegenerate(t)
@@ -101,8 +124,13 @@ func TestEditorMatchesC(t *testing.T) {
 		t.Errorf("the replay produced %d lines and the corpus holds %d", len(got), len(want))
 	}
 	bad := 0
+	departed := 0
 	for i := range max(len(got), len(want)) {
 		g, w := lineAt(got, i), lineAt(want, i)
+		if d, ok := edDepartures[w]; ok {
+			w = d
+			departed++
+		}
 		if g == w {
 			continue
 		}
@@ -113,6 +141,9 @@ func TestEditorMatchesC(t *testing.T) {
 	}
 	if bad > 20 {
 		t.Errorf("%d differences in total, 20 shown", bad)
+	}
+	if departed != len(edDepartures) {
+		t.Errorf("the corpus holds %d of the %d lines of edDepartures", departed, len(edDepartures))
 	}
 	if bad == 0 {
 		t.Logf("checked %d operations", len(want))

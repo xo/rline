@@ -12,7 +12,9 @@
 package rline
 
 import (
+	"errors"
 	"fmt"
+	"io/fs"
 	"os"
 	"sync"
 	"sync/atomic"
@@ -703,4 +705,64 @@ func (s fileSizer) size() (int, int, bool) {
 		return 0, 0, false
 	}
 	return cols, rows, true
+}
+
+// --------------------------------------------------------------------------
+// The history file: its lock, and who can read it (D157).
+
+// canLock says that this system has a lock.
+const canLock = true
+
+// tryLock tries once to take the lock of LockFileEx on the first byte of f,
+// and reports whether it did. It does not wait. The lock belongs to the
+// handle, so two Sessions of one process lock each other out.
+func tryLock(f *os.File) (bool, error) {
+	var ol windows.Overlapped
+	err := windows.LockFileEx(windows.Handle(f.Fd()),
+		windows.LOCKFILE_EXCLUSIVE_LOCK|windows.LOCKFILE_FAIL_IMMEDIATELY, 0, 1, 0, &ol)
+	switch {
+	case err == nil:
+		return true, nil
+	case errors.Is(err, windows.ERROR_LOCK_VIOLATION):
+		return false, nil
+	}
+	return false, fmt.Errorf("LockFileEx: %w", err)
+}
+
+// unlockFile lets the lock of tryLock go.
+func unlockFile(f *os.File) error {
+	var ol windows.Overlapped
+	if err := windows.UnlockFileEx(windows.Handle(f.Fd()), 0, 1, 0, &ol); err != nil {
+		return fmt.Errorf("UnlockFileEx: %w", err)
+	}
+	return nil
+}
+
+// protectFile gives the file name the access control list of privateSDDL
+// when mode is private, before anything is written to it (D157). The mode
+// sets only the read-only attribute on Windows, and the file would
+// otherwise get the list of its folder, which can let other users read it.
+// A wider mode keeps the list of the folder.
+func protectFile(name string, mode fs.FileMode) error {
+	if !privateMode(mode) {
+		return nil
+	}
+	user, err := windows.GetCurrentProcessToken().GetTokenUser()
+	if err != nil {
+		return fmt.Errorf("finding the user of the process: %w", err)
+	}
+	sd, err := windows.SecurityDescriptorFromString(privateSDDL(user.User.Sid.String()))
+	if err != nil {
+		return fmt.Errorf("reading the access control list: %w", err)
+	}
+	dacl, _, err := sd.DACL()
+	if err != nil {
+		return fmt.Errorf("reading the access control list: %w", err)
+	}
+	err = windows.SetNamedSecurityInfo(name, windows.SE_FILE_OBJECT,
+		windows.DACL_SECURITY_INFORMATION|windows.PROTECTED_DACL_SECURITY_INFORMATION, nil, nil, dacl, nil)
+	if err != nil {
+		return fmt.Errorf("setting the access control list of %s: %w", name, err)
+	}
+	return nil
 }

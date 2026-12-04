@@ -25,27 +25,7 @@ from D141. rline v0.17.0 and config/v0.2.0 released them on 2026-12-03, and
 usql moved to both. D149 gave `ansi.SpecSGR` for item 163, which usql asked
 about on the same day.
 
-## Faults of rline's own
-
-134. inputrc v0.11.3 reads two kinds of value in another way than
-    readline 8.3. bash 5.3.20 showed these with `bind -v` on 2026-12-02.
-    First, bash takes one word for `isearch-terminators`, and single quotes
-    join words into it: `ab cd` gave `ab`, `'ab cd' ef` gave `ab cd`, and
-    `"ab cd"` gave `ab`. inputrc takes the rest of the line, so it gives
-    `ab cd` for each of the three. Second, bash keeps the single quotes of
-    a text variable: `set comment-begin 'x'` gave `'x'`, and
-    `set bell-style 'none'` was an error that left the style as it was.
-    inputrc removes the quotes, and gives `x` and `none`. Ken wants it
-    fixed in inputrc, and rline does not work around it. From: D129.
-
 ## New features
-
-11. Rewrite the history. D10 records that it is going to be rewritten. Three
-    things wait for the rewrite. The file mode is settled: D21 stands, as
-    readline does. One is an explicit access control list on Windows. One is
-    whether the file becomes an append-only log that is compacted, as
-    `e19767f` describes. From: D10, D21, and "Known departures from the C
-    code" in [PORT.md](PORT.md).
 
 ## Tests that are missing
 
@@ -63,51 +43,20 @@ about on the same day.
 
 ## Found while completion moved to readline
 
-65. Make the README GIF again with `contrib/make-demo-gif.sh`, and put it on
-    the `assets` branch. The `readme` session now indents its rows alike and
-    waits after the last Enter, so the result and the next prompt show. The
-    script reads the window from the screenshot of that session, and foot
-    keeps a solid cursor without focus. The result line still wraps onto two
-    rows, and a shorter statement would fix it. Ken will make the GIF later.
+65. Put the README GIF on the `assets` branch. The GIF was made again with
+    `contrib/make-demo-gif.sh` on 2026-12-04. The `readme` session now types
+    a shorter statement, so the line that the example prints when the
+    statement runs takes 79 columns and does not wrap. The GIF is at
+    /tmp/claude-1000/-home-ken-src-go-src-github-com-xo-rline/24c6c66d-619c-4aa6-b561-4fefea54517f/scratchpad/rline.gif,
+    and three frames of it are beside it: rline-start.png, rline-menu.png
+    and rline-end.png. The same GIF is at `uitest/out/rline.gif`, which
+    is the file that the steps in the header of the script copy. The item
+    waits for Ken to look at the GIF and put it on the `assets` branch, as
+    the header of the script says.
     From: the release of v0.2.0, and Ken's recording on 2026-10-30.
-
-## Decided on 2026-10-30
-
-73. A strategy for character widths. go-runewidth and isocline's table
-    disagree on 3870 code points. Three kinds are open: the Hangul medial
-    vowels and final consonants, the tag characters in a flag, and the
-    UTF-16 surrogate halves. tblfmt measures by grapheme cluster with
-    go-runewidth's `StringWidth` (tblfmt D39), which gives isocline's answer
-    inside a cluster. Ken's pull requests 123 and 124 on go-runewidth change
-    none of the three. Ken wants a larger strategy before rline changes.
-    From: the eleventh open question, and tblfmt on 2026-10-30.
 
 ## Found while the checks were cut to D60
 
-74. The VS Code terminal is in the matrix of D60, and `uitest` cannot open
-    it. VS Code has no command line that opens a terminal at a given size
-    and runs a program in it. The terminal is xterm.js, so a harness could
-    drive xterm.js itself in a browser or in `@xterm/headless` under Node.
-    From: D60.
-    On 2026-12-02 this host had Node v22.23.5 and npm 12.2.3, and no copy
-    of `@xterm/headless`, `@xterm/xterm` or VS Code. So nothing ran. A
-    harness needs these four things:
-    1. The npm package `@xterm/headless`, pinned in a `package.json` and a
-       lock file in a folder of `uitest`, and installed with `npm ci`. It is
-       a dependency of the tests, and it needs a decision (D7).
-    2. A Node script that makes a `Terminal` of the size of the session,
-       writes each byte that the program draws to it with `write`, and
-       prints the rows of `buffer.active` and the place of the cursor after
-       each step. `@xterm/addon-serialize` can print the attributes too.
-    3. A pseudo-terminal for the program. `internal/capture` already runs a
-       program under one, so Go can run the program and send what it draws
-       to the script. `node-pty` would do it in Node, but it is a native
-       module that needs a C++ compiler.
-    4. Keys as xterm.js encodes them. `@xterm/headless` has no keyboard,
-       because the encoding of a key is in the DOM code of `@xterm/xterm`.
-       So the headless harness checks only what xterm.js draws. To check the
-       bytes of a key, `@xterm/xterm` must run in a browser, such as Chromium
-       driven by Playwright, which is a much larger dependency.
 75. The four Windows entries of the matrix, conhost and Windows Terminal
     with cmd.exe and with PowerShell, have no blessed logs. They were
     written without a Windows host and have never run. A Linux host cannot
@@ -132,16 +81,6 @@ about on the same day.
 
 ## Found while the consumer contract layer was built
 
-
-## Found in isocline's open pull requests
-
-These come from a review on 2026-10-29 of the pull requests that are open on
-isocline. Its `main` has no commit after the one that rline was ported from.
-
-56. The history could give a hint, as fish does: the rest of the newest
-    entry that starts with what is typed, drawn as rline draws a completion
-    hint. It goes with item 11, and a hint of the program's own would
-    need an API. From: isocline pull requests 22 and 42.
 
 ## Found while rline learned to edit on a dumb terminal
 
@@ -206,24 +145,6 @@ These came from backlog items 118, 139 and 142, on 2026-12-02.
     cursor is after the question before a list (D134). A build with the
     check taken out passed every test of the package. From: item 139.
 
-## Found while macOS recorded the darwin set again
-
-These came from backlog item 148, on 2026-12-02. hail-macos (macOS 15.8.1,
-Intel) recorded the whole set of `internal/capture/testdata/darwin/` again
-with the recorder that waits out the query of the demo.
-
-149. The session `completion-menu` depends on the machine that records it,
-    as the old session `completion` did (item 142). It completes from the
-    file system and from the word list of the demo. On hail-macos the
-    recording lists `Frameworks/`, a folder in `/usr/local` that Homebrew
-    makes on an Intel Mac. On Linux no folder matched. Give the session an
-    input that completes from the word list of the demo alone, as
-    `completion-words` does with `/dev/null/`. Then record it again on
-    Linux, macOS and Windows, in one change, so that the three recordings
-    stay in step with the session. CI builds no demo, so it does not
-    replay these recordings. Nothing fails until a Mac with other folders
-    records the set again. From: item 148.
-
 ## Found while the row and the prompt learned to follow the terminal
 
 These came from backlog item 150 and D138, on 2026-12-03.
@@ -268,40 +189,6 @@ These came from backlog item 75, on 2026-12-03.
     kind of fault. The log of tmux is blessed, because its bytes are those
     of the other terminals. Ken decided on 2026-12-03 to keep it blessed and
     leave this item open. From: item 75.
-167. The sessions `demo`, `multiline-edit`, `resize-multiline` and
-    `hints-multiline` press Up and Down to move between the rows of a
-    statement, and their comments and `About` say so. Since D44, Up and
-    Down walk the history, and Home and End go to the ends of the whole
-    statement. So in `multiline-edit`, Backspace and `A,` change the last
-    row, and Up and Down draw nothing in the others. The blessed logs hold
-    what rline does now. Ken chose both on 2026-12-03: a session that is
-    about moving between rows gets keys that move between rows now, and a
-    session that is not keeps its keys, with comments and `About` that say
-    what the keys do now. Bless the changed logs again. From: item 75.
-168. A hint can come in the middle of a word that a session types in one
-    step. The keys of one step are 12 ms apart, but a key sometimes comes
-    more than 400 ms after the key before it, and rline then draws the
-    hint (DefaultHintDelay). In the runs of 2026-12-03, this put a hint in
-    kitty/arrows, kitty/resize-multiline (twice), wezterm/basic,
-    wezterm/demo and ghostty/wrap, mostly after `sel`. The harness does not
-    know why the key is late. The blessed logs hold runs without such a
-    hint, but a run fails when one comes. Ken chose both fixes on
-    2026-12-03: the harness turns hints off for each session that is not
-    about hints, and the SQL example takes a flag for the hint delay, which
-    the harness sets well past 400 ms for the sessions about hints. From:
-    item 75.
-169. The harness ends gnome-terminal with SIGKILL to `dbus-run-session`,
-    which then cannot end its bus. So the bus, gnome-terminal-server and
-    its window stay until the run ends, and the bus, `gvfsd-fuse` and its
-    mounts in `/tmp/uitest-rt*` stay after it. Each session in
-    gnome-terminal on 2026-12-03 left one `dbus-daemon`. The windows that stay change the
-    pictures: after the session `resize-multiline` makes its window 80 by
-    18, each later session of the run photographs the place of that old
-    window, with the new window over part of it. The logs are not changed.
-    A fix could end the whole process group of the run. On 2026-12-03 the
-    leftovers of all earlier runs were cleaned up, with Ken's approval: 96
-    mounts, and 793 processes whose XDG_RUNTIME_DIR was /tmp/uitest-rt*.
-    From: item 75.
 
 ## Found while one row came to draw the keys typed ahead
 
@@ -314,6 +201,78 @@ These came from backlog item 164 and D147, on 2026-12-03.
     draws the row with the command. The screen ends the same.
     `TestOneRowDrawsBeforeAKeyThatDoesNotInsert` compares only the screen
     for its three cases with an argument. From: D147.
+
+## Found while rline was tested in ghostty-web
+
+These came from backlog item 74 and D151, on 2026-12-03, and from D155, on
+2026-12-04.
+
+176. ghostty-web 0.4.0 moves a cursor that is after the end of the text to
+    the wrong place when a resize reflows its row. Native Ghostty 1.4.0
+    does not. Backlog item 172 measured it on 2026-12-04, with "one" and
+    "two" above the prompt `$ ` and 30 letters at 40 columns and 10 rows,
+    and a resize to 20 columns. Rows and columns count from 0. Both reflow
+    the row onto rows 2 and 3, and a cursor on a letter moves with the
+    letter. A cursor after the end goes to row 3, column 12, after the text,
+    in Ghostty, and to row 2, column 16, in ghostty-web. rline then draws
+    the line one row too high there. Ken chose to file no report for
+    ghostty-web, and rline does not work around it.
+    `TestAResizeDrawsTheLineAtTheNewWidth` in `test/` puts the cursor on a
+    letter for this reason. From: D155.
+
+## Found while grapheme clusters were built
+
+These came from D158, on 2026-12-04.
+
+179. Run `TestExampleMatchesTheC` on Windows, with `-example`, to make sure of
+    the departure of step 1 of the session `hangul-jamo` in
+    `exampleDepartures`. On Linux rline's example now shows the same screen
+    as the C there. On Windows the C puts the cursor 4 columns after the
+    syllable, and rline is expected to put it 2 columns after. No Windows
+    host ran it. From: D158.
+180. Backspace in an incremental search takes the last code point of the
+    search text, and not the last grapheme cluster. bash 5.3 was not
+    measured with a cluster there. From: D158.
+181. A step back over a run of characters outside ASCII reads the run from
+    its start, because a grapheme cluster cannot be read backwards. So M-b
+    over a long word of CJK text takes time that grows with the square of
+    its length. No line of usql was measured to be slow. From: D158.
+
+## Found while the bytes that are not UTF-8 got a column each
+
+These came from backlog item 178, on 2026-12-04.
+
+182. The decoder of keys reads U+D000 to U+D03F as three bytes, because
+    `DecodeRune` in `internal/text` refuses the pair ED 80, as the C does.
+    The line holds the same three bytes, and draws them as one character of
+    2 columns. But a numeric argument goes to the first byte alone: M-3 and
+    U+D000 give ED, ED and U+D000 in rline, and U+D000 three times in bash
+    5.3.20, measured under a pseudo-terminal on 2026-12-04. `DecodeRune`
+    keeps the C's rule because the corpora of the C replay it. From:
+    backlog item 178.
+
+## Found while the history came to append under a lock
+
+These come from D159 on 2026-12-04.
+
+183. Run the history file on Windows, on hail-win11:
+     `TestAPrivateHistoryFileGetsItsOwnList` in `sys_windows_test.go`, which
+     reads back the access control list, and `TestTwoProcessesKeepEveryLine`
+     and `TestAWriteWaitsForTheLock`, which use `LockFileEx`. None of them
+     ran on Windows. The SDDL that Windows gives back can differ from the
+     one that rline sets, in its flags or the order of its entries, and the
+     test then needs a change, not the code. From: D159.
+184. The hint of a hinter comes only after a typed character, as the
+     completion hint does. fish also shows its suggestion after Backspace,
+     after a walk of the history and when the cursor comes back to the end
+     of the line. No program asked for it yet. From: D159.
+185. A history hint from an entry of several lines puts each row of the
+     entry below the line, in the style `rline-hint`. No test holds how
+     it is drawn, on a terminal that draws rows or in one row. From: D159.
+186. With a file limit, each append reads the whole file under the lock to
+     count its entries. A file of 500 entries is read after each line. A
+     count kept from the last read, with the size of the file, could skip
+     the read when no other session appended. From: D159.
 
 ## Known and not asked for
 

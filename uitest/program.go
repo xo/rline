@@ -42,6 +42,15 @@ func programArgs(bins programs, s Session, log, home string) ([]string, error) {
 	switch s.Program {
 	case progSQL:
 		argv = []string{bins.sql, "-log", log}
+		// A session that is not about hints turns them off, so that a key
+		// that comes late cannot draw one in the middle of a word. A session
+		// about hints waits longer than DefaultHintDelay before one is drawn,
+		// for the same reason.
+		if s.Hints {
+			argv = append(argv, "-hint-delay", hintDelay.String())
+		} else {
+			argv = append(argv, "-hints=false")
+		}
 		if len(s.Inputrc) != 0 {
 			argv = append(argv, "-inputrc", inputrc)
 		}

@@ -42,7 +42,9 @@ func platformReady() error {
 }
 
 // platformTerminals is the macOS matrix of D60. The VS Code terminal is in
-// that matrix and is not here yet (backlog 74).
+// that matrix and is not here. The module in test/ drives ghostty-web, which
+// has the API of xterm.js, the terminal of VS Code, in headless Chrome
+// (D151).
 //
 // Terminal.app and iTerm2 are here because they are what people actually use
 // on a Mac, and they are the two that lag: Terminal.app uses older width

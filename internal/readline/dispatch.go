@@ -273,6 +273,13 @@ func (l *Line) SeqWait(keys ...key.Code) time.Duration {
 	return l.waitFor(append(append([]key.Code(nil), l.pending...), keys...))
 }
 
+// InSequence reports whether the next key goes on with what the keys before
+// it began: a key sequence that is not complete, such as the Esc of M-f, or
+// a numeric argument.
+func (l *Line) InSequence() bool {
+	return len(l.pending) > 0 || l.arg.active
+}
+
 // PendingWait reports whether the keys that are pending are bound on their
 // own and also start a longer sequence, and how long the reader waits for
 // the next key before it calls Timeout (D98).

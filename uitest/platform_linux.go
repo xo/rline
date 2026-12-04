@@ -61,7 +61,8 @@ func platformReady() error {
 // several popular terminals are VTE with a different menu bar, and testing two
 // of them tests VTE twice. foot is outside the matrix, and runs only when it
 // is named, for the README GIF. The VS Code terminal is in the matrix of D60
-// and is not here yet (backlog 74).
+// and is not here. The module in test/ drives ghostty-web, which has the API
+// of xterm.js, the terminal of VS Code, in headless Chrome (D151).
 func platformTerminals() []Terminal {
 	return []Terminal{
 		{
@@ -456,11 +457,35 @@ func kittyGetText() (string, error) {
 
 // weztermGetText asks wezterm for its screen, with the escape sequences left
 // in so that colour and attributes are visible rather than flattened away.
+//
+// The client finds the window by the socket of the window, in the runtime
+// directory of the run. Without the socket, the client found no window and
+// started a mux server of its own, which ran the login shell of the person,
+// with their own home directory, and stayed until the run ended. So the
+// newest socket is named, and --no-auto-start makes sure that no server
+// starts.
 func weztermGetText() (string, error) {
-	cmd := exec.Command("wezterm", "cli", "get-text", "--escapes")
+	cmd := exec.Command("wezterm", "cli", "--no-auto-start", "get-text", "--escapes")
 	cmd.Env = current.env
+	if sock := newestFile(filepath.Join(current.dir, "wezterm", "gui-sock-*")); current.dir != "" && sock != "" {
+		cmd.Env = append(append([]string(nil), current.env...), "WEZTERM_UNIX_SOCKET="+sock)
+	}
 	out, err := cmd.Output()
 	return string(out), err
+}
+
+// newestFile returns the file that pattern matches and that changed last,
+// or "" when it matches none. A window of an earlier session can leave its
+// socket behind.
+func newestFile(pattern string) string {
+	paths, _ := filepath.Glob(pattern)
+	newest, at := "", time.Time{}
+	for _, p := range paths {
+		if fi, err := os.Stat(p); err == nil && fi.ModTime().After(at) {
+			newest, at = p, fi.ModTime()
+		}
+	}
+	return newest
 }
 
 // runTool executes a helper against the compositor the tests are running on.

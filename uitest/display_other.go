@@ -5,6 +5,7 @@ package main
 import (
 	"fmt"
 	"os"
+	"os/exec"
 )
 
 // Everywhere but Linux, the tests run on the desktop the person is using.
@@ -40,3 +41,8 @@ func startDisplay(visible, video, vnc bool, outDir string) (*display, error) {
 
 // stop has nothing to shut down.
 func (d *display) stop() {}
+
+// isolate changes nothing in cmd, and returns a function that does nothing.
+// The harness kills the terminal at the end of each session, as before.
+// Only Linux ends each process that the terminal started.
+func isolate(*exec.Cmd) func() { return func() {} }

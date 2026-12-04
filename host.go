@@ -7,6 +7,7 @@
 package rline
 
 import (
+	"bytes"
 	"io"
 	"sync"
 	"time"
@@ -24,7 +25,15 @@ import (
 // sequences that rline writes to a real terminal. Size gives the width and the
 // height in characters.
 //
-// A Terminal can have three more methods, which rline uses when they are
+// rline writes a carriage return and a newline where it writes a newline to a
+// real terminal, as a terminal of Unix does with the output of a program
+// (D152). So the Terminal writes the bytes as they are, and xterm.js and
+// ghostty-web need no convertEol. This holds for the draw of the line, for
+// what the program writes through the Session, and for what it writes
+// through Session.Stderr when WithStderr is given the Terminal itself. Other
+// output of the program, which does not go through rline, is not changed.
+//
+// A Terminal can have five more methods, which rline uses when they are
 // there:
 //
 //   - Resized() <-chan struct{} sends when the size changes, as SIGWINCH does
@@ -33,6 +42,25 @@ import (
 //     keys, where a real terminal goes into raw mode and out of it.
 //   - Palette() ansi.Palette gives the colors that the terminal can show.
 //     Without it, rline writes 256 colors.
+//   - Reflows() bool reports whether the terminal moves the text of the row
+//     of the cursor onto other rows when its width changes, as Ghostty and
+//     most real terminals do. xterm.js 6.0.0 does not: it cuts the row at
+//     the new width, and the cursor stays on its row. When Reflows returns
+//     false, rline finds the line after a change of width where it drew it,
+//     and draws it again from its first row, as bash 5.3 does. Without the
+//     method, rline counts the rows as a terminal that reflows them shows
+//     them. rline asks it once, in New (D155).
+//   - SumsCodePoints() bool reports whether the terminal gives a grapheme
+//     cluster, such as an emoji joined with U+200D or a letter with a skin
+//     tone, the sum of the widths of its code points, as xterm.js does
+//     without its graphemes addon. Most terminals give the cluster one
+//     width, as Ghostty does. When SumsCodePoints returns true, rline adds
+//     the widths of the code points, as bash 5.3 adds them, and gives a
+//     Hangul vowel or final consonant and a tag character no column, as
+//     the Unicode 11 addon of xterm.js gives them. So the family U+1F468
+//     U+200D U+1F469 U+200D U+1F467 is 6 columns, where it is 2 without
+//     the method. The cursor still steps over a whole cluster. rline asks
+//     it once, in New (D158).
 type Terminal interface {
 	io.Reader
 	io.Writer
@@ -52,6 +80,18 @@ type rawSetter interface {
 // paletteGiver is a Terminal that says which colors it can show.
 type paletteGiver interface {
 	Palette() ansi.Palette
+}
+
+// reflower is a Terminal that says whether it reflows the row of the cursor
+// when its width changes.
+type reflower interface {
+	Reflows() bool
+}
+
+// codePointSummer is a Terminal that says whether it gives a grapheme
+// cluster the sum of the widths of its code points.
+type codePointSummer interface {
+	SumsCodePoints() bool
 }
 
 // hostTerminal reads keys from a Terminal for the decoder. A goroutine reads
@@ -246,6 +286,36 @@ func (h *hostTerminal) close() error {
 	return nil
 }
 
+// crlfWriter writes to a Terminal, and writes a carriage return in front of
+// each newline, as the flag ONLCR of a terminal of Unix does (D152). A
+// terminal in a web page moves down at a bare newline and keeps the column.
+type crlfWriter struct {
+	w io.Writer
+}
+
+// Write satisfies io.Writer. It writes p in one Write, so that a Terminal
+// gets a draw in one piece.
+func (c crlfWriter) Write(p []byte) (int, error) {
+	if bytes.IndexByte(p, '\n') < 0 {
+		return c.w.Write(p) //nolint:wrapcheck // the error of the Terminal, as the program gave it
+	}
+	if _, err := c.w.Write(bytes.ReplaceAll(p, []byte("\n"), []byte("\r\n"))); err != nil {
+		return 0, err //nolint:wrapcheck // the error of the Terminal, as the program gave it
+	}
+	return len(p), nil
+}
+
+// sameWriter reports whether a and b are the same writer. A writer whose
+// type cannot be compared is never the same, and comparing it does not panic.
+func sameWriter(a, b io.Writer) (same bool) {
+	defer func() {
+		if recover() != nil {
+			same = false
+		}
+	}()
+	return a == b
+}
+
 // hostSizer gives the size of a Terminal to the term.
 type hostSizer struct {
 	t Terminal
@@ -264,4 +334,25 @@ func hostPalette(t Terminal) ansi.Palette {
 		return p.Palette()
 	}
 	return ansi.PaletteANSI256
+}
+
+// hostReflows reports whether t moves the text of the row of the cursor onto
+// other rows when its width changes: what it says, or true, as a real
+// terminal does (D155). A nil t is a real terminal.
+func hostReflows(t Terminal) bool {
+	if r, ok := t.(reflower); ok {
+		return r.Reflows()
+	}
+	return true
+}
+
+// hostSumsCodePoints reports whether t gives a grapheme cluster the sum of
+// the widths of its code points: what it says, or false, as most real
+// terminals measure a cluster as one character (D158). A nil t is a real
+// terminal.
+func hostSumsCodePoints(t Terminal) bool {
+	if s, ok := t.(codePointSummer); ok {
+		return s.SumsCodePoints()
+	}
+	return false
 }

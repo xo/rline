@@ -86,7 +86,8 @@ type History struct {
 	// Size is how many entries the history holds, as HISTSIZE. FileSize is
 	// how many the history file holds, as HISTFILESIZE. Each is a count: a
 	// number below zero holds every entry, zero holds none, and empty
-	// leaves the default. The YAML can give a number or a string.
+	// leaves the default. The default of FileSize is Size, as HISTFILESIZE
+	// is HISTSIZE by default. The YAML can give a number or a string.
 	Size     string `ox:"the size of the history\\, HISTSIZE,key:history.size" yaml:"size"`
 	FileSize string `ox:"the size of the history file\\, HISTFILESIZE,key:history.file_size" yaml:"file_size"`
 	// Control holds the values of HISTCONTROL: ignorespace, ignoredups,

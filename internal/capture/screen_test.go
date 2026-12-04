@@ -303,6 +303,14 @@ var exampleDepartures = []departure{
 			"of size sends, and the screens after that key are the same",
 	},
 	{
+		session: "hangul-jamo",
+		steps:   []int{1},
+		why: "rline measures the syllable U+1100 U+1161 U+11A8 as one grapheme cluster " +
+			"of 2 columns, as bash 5.3 and every terminal that was measured draw it (D158). " +
+			"The C raises the width of each code point to 1 on Windows, so it puts the " +
+			"cursor 4 columns after the prompt",
+	},
+	{
 		session: "history-search",
 		steps:   []int{3, 4, 5, 6, 7},
 		why: "Ctrl-R searches as readline does, with the prompt (reverse-i-search) " +

@@ -20,9 +20,9 @@ import (
 // machine that has run them has no Go, so the binary is built on Linux:
 //
 //	GOOS=windows go test -c -o capture.test.exe ./internal/capture
-//	capture.test.exe -test.run TestRecordScreens -test.v -update -demo example.exe > out.txt 2>&1
+//	capture.test.exe '-test.run=^TestRecordScreens$' '-test.v' -update -demo example.exe > out.txt 2>&1
 //
-// The section "Recording on Windows" in docs/PLATFORMS.md has every command.
+// In pwsh 7, a flag that holds a dot must be in quotes. The section "Recording on Windows" in docs/PLATFORMS.md has every command.
 
 // The programs that the tests record. Both are built on Linux: the C demo
 // with CC=x86_64-w64-mingw32-gcc tools/build-demo.sh, and rline's example

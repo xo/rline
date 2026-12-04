@@ -40,7 +40,7 @@ that holds it.
 | [D4](#d4-output-recorded-from-the-c-build-is-the-test-corpus-decided-amended-by-d68-and-d135) | Output recorded from the C build is the test corpus | Decided. Amended by D68 and D135 |
 | [D5](#d5-each-file-derived-from-the-c-carries-isoclines-mit-notice-decided) | Each file derived from the C carries isocline's MIT notice | Decided |
 | [D6](#d6-rline-runs-on-linux-macos-and-windows-and-on-windows-in-cmdexe-and-powershell-decided-amended-by-d62) | rline runs on Linux, macOS and Windows, and on Windows in cmd.exe and PowerShell | Decided. Amended by D62 |
-| [D7](#d7-character-width-comes-from-go-runewidth-and-the-terminal-settings-from-xsysunix-decided-amended-by-d39-and-d55) | Character width comes from go-runewidth, and the terminal settings from x/sys/unix | Decided. Amended by D39 and D55 |
+| [D7](#d7-character-width-comes-from-go-runewidth-and-the-terminal-settings-from-xsysunix-decided-amended-by-d39-d55-d151-and-d158) | Character width comes from go-runewidth, and the terminal settings from x/sys/unix | Decided. Amended by D39, D55, D151 and D158 |
 | [D8](#d8-the-key-codes-are-exported-from-their-own-package-key-decided-amends-d1) | The key codes are exported from their own package, key | Decided. Amends D1 |
 | [D9](#d9-the-port-writes-escape-sequences-to-the-windows-console-and-carries-none-of-the-console-emulation-in-termc-decided-amended-by-d62) | The port writes escape sequences to the Windows console and carries none of the console emulation in term.c | Decided. Amended by D62 |
 | [D10](#d10-the-history-file-mode-is-left-to-the-umask-decided-amended-by-d21) | The history file mode is left to the umask | Decided. Amended by D21 |
@@ -79,7 +79,7 @@ that holds it.
 | [D43](#d43-key-bindings-arrive-in-seven-phases-from-a-command-table-to-vi-modes-decided-amended-by-d44-and-d46) | Key bindings arrive in seven phases, from a command table to vi modes | Decided. Amended by D44 and D46 |
 | [D44](#d44-key-handling-follows-gnu-readline-only-and-isoclines-key-behaviour-waits-decided-amends-d43-amended-by-d45) | Key handling follows GNU readline only, and isocline's key behaviour waits | Decided. Amends D43, amended by D45 |
 | [D45](#d45-readlines-keys-commands-completion-and-search-are-checked-against-gnu-readline-and-rlines-renderer-and-features-stay-decided-amends-d13-and-d44-amended-by-d51) | readline's keys, commands, completion and search are checked against GNU readline, and rline's renderer and features stay | Decided. Amends D13 and D44, amended by D51 |
-| [D46](#d46-the-readline-work-records-against-readline-83-treats-esc-as-a-prefix-and-starts-with-the-whole-emacs-command-set-decided-amends-d43-amended-by-d143) | The readline work records against readline 8.3, treats Esc as a prefix, and starts with the whole emacs command set | Decided. Amends D43, amended by D143 |
+| [D46](#d46-the-readline-work-records-against-readline-83-treats-esc-as-a-prefix-and-starts-with-the-whole-emacs-command-set-decided-amends-d43-amended-by-d143-and-d159) | The readline work records against readline 8.3, treats Esc as a prefix, and starts with the whole emacs command set | Decided. Amends D43, amended by D143 and D159 |
 | [D47](#d47-the-readline-commands-are-written-from-readlines-manual-and-recordings-never-from-its-c-decided) | The readline commands are written from readline's manual and recordings, never from its C | Decided |
 | [D48](#d48-a-session-gives-the-terminal-to-another-program-with-release-and-watches-the-stop-signals-only-in-raw-mode-decided) | A Session gives the terminal to another program with Release, and watches the stop signals only in raw mode | Decided |
 | [D49](#d49-the-style-names-start-with-rline--and-not-with-ic--decided) | The style names start with rline- and not with ic- | Decided |
@@ -96,8 +96,8 @@ that holds it.
 | [D60](#d60-the-checks-cover-a-chosen-set-of-systems-and-terminals-not-every-pair-the-toolchain-lists-decided-amends-d31) | The checks cover a chosen set of systems and terminals, not every pair the toolchain lists | Decided. Amends D31 |
 | [D61](#d61-a-session-has-no-getters-for-what-it-was-given-and-withcontinues-parameter-names-its-field-decided) | A Session has no getters for what it was given, and WithContinue's parameter names its field | Decided |
 | [D62](#d62-rline-supports-windows-11-and-tests-nothing-older-on-windows-decided-amends-d6-and-d9) | rline supports Windows 11 and tests nothing older on Windows | Decided. Amends D6 and D9 |
-| [D63](#d63-the-session-log-gives-a-handler-fixed-messages-bytes-at-debug-level-and-lines-at-info-level-proposed) | The session log gives a handler fixed messages, bytes at debug level and lines at info level | Proposed |
-| [D64](#d64-a-programs-command-is-a-command-that-gets-a-line-and-its-name-cannot-be-one-that-readline-or-rline-has-proposed) | A program's command is a Command that gets a Line, and its name cannot be one that readline or rline has | Proposed |
+| [D63](#d63-the-session-log-gives-a-handler-fixed-messages-bytes-at-debug-level-and-lines-at-info-level-decided) | The session log gives a handler fixed messages, bytes at debug level and lines at info level | Decided |
+| [D64](#d64-a-programs-command-is-a-command-that-gets-a-line-and-its-name-cannot-be-one-that-readline-or-rline-has-decided) | A program's command is a Command that gets a Line, and its name cannot be one that readline or rline has | Decided |
 | [D65](#d65-rline-takes-the-colors-of-the-active-region-from-terminfo-and-moves-none-of-isoclines-sequences-decided-amended-by-d66) | rline takes the colors of the active region from terminfo, and moves none of isocline's sequences | Decided. Amended by D66 |
 | [D66](#d66-rline-keeps-what-is-typed-ahead-and-reads-a-paste-in-bracketed-paste-mode-as-readline-does-decided-amends-d65-amended-by-d107-and-d119) | rline keeps what is typed ahead, and reads a paste in bracketed paste mode, as readline does | Decided. Amends D65, amended by D107 and D119 |
 | [D67](#d67-rline-reads-every-history-line-draws-nothing-while-keys-wait-and-draws-the-prompt-as-plain-text-after-the-programs-output-decided-amended-by-d125) | rline reads every history line, draws nothing while keys wait, and draws the prompt as plain text after the program's output | Decided. Amended by D125 |
@@ -105,14 +105,14 @@ that holds it.
 | [D69](#d69-rline-removes-isoclines-file-name-completer-decided) | rline removes isocline's file name completer | Decided |
 | [D70](#d70-sessionpushinput-gives-the-session-input-that-something-else-read-from-the-terminal-decided) | Session.PushInput gives the Session input that something else read from the terminal | Decided |
 | [D71](#d71-the-prompt-follows-readlines-markers-for-text-that-takes-no-width-and-its-rules-for-a-prompt-of-several-lines-decided) | The prompt follows readline's markers for text that takes no width, and its rules for a prompt of several lines | Decided |
-| [D72](#d72-the-program-can-keep-every-copy-of-a-line-in-the-history-and-can-keep-the-history-itself-decided-amended-by-d99) | The program can keep every copy of a line in the history, and can keep the history itself | Decided. Amended by D99 |
+| [D72](#d72-the-program-can-keep-every-copy-of-a-line-in-the-history-and-can-keep-the-history-itself-decided-amended-by-d99-and-d159) | The program can keep every copy of a line in the history, and can keep the history itself | Decided. Amended by D99 and D159 |
 | [D73](#d73-readlinewith-starts-the-line-with-text-decided) | ReadLineWith starts the line with text | Decided |
 | [D74](#d74-readline-leaves-the-cursor-on-the-line-at-the-end-of-the-input-decided-amended-by-d78) | ReadLine leaves the cursor on the line at the end of the input | Decided. Amended by D78 |
 | [D75](#d75-a-completer-can-keep-the-order-of-its-completions-decided) | A completer can keep the order of its completions | Decided |
 | [D76](#d76-a-program-can-change-the-bindings-and-the-variables-while-the-session-runs-decided) | A program can change the bindings and the variables while the Session runs | Decided |
 | [D77](#d77-parseandbind-applies-one-line-of-an-inputrc-file-decided) | ParseAndBind applies one line of an inputrc file | Decided |
 | [D78](#d78-with-bracketed-paste-on-the-end-of-the-input-moves-below-the-line-decided-amends-d74) | With bracketed paste on, the end of the input moves below the line | Decided. Amends D74 |
-| [D79](#d79-withterminal-takes-the-terminal-from-the-program-decided-amended-by-d115) | WithTerminal takes the terminal from the program | Decided. Amended by D115 |
+| [D79](#d79-withterminal-takes-the-terminal-from-the-program-decided-amended-by-d115-d155-and-d158) | WithTerminal takes the terminal from the program | Decided. Amended by D115, D155 and D158 |
 | [D80](#d80-a-program-command-can-run-another-command-and-complete-with-a-completer-of-its-own-decided) | A program command can run another command, and complete with a completer of its own | Decided |
 | [D81](#d81-a-program-command-can-have-the-terminal-while-it-runs-decided) | A program command can have the terminal while it runs | Decided |
 | [D82](#d82-a-program-command-sees-the-mark-and-whether-a-count-was-typed-decided) | A program command sees the mark and whether a count was typed | Decided |
@@ -132,7 +132,7 @@ that holds it.
 | [D96](#d96-each-row-after-a-newline-can-have-its-own-prompt-decided) | Each row after a newline can have its own prompt | Decided |
 | [D97](#d97-docsbacklogmd-is-the-queue-for-rline-fed-by-requests-from-usql-and-other-sessions-decided-amends-d35) | docs/BACKLOG.md is the queue for rline, fed by requests from usql and other sessions | Decided. Amends D35 |
 | [D98](#d98-rline-waits-for-the-rest-of-a-key-sequence-as-readline-does-decided-amended-by-d109) | rline waits for the rest of a key sequence as readline does | Decided. Amended by D109 |
-| [D99](#d99-the-history-leaves-lines-out-as-bashs-histcontrol-and-histignore-do-and-its-file-has-a-limit-of-its-own-decided-amends-d72-amended-by-d103) | The history leaves lines out as bash's HISTCONTROL and HISTIGNORE do, and its file has a limit of its own | Decided. Amends D72, amended by D103 |
+| [D99](#d99-the-history-leaves-lines-out-as-bashs-histcontrol-and-histignore-do-and-its-file-has-a-limit-of-its-own-decided-amends-d72-amended-by-d103-and-d159) | The history leaves lines out as bash's HISTCONTROL and HISTIGNORE do, and its file has a limit of its own | Decided. Amends D72, amended by D103 and D159 |
 | [D100](#d100-withinputrclines-applies-lines-of-an-inputrc-file-after-the-users-file-decided-amended-by-d104) | WithInputrcLines applies lines of an inputrc file after the user's file | Decided. Amended by D104 |
 | [D101](#d101-the-module-githubcomxorlineconfig-holds-the-history-and-editor-stanzas-that-usql-and-hail-share-decided-amended-by-d102-d106-and-d145) | The module github.com/xo/rline/config holds the history and editor stanzas that usql and hail share | Decided. Amended by D102, D106 and D145 |
 | [D102](#d102-editorvi-gives-set-editing-mode-vi-before-editorbindings-and-after-them-decided-amends-d101) | editor.vi gives set editing-mode vi before editor.bindings and after them | Decided. Amends D101 |
@@ -146,7 +146,7 @@ that holds it.
 | [D110](#d110-tty-status-rings-the-bell-on-every-unix-system-as-bash-does-on-linux-amd64-decided) | tty-status rings the bell on every Unix system, as bash does on Linux amd64 | Decided |
 | [D111](#d111-each-byte-from-a-terminal-that-does-not-send-utf-8-is-one-character-decided) | Each byte from a terminal that does not send UTF-8 is one character | Decided |
 | [D112](#d112-rline-follows-readline-in-the-c-and-posix-locales-and-with-convert-meta-and-output-meta-decided) | rline follows readline in the C and POSIX locales, and with convert-meta and output-meta | Decided |
-| [D113](#d113-bash-53-on-linux-amd64-is-the-primary-oracle-and-rline-behaves-the-same-on-every-unix-system-decided-amends-d68) | bash 5.3 on Linux amd64 is the primary oracle, and rline behaves the same on every Unix system | Decided. Amends D68 |
+| [D113](#d113-bash-53-on-linux-amd64-is-the-primary-oracle-and-rline-behaves-the-same-on-every-unix-system-decided-amends-d68-amended-by-d158) | bash 5.3 on Linux amd64 is the primary oracle, and rline behaves the same on every Unix system | Decided. Amends D68, amended by D158 |
 | [D114](#d114-what-rline-keeps-and-changes-on-macos-under-d113-decided) | What rline keeps and changes on macOS under D113 | Decided |
 | [D115](#d115-ci-builds-the-bash-example-with-tinygo-for-js-wasip1-and-wasip2-decided-amends-d79-and-d95) | CI builds the bash example with TinyGo for js, wasip1 and wasip2 | Decided. Amends D79 and D95 |
 | [D116](#d116-a-brace-inside-quotes-does-not-count-when-braces-are-matched-as-in-readline-decided-amended-by-d117) | A brace inside quotes does not count when braces are matched, as in readline | Decided. Amended by D117 |
@@ -178,12 +178,21 @@ that holds it.
 | [D142](#d142-without-horizontal-scroll-mode-rline-keeps-its-cursor-on-the-text-after-a-byte-above-0x7f-where-bash-does-not-decided) | Without horizontal-scroll-mode, rline keeps its cursor on the text after a byte above 0x7f, where bash does not | Decided |
 | [D143](#d143-in-one-row-the-keys-stop-at-a-newline-that-enter-put-in-as-in-bash-decided-amends-d46-and-d139) | In one row, the keys stop at a newline that Enter put in, as in bash | Decided. Amends D46 and D139 |
 | [D144](#d144-configstylesspeclanguage-gives-the-spec-of-a-capture-in-a-language-from-transitstyles-v080-decided) | config.Styles.SpecLanguage gives the spec of a capture in a language, from transit/styles v0.8.0 | Decided |
-| [D145](#d145-confighistoryoptions-always-gives-the-options-of-historysize-historyfile_size-and-historyignore-decided-amends-d101-and-d141) | config.HistoryOptions always gives the options of history.size, history.file_size and history.ignore | Decided. Amends D101 and D141 |
+| [D145](#d145-confighistoryoptions-always-gives-the-options-of-historysize-historyfile_size-and-historyignore-decided-amends-d101-and-d141-amended-by-d159) | config.HistoryOptions always gives the options of history.size, history.file_size and history.ignore | Decided. Amends D101 and D141, amended by D159 |
 | [D146](#d146-with-withcontinue-the-function-of-the-program-decides-whether-a-line-continuation-character-goes-on-and-withmultilineeol-sets-the-character-decided-amends-d139) | With WithContinue, the function of the program decides whether a line continuation character goes on, and WithMultilineEOL sets the character | Decided. Amends D139 |
 | [D147](#d147-in-one-row-rline-draws-the-keys-that-came-at-once-before-each-key-that-does-not-type-a-character-as-bash-does-decided-amends-d119-and-d125) | In one row, rline draws the keys that came at once before each key that does not type a character, as bash does | Decided. Amends D119 and D125 |
 | [D148](#d148-rline-keeps-only-finished-lines-in-its-history-where-bash-also-keeps-the-rows-of-a-line-that-goes-on-decided) | rline keeps only finished lines in its history, where bash also keeps the rows of a line that goes on | Decided |
 | [D149](#d149-ansispecsgr-gives-the-escape-sequences-that-rline-writes-for-a-style-spec-and-the-words-of-a-spec-are-read-in-package-ansi-decided-amended-by-d150) | ansi.SpecSGR gives the escape sequences that rline writes for a style spec, and the words of a spec are read in package ansi | Decided. Amended by D150 |
 | [D150](#d150-on-palettemono-ansispecsgr-writes-bold-italic-underline-and-reverse-and-no-color-decided-amends-d140-and-d149) | On PaletteMono, ansi.SpecSGR writes bold, italic, underline and reverse, and no color | Decided. Amends D140 and D149 |
+| [D151](#d151-the-module-githubcomxorlinetest-drives-rline-in-ghostty-web-in-headless-chrome-with-chromedp-decided-amends-d7-amended-by-d152-d153-and-d154) | The module github.com/xo/rline/test drives rline in ghostty-web, in headless Chrome with chromedp | Decided. Amends D7, amended by D152, D153 and D154 |
+| [D152](#d152-rline-writes-a-carriage-return-in-front-of-each-newline-to-a-terminal-decided-amends-d151) | rline writes a carriage return in front of each newline to a Terminal | Decided. Amends D151 |
+| [D153](#d153-the-bell-goes-to-the-writer-of-withstderr-decided-amends-d151) | The bell goes to the writer of WithStderr | Decided. Amends D151 |
+| [D154](#d154-ci-runs-the-test-module-on-linux-amd64-and-a-missing-chrome-fails-it-there-decided-amends-d151) | CI runs the test module on linux-amd64, and a missing Chrome fails it there | Decided. Amends D151 |
+| [D155](#d155-a-terminal-says-whether-it-reflows-and-one-that-does-not-gets-the-line-drawn-where-it-was-as-bash-draws-it-decided-amends-d79) | A Terminal says whether it reflows, and one that does not gets the line drawn where it was, as bash draws it | Decided. Amends D79 |
+| [D156](#d156-rline-measures-each-grapheme-cluster-with-go-runewidth-as-tblfmt-does-decided) | rline measures each grapheme cluster with go-runewidth, as tblfmt does | Decided |
+| [D157](#d157-rline-appends-to-the-history-file-under-a-lock-as-bash-appends-and-can-hint-from-the-history-as-fish-does-decided) | rline appends to the history file under a lock, as bash appends, and can hint from the history, as fish does | Decided |
+| [D158](#d158-a-character-is-a-grapheme-cluster-and-a-terminal-can-say-that-it-adds-the-widths-of-the-code-points-decided-amends-d7-d79-and-d113) | A character is a grapheme cluster, and a Terminal can say that it adds the widths of the code points | Decided. Amends D7, D79 and D113 |
+| [D159](#d159-rline-appends-each-line-to-the-history-file-under-a-lock-and-shows-a-hint-from-the-history-or-from-the-program-decided-amends-d46-d72-d99-and-d145) | rline appends each line to the history file under a lock, and shows a hint from the history or from the program | Decided. Amends D46, D72, D99 and D145 |
 
 ## Purpose
 
@@ -352,7 +361,7 @@ Reason not recorded.
 
 Ken accepted the decision on 2026-10-30.
 
-### D7. Character width comes from go-runewidth, and the terminal settings from x/sys/unix. Decided. Amended by D39 and D55.
+### D7. Character width comes from go-runewidth, and the terminal settings from x/sys/unix. Decided. Amended by D39, D55, D151 and D158.
 
 Commits: `51a1ffa` (2026-09-19), `52a9718` (2026-09-19), `b885bf8`
 (2026-09-19).
@@ -1035,7 +1044,7 @@ Ken settled on 2026-10-14 how far D44 reaches:
 7. readline's conventions cover keys, commands, completion and search. rline's
    renderer stays.
 
-### D46. The readline work records against readline 8.3, treats Esc as a prefix, and starts with the whole emacs command set. Decided. Amends D43, amended by D143.
+### D46. The readline work records against readline 8.3, treats Esc as a prefix, and starts with the whole emacs command set. Decided. Amends D43, amended by D143 and D159.
 
 Ken accepted these points on 2026-10-14, before the implementation began:
 
@@ -1336,7 +1345,7 @@ Server 2016 and later since Go 1.21, and rline needs Go 1.25, so Windows 7,
 version 1511, and a console with "Use legacy console" ticked in its
 properties.
 
-### D63. The session log gives a handler fixed messages, bytes at debug level and lines at info level. Proposed.
+### D63. The session log gives a handler fixed messages, bytes at debug level and lines at info level. Decided.
 
 D54 left the shape of the records open. This is the shape that was built on
 2026-10-30, for Ken to accept or change.
@@ -1361,7 +1370,9 @@ The SQL example writes the old format of one record to a line, with `<`,
 `>` and `=`, through a handler of its own, so the logs that `uitest`
 compares keep their form. The bash example uses `slog.NewTextHandler`.
 
-### D64. A program's command is a Command that gets a Line, and its name cannot be one that readline or rline has. Proposed.
+Ken accepted the decision on 2026-12-05.
+
+### D64. A program's command is a Command that gets a Line, and its name cannot be one that readline or rline has. Decided.
 
 D58 left the shape of the API open. This is the shape that was built on
 2026-10-30, for Ken to accept or change.
@@ -1378,6 +1389,8 @@ An inputrc file binds a key to the command by its name, and M-x runs it.
 already has, so a program cannot replace a command of readline. readline's
 `rl_add_defun` also takes a key to bind. rline takes none, and a program
 that wants a default key has no way to give one yet.
+
+Ken accepted the decision on 2026-12-05.
 
 ### D65. rline takes the colors of the active region from terminfo, and moves none of isocline's sequences. Decided. Amended by D66.
 
@@ -1610,7 +1623,7 @@ isocline has neither rule, so this is a departure from the C, and
 
 Ken accepted the decision on 2026-11-28.
 
-### D72. The program can keep every copy of a line in the history, and can keep the history itself. Decided. Amended by D99.
+### D72. The program can keep every copy of a line in the history, and can keep the history itself. Decided. Amended by D99 and D159.
 
 hail asked on 2026-11-28 for a history that it keeps as bash keeps one.
 `ReadLine` added each line of two characters or more, and took out an
@@ -1734,7 +1747,7 @@ since v0.10.0, now gets a blank row when bracketed paste is on.
 
 Ken accepted the decision on 2026-11-28.
 
-### D79. WithTerminal takes the terminal from the program. Decided. Amended by D115.
+### D79. WithTerminal takes the terminal from the program. Decided. Amended by D115, D155 and D158.
 
 hail asked on 2026-11-28 for a terminal in a web page. hail runs there as
 GOOS=js, in a Web Worker, built with Go or TinyGo, and xterm.js draws the
@@ -2109,7 +2122,7 @@ A lone Esc in vi insert mode now acts after 500 ms, where it acted after
 100 ms, because readline acts after 500 ms. A user who wants it sooner sets
 `keyseq-timeout` lower. This closes backlog items 61, 64, 68 and 81.
 
-### D99. The history leaves lines out as bash's HISTCONTROL and HISTIGNORE do, and its file has a limit of its own. Decided. Amends D72, amended by D103.
+### D99. The history leaves lines out as bash's HISTCONTROL and HISTIGNORE do, and its file has a limit of its own. Decided. Amends D72, amended by D103 and D159.
 
 The usql session asked on 2026-11-30 for the history keys of hail's
 `config.yaml`, and Ken approved the request on that day. rline gives the
@@ -2806,7 +2819,7 @@ C for one that does not, and rline does not.
 `TestTheCLocaleReadsMetaKeys`, `TestOutputMetaShowsBytesInOctal`,
 `TestTheMetaVariablesFollowTheLocale` and `TestLocaleOf` hold this.
 
-### D113. bash 5.3 on Linux amd64 is the primary oracle, and rline behaves the same on every Unix system. Decided. Amends D68.
+### D113. bash 5.3 on Linux amd64 is the primary oracle, and rline behaves the same on every Unix system. Decided. Amends D68, amended by D158.
 
 Ken decided on 2026-11-30, in his words: "let's make this consistent across
 \*nix, not on individual OS/platforms. what is done on Linux? follow bash on
@@ -4479,7 +4492,7 @@ comments. `TestSpecLanguageFindsTheEntryOfALanguage` holds each point with
 the bundled onedark of v0.8.0. `tools/mutate.sh` broke `SpecLanguage` and
 `override` in five ways on 2026-12-03, and the test failed each time.
 
-### D145. config.HistoryOptions always gives the options of history.size, history.file_size and history.ignore. Decided. Amends D101 and D141.
+### D145. config.HistoryOptions always gives the options of history.size, history.file_size and history.ignore. Decided. Amends D101 and D141, amended by D159.
 
 Point 3 of D101 says that an empty `history.size` or `history.file_size`
 leaves the default, and `HistoryOptions` gave no option for it, nor for an
@@ -4794,6 +4807,845 @@ what rline's term writes with its color on and `PaletteMono`.
 `tools/mutate.sh` broke `SpecSGR` and `SGR` for `PaletteMono` in five
 ways on 2026-12-03, and a test failed each time.
 
+### D151. The module github.com/xo/rline/test drives rline in ghostty-web, in headless Chrome with chromedp. Decided. Amends D7, amended by D152, D153 and D154.
+
+Backlog item 74 asked for a test of rline in a terminal that runs in a web
+page. The VS Code terminal is in the matrix of D60, `uitest` cannot open it,
+and its terminal is xterm.js. hail also draws rline in xterm.js (D79). Ken
+decided on 2026-12-03, in his words: "let's use
+github.com/chromedp/chromedp in the `test` package, with its own go.mod and
+ghostty web bindings for testing the terminal. it's a drop in replacement
+for xterm.js".
+
+1. The folder `test/` holds the module `github.com/xo/rline/test`, with a
+   `go.mod` of its own, as `config/` has one (D101). Its `go.mod` requires
+   rline and replaces it with `../`, so that it tests the code beside it.
+   Nothing imports the module, and it has no release.
+2. The module requires `github.com/chromedp/chromedp` v0.24.3, which drives
+   Chrome over the DevTools protocol, and with it `cdproto` and
+   `go-json-experiment/json`. These are dependencies of the tests in
+   `test/` only. The module of rline takes none of them, and its own
+   dependencies stay those of D7, D39 and D55.
+3. The terminal in the page is the npm package `ghostty-web` 0.4.0. It is
+   pinned in `test/package.json` and `test/package-lock.json`, and
+   `npm ci` in `test/` installs it. Git ignores `test/node_modules`. The
+   package has no dependencies of its own, and it carries its WebAssembly
+   in its JavaScript.
+4. ghostty-web stands in for xterm.js because it has the API of xterm.js:
+   `open`, `write`, `onData`, `resize` and `buffer.active`. Its parser is
+   the one of Ghostty, a terminal in the matrix of D60, built to
+   WebAssembly. Unlike `@xterm/headless`, it encodes a key from the key
+   event of the browser, as xterm.js does, so a test types real keys. It
+   is not xterm.js: the tests do not show what the parser of xterm.js
+   draws.
+5. The Go test serves the page and ghostty-web on 127.0.0.1, with
+   `httptest`. Each test opens a tab of headless Chrome, and runs a Session
+   with `WithTerminal` (D79) on a Terminal of the test, with no
+   pseudo-terminal. What the terminal sends from its keyboard goes through
+   `onData` to the binding `rlineSend`, which the test adds with
+   `Runtime.addBinding`. What rline writes goes to `term.write` with
+   `Runtime.evaluate`. The keys go in as key events of Chrome, which
+   ghostty-web encodes, and the test reads the rows of the screen and the
+   cursor from `term.buffer.active` after each step.
+6. The Terminal of the test turns each newline into a carriage return and
+   a newline, as a terminal of Unix does with its output, and as the
+   Terminal of hail does. rline writes a bare newline where a row ends.
+   Backlog item 173 asks whether the doc of `Terminal` says so.
+7. A test that finds no Chrome skips, and says that nothing checked what
+   rline draws in ghostty-web. `RLINE_CHROME` names a Chrome that is not
+   on the path. A test that finds no `node_modules` fails, and says to run
+   `npm ci`.
+8. CI does not run the module, because it needs Chrome and npm. Backlog
+   item 174 asks Ken whether it should. `tools/lint.sh` and
+   `tools/lint.ps1` lint it, as they lint `config/`. `tools/mutate.sh`
+   runs its tests against a broken rline with `MUTATE_MODULE=test`.
+
+`test/doc.go` and `test/page_test.go` carry the comments. The six tests in
+`test/ghostty_test.go` hold a line typed and Enter, a line that wraps at
+the width, Left, Home and End, Ctrl-R, completion with Tab, and a resize.
+Each expected screen comes from bash or from a decision, and not from a run.
+`tools/mutate.sh` broke rline in 20 ways on 2026-12-03, and a test failed
+each time.
+
+ghostty-web 0.4.0 moves a cursor that is after the end of the text to
+column 16 of the first row of the text when a resize reflows it. rline then
+draws the line one row too high. The resize test puts the cursor on a
+letter, and backlog item 172 holds the rest. The bell does not reach a
+Terminal of `WithTerminal`, so no test sees it, and backlog item 175 holds
+that.
+
+### D152. rline writes a carriage return in front of each newline to a Terminal. Decided. Amends D151.
+
+Backlog item 173 came from D151. rline wrote a bare newline to the
+Terminal of `WithTerminal` (D79) where a row ends. A terminal of Unix
+writes a carriage return in front of each newline of the output, with its
+flag ONLCR, so the cursor goes to the start of the next row. xterm.js and
+ghostty-web move down at a bare newline and keep the column, unless
+`convertEol` is on, and it is off by default. So hail and the Terminal of
+the test module each turned each newline into a carriage return and a
+newline. Ken decided on 2026-12-04, in his words: "rline writes CR LF".
+
+1. With `WithTerminal`, rline writes `\r\n` where it writes `\n` to a
+   real terminal. `crlfWriter` in `host.go` does it, and a Terminal needs
+   no conversion of its own.
+2. It holds for every byte that rline writes to the Terminal: the draw of
+   the line, the newline of Enter, what the program writes through the
+   Session, and the writer of `Line.Release`.
+3. When `WithStderr` is given the Terminal itself, the errors of
+   `Session.Stderr` get the carriage return too. Another writer of
+   `WithStderr` gets the bytes as the program wrote them.
+4. The session log records the bytes before the carriage returns, as it
+   records them on a real terminal.
+5. A `\r\n` that the program writes goes out as `\r\r\n`, as ONLCR
+   makes it on a tty. The screen shows the same.
+6. What rline writes to a real terminal, a file or a pipe does not change.
+   On a tty, the tty itself does ONLCR.
+7. The Terminal of the test module writes the bytes as it gets them, so
+   its tests show that rline writes the carriage returns. Item 6 of D151 no
+   longer holds.
+
+`TestWithTerminalWritesACarriageReturnBeforeEachNewline` in `host_test.go`
+holds it. A program that turns each newline into a carriage return and a
+newline itself, as hail does, can keep that: the screen shows `\r\r\n` as
+it shows `\r\n`. It still needs the conversion for its own output that
+does not go through rline.
+
+### D153. The bell goes to the writer of WithStderr. Decided. Amends D151.
+
+Backlog item 175 came from D151. `term.bell` wrote the audible bell to
+`os.Stderr`, which `newTerm` set, and no option changed it. On a tty that
+is the terminal, as readline writes the bell to standard error. In a web
+page it is the console of the program, so the xterm.js of hail never rang,
+although hail gives `WithStderr` its Terminal. Ken decided on 2026-12-04,
+in his words: "To WithStderr".
+
+1. The audible bell goes to the writer of `WithStderr`, and to `os.Stderr`
+   when the program gives no `WithStderr`. `New` gives the term the same
+   writer as `Session.Stderr`.
+2. `term.bell` is the one place in rline that writes the bell. No other
+   code of the module writes to `os.Stderr`, except as the default of
+   `WithStderr`.
+3. The visible bell of `bell-style visible` still goes to the terminal, as
+   the flash sequence of terminfo. A Terminal has no terminfo entry (D79),
+   so its bell is always the audible one.
+4. A program that gives `WithStderr` its Terminal, as hail does, gets the
+   bell in the Terminal. With a Terminal, the bell does not go to
+   `os.Stderr` unless the program asks for it.
+5. The bell does not wait for the draw that rline holds in its buffer, as
+   before, because the C wrote it that way so that it rings at once.
+
+`TestTheBellGoesToWithStderr` in `host_test.go` holds it, and
+`TestTabCompletesAWordAndListsTheChoices` in `test/` gives `WithStderr` the
+page and counts the bells that ghostty-web rings, against bash 5.3. The
+last paragraph of D151 said that no test sees the bell. That no longer
+holds.
+
+### D154. CI runs the test module on linux-amd64, and a missing Chrome fails it there. Decided. Amends D151.
+
+Backlog item 174 came from D151, which left the module `test/` out of CI,
+because it needs Chrome and npm. Ken decided on 2026-12-04, in his words:
+"Linux only, fail".
+
+1. The job linux-amd64 of `.github/workflows/test.yml` runs `npm ci`,
+   `go vet ./...` and `go test ./...` in `test/`. The other jobs do not
+   run the module.
+2. The step sets `RLINE_REQUIRE_CHROME=1`. When the variable is 1, the
+   tests fail when they find no Chrome, and do not skip. Without it, a
+   test that finds no Chrome skips, as item 7 of D151 says.
+3. The runner `ubuntu-latest` has Google Chrome and Node.js installed, so
+   the step uses no action of its own.
+4. Item 8 of D151 no longer holds for CI. `tools/lint.sh` and
+   `tools/lint.ps1` still lint the module.
+
+### D155. A Terminal says whether it reflows, and one that does not gets the line drawn where it was, as bash draws it. Decided. Amends D79.
+
+Backlog item 172 came from D151. Its measurements on 2026-12-04 showed
+that xterm.js 6.0.0 does not reflow the row of the cursor when its width
+changes. It cuts the row at the new width, and the cursor stays on its row,
+at the last column or before it. rline counted the rows as a terminal that
+reflows them shows them, so in xterm.js it went up one row too many and
+drew over the row above the line. bash 5.3 was right there. hail and the
+VS Code terminal draw in xterm.js. Ken decided on 2026-12-04, in his words:
+"Host says if it reflows".
+
+1. A Terminal of `WithTerminal` (D79) can have a fourth method that rline
+   uses when it is there: `Reflows() bool`. It reports whether the
+   terminal moves the text of the row of the cursor onto other rows when
+   its width changes. rline asks it once, in `New`.
+2. When `Reflows` returns false, rline finds the line after a change of
+   width where the last draw left it. The rows and the row of the cursor
+   are those of the old width. rline goes up to the first row of the line,
+   draws the prompt and the line from there at the new width, and clears
+   each row of the last draw that the new draw does not use.
+3. That is what bash 5.3.20 does. Under a pseudo-terminal on 2026-12-04,
+   bash moved down to the last row of the line as it drew it at the old
+   width, cleared that row and each row above it up to the first row of
+   the line, and drew the prompt and the line from there. It did so for a
+   narrower and for a wider terminal, with the cursor on the first, a
+   middle or the last row of the line.
+4. A real terminal, and a Terminal without the method or whose method
+   returns true, keep what rline did before: each row of the old draw
+   spills over the rows of the new width on its own, as Ghostty shows it
+   (D91 and backlog items 84, 89 and 122).
+5. A change of the rows alone draws nothing, as before. bash draws the
+   line again for it too, but nothing moves in a terminal that does not
+   reflow.
+6. The question before a list (D136) and the one row of a dumb terminal
+   or of horizontal-scroll-mode (D119 and D126) already draw as bash does,
+   and do not ask `Reflows`.
+
+A program that draws rline in xterm.js gives its Terminal the method, and
+returns false from it. ghostty-web reflows as Ghostty does, and has no
+setting that stops it. So the page of the module `test/` acts as xterm.js
+when its address has `reflow=0`: it reads the screen before the resize,
+and writes each row again after it, cut at the new width, with the cursor
+on its row. No npm package was added.
+
+`TestAResizeFindsTheLineWhereTheTerminalLeftIt` in `host_test.go` holds
+both paths, with a Terminal whose method returns false, one whose method
+returns true, and one with no method. `TestAResizeWithoutReflowDrawsTheLineWhereItWas`
+in `test/` holds the screen of the measurement of item 172, with the cursor
+after the end of the text and on a letter. `tools/mutate.sh` broke each
+path, and a test failed each time.
+
+ghostty-web 0.4.0 still puts a cursor that is after the end of the text in
+the wrong place when a resize reflows its row. Ken chose to file no report,
+and backlog item 176 records it.
+
+### D156. rline measures each grapheme cluster with go-runewidth, as tblfmt does. Decided.
+
+Backlog item 73 and the eleventh open question ask how rline measures the
+three kinds of code point on which go-runewidth and isocline's table
+disagree. Ken asked on 2026-10-30 for a larger strategy before rline
+changes. This decision gives the facts, three options and one
+recommendation. Ken chose the recommendation on 2026-12-04, in his words
+"B + Terminal method": B, with the method on Terminal from C. The probe
+of C waits for a decision of its own.
+
+rline gives each code point the width that `runewidth.RuneWidth` gives it,
+and adds the widths. C-b and C-f step over one code point. bash and the
+terminals measure some sequences of code points as one character. So rline
+puts the cursor 4 columns after a Hangul syllable made of conjoining jamo,
+where every terminal draws 2. It puts the cursor 8 columns after the flag of
+England, where every terminal also draws 2. One C-b puts the cursor between
+e and a combining U+0301, where bash steps over both.
+
+The facts were measured on 2026-12-04. "Widths measured on 2026-12-04" in
+[PORT.md](PORT.md) holds the tables and says how they were made.
+
+1. go-runewidth v0.0.31 and isocline's table disagree on 3870 code points.
+   2048 are the UTF-16 surrogate halves, 1089 are wide characters newer than
+   the C table, and 326 are marks and format characters newer than it. 160
+   are the Hangul medial vowels and final consonants, U+1160 to U+11FF, and
+   96 are the tag characters. The other 151 are 64 controls, 83 points
+   that the C table makes wide and most of which are not assigned, and four
+   more. glibc 2.44 gives the jamo and the tags 0 columns, as isocline
+   does.
+2. bash 5.3.20, with readline 8.3 and glibc's `wcwidth`, puts the cursor 2
+   columns after the jamo syllable and after the flag of England. Each byte
+   of a surrogate half is 1 column. bash adds the code points of an emoji
+   sequence: 6 columns for the family U+1F468 U+200D U+1F469 U+200D U+1F467,
+   4 for U+1F44D U+1F3FD, and 1 for U+2764 U+FE0F. One C-b steps over a
+   code point and the code points of width 0 after it.
+3. foot 1.28.0, kitty 0.51.1, Ghostty 1.4.0, WezTerm, VTE 0.84.2 in
+   gnome-terminal, tmux 3.8 and ghostty-web 0.4.0 draw the jamo syllable
+   and the flag of England 2 columns wide. For the emoji sequences they
+   split. All but VTE draw the family and U+1F44D U+1F3FD 2 columns wide.
+   VTE draws them 6 and 4 columns wide, as bash counts them. U+2764 U+FE0F
+   is 2 columns in foot, kitty, Ghostty, tmux and ghostty-web, and 1 in
+   WezTerm and VTE. A surrogate half is 0, 1 or 3 columns, by terminal.
+4. foot and Ghostty answer that mode 2027 is set, WezTerm that it is set
+   for good, and VTE that it is reset for good. kitty and tmux do not know
+   the mode, and measure by cluster anyway. So the answer to DECRQM does not
+   tell how a terminal draws. ghostty-web has the mode on, and adds each
+   code point when a program resets it.
+5. xterm.js 6.0.0, read from its source, has no mode 2027. Its default table
+   gives each emoji above U+FFFF 1 column. Its Unicode 11 addon adds the
+   code points as glibc does, and its graphemes addon measures a cluster.
+6. go-runewidth v0.0.31 is the version in `go.mod`. `StringWidth` splits
+   text into grapheme clusters with `github.com/clipperhouse/uax29/v2`,
+   which is already in rline's build. It gives the jamo syllable, the two
+   flags, the family and U+1F44D U+1F3FD 2 columns each, and U+2764 U+FE0F
+   1 column. Its options are `EastAsianWidth` and `StrictEmojiNeutral`.
+   go-runewidth sets `EastAsianWidth` from the locale when it starts, so
+   ja, ko and zh make an ambiguous character 2 columns wide. glibc does not
+   do that. `StrictEmojiNeutral` is true by default.
+7. Ken's pull request 124 on go-runewidth moves its tables to Unicode
+   18.0.0. It was merged on 2026-11-17 and is in no release yet. Pull
+   request 123 is open. It counts an emoji presentation sequence, such as
+   U+2764 U+FE0F, as 2 columns. Neither changes the width of a code point
+   of the three kinds.
+8. tblfmt measures each run of a value with `runewidth.StringWidth`
+   (tblfmt D39). It adds 1 column to each emoji presentation sequence until
+   go-runewidth does (tblfmt D41), and draws Unicode text as a terminal
+   draws it (tblfmt D46). usql reads its lines with rline v0.18.0 and draws
+   its tables with tblfmt v0.24.1, both on go-runewidth v0.0.31.
+   [USQL.md](USQL.md) names no need about width.
+
+In every option, a byte that is not UTF-8 is one character of one column,
+as bash counts it. That settles the surrogate halves: rline never decodes
+one, and the 3 bytes of a half are 3 columns. Backlog item 178 holds a
+fault that rline has with those bytes today.
+
+Option A follows glibc's `wcwidth`, as bash does.
+
+- How: rline makes a table of its own from glibc, with a probe in
+  `tools/`. Or it keeps go-runewidth, with an override for the 370 assigned
+  code points where go-runewidth disagrees with glibc. A code point of
+  width 0 joins the character in front of it, so one C-b steps over e and
+  U+0301.
+- The three kinds: a medial vowel, a final consonant and a tag take 0
+  columns, so the syllable and the flag are 2 columns.
+- What it breaks: the cursor is 4 columns off after the family and 2 after
+  U+1F44D U+1F3FD in foot, kitty, Ghostty, WezTerm, tmux and ghostty-web.
+  It is 1 column off after U+2764 U+FE0F in five of them. bash has the
+  same fault there.
+- usql and tblfmt: tblfmt does not change, and the line and the tables
+  measure an emoji sequence in two ways. In most terminals the tables line
+  up and the cursor is wrong. In VTE the cursor is right and the tables do
+  not line up.
+- Cost: a table to keep in step with glibc. `TestWidthDelta` compares with
+  glibc. rline can drop go-runewidth, which changes D7.
+
+Option B measures by grapheme cluster with go-runewidth, as tblfmt does.
+
+- How: a grapheme cluster of Unicode UAX #29 is one character for the
+  cursor, C-b, C-f, Backspace and the kill commands. Its width is what
+  `runewidth.StringWidth` gives the cluster. rline imports
+  `github.com/clipperhouse/uax29/v2` for the clusters. The module graph
+  does not change, but D7 does. rline keeps the default of go-runewidth for
+  `EastAsianWidth`, as tblfmt does.
+- The three kinds: the syllable and the flag are one cluster each, of 2
+  columns.
+- What it breaks: it departs from bash for emoji sequences, which amends
+  D113. The family is 2 columns where bash counts 6, and one C-b steps over
+  it where bash takes three. In VTE and in xterm.js the cursor is 4 columns
+  off after the family and 2 after U+1F44D U+1F3FD. U+2764 U+FE0F stays 1
+  column until a release of go-runewidth has pull request 123, or until
+  rline copies the workaround of tblfmt D41.
+- usql and tblfmt: the line and the tables measure in the same way, with
+  the same go-runewidth, because usql builds both with one version.
+  tblfmt does not change.
+- Cost: `NextOfs` and `PrevOfs` in `internal/text` step by code point. The
+  change reaches the rows, the commands of `internal/readline` and
+  completion.
+
+Option C asks the terminal, and picks A or B.
+
+- How: before the first prompt, rline writes the family and U+2764 U+FE0F
+  at the first column, asks for the cursor position, and clears the row.
+  The column says whether the terminal adds code points (A) or measures
+  clusters (B), and how wide U+2764 U+FE0F is. DECRQM for mode 2027 is not
+  enough, by fact 4. A Terminal of `WithTerminal` (D79) answers with a
+  method, as `Reflows` does (D155), because a page knows which Unicode
+  addon its xterm.js has. A terminal that does not answer in time gets B.
+- The three kinds: as in A and B, which agree on them.
+- What it breaks: nothing on the screen of the terminals that were
+  measured. It is the first query that rline sends to a terminal, and bash
+  sends none.
+- usql and tblfmt: the tables line up with the line only when usql passes
+  the choice of rline to tblfmt. tblfmt then needs an option that takes a
+  width function.
+- Cost: a round trip before the first prompt, and the full wait on a
+  terminal that never answers. The reply comes in among the keys that the
+  person typed, and `CSI r ; c R` is also F3 with a modifier. So rline asks
+  with `CSI ? 6 n`, or reads the reply at a known time. The probe goes into
+  every byte log of `uitest` and `internal/capture`, unless it is a switch
+  that is off by default (D26).
+
+The recommendation is B, with the method on Terminal from C. The probe of C
+waits for a decision of its own, as a switch that is off by default.
+
+1. The three kinds are no longer a choice. bash and every terminal that was
+   measured draw the jamo syllable and the flag of England 2 columns wide.
+   A and B both give that answer, and rline today does not. In every option
+   a surrogate half is bytes that are not UTF-8.
+2. The choice that is left is the emoji sequences. B agrees with five of
+   the six native terminals and with ghostty-web. It also agrees with
+   tblfmt, so the line and the tables of usql line up together. Ken chose
+   that measure for tblfmt (tblfmt D39 and D46).
+3. B adds no module to the build.
+4. The method on Terminal sends no query. It fixes hail and the VS Code
+   terminal, which draw in xterm.js. The probe fixes VTE. But it is the
+   first query that rline sends, it waits on a terminal that never
+   answers, and it changes every byte log.
+5. A keeps to D113 and imports nothing new. But it leaves the cursor wrong
+   after an emoji sequence in most of the terminals that were measured.
+
+If Ken chooses B, the decision that builds it amends D7 for the import of
+uax29, and D113 for the emoji sequences. If Ken chooses A, it amends D7.
+
+### D157. rline appends to the history file under a lock, as bash appends, and can hint from the history, as fish does. Decided.
+
+Backlog item 11 asks for the rewrite of the history that D10 promised, and
+item 56 asks for a hint from the history. This decision gives the facts,
+three options for the file, a choice for Windows, the options for the hint,
+and one recommendation. Ken chose every recommendation on 2026-12-04:
+option B for the file, the list of rline's own on Windows when the mode is
+0600, and the hint off by default, with fish's keys and WithHinter.
+
+rline writes the whole history file from the list that it holds, after each
+line. So the session that saves last writes its own list over the lines of
+every other session on the file. Two usql at once keep the history of only
+one of them. bash keeps the lines of both in the same case.
+
+The facts were measured on 2026-12-04. "History measured on 2026-12-04" in
+[PORT.md](PORT.md) holds the tables and says how they were made.
+
+1. The file of rline holds one entry on each line, in the form of isocline:
+   a newline, a tab, a backslash, `#` and every other byte that is not
+   printable ASCII are escaped. A line that starts with `#` is skipped
+   when the file is read. `New` reads the file, and `ReadLine` writes it
+   after each line, to a
+   temporary file that it renames over the old one (D21, D105). No lock is
+   taken. A new file is 0600 (D21). The list holds `WithHistoryLimit`
+   entries, 500 by default, and the file holds at most
+   `WithHistoryFileLimit`, every entry of the list by default (D99).
+   `Session.Set` changes these between two reads (D141).
+2. Two Prompts on one file, each typing one line in turn, took away the
+   line of the other at each save. Two processes that typed 300 lines each
+   at the same time left a file of 300 lines, all from one process, in
+   each of three runs. No file was torn, and no temporary file stayed.
+3. bash 5.3.20 saves at exit. It appends the lines of the session when
+   they all still fit in the list, also with histappend off, and writes the
+   list over the file when they do not. histappend makes it append always.
+   It then cuts the file to `HISTFILESIZE`, which is `HISTSIZE` by default.
+   A cut and `history -w` write a new file and rename it. bash takes no
+   lock. Two shells that ran `history -a` after each of 2000 commands lost
+   no line with no file limit, and lost 2 or 3 lines in each of five runs
+   with `HISTFILESIZE=1000`, where a cut raced an append.
+4. With `HISTTIMEFORMAT` set, bash writes `#` and the time before each
+   entry. An entry of several lines under lithist comes back from the file
+   as one entry only when the times are there. psql appends the lines of
+   the session at exit, after it cuts the file. PSReadLine saves after each
+   command and shares the file between sessions. zsh locks the file.
+5. usql keeps its file through the config module, and its README gives
+   `history.file_size` the default "the size of the history", as
+   `HISTFILESIZE` has. For `\prompt` and the rows of a copy, usql copies the
+   history, reads the line, and puts the copy back with `ClearHistory`,
+   `AddHistory` and `SaveHistory`. hail keeps its history as bash does,
+   writes its own file, and copies its list into rline before each read
+   (hail's `docs/DESIGN.md`), so the file of rline does not reach hail.
+6. On Windows the mode sets only the read-only attribute, and who can read
+   the file depends on the access control list of its folder. In
+   golang.org/x/sys v0.47.0, `GetCurrentProcessToken().GetTokenUser()`
+   gives the user, `SecurityDescriptorFromString` reads a list written in
+   SDDL, and `SetNamedSecurityInfo` with
+   `PROTECTED_DACL_SECURITY_INFORMATION` sets a list that the folder does
+   not change. `LockFileEx` locks a file. `unix.Flock` is on every Unix
+   system of `tools/systems.txt` except AIX, which has `FcntlFlock`. js,
+   wasip1 and plan9 have no lock.
+
+Option A writes the whole file under a lock, after a merge.
+
+- How: each save takes the lock, reads the file again, adds the entries
+  that the session added since its last save, cuts the result to the file
+  limit, and renames a temporary file over the file. The format does not
+  change.
+- What it breaks: nothing in the API. A removal, such as
+  `RemoveLastHistory`, needs a rule for which line of the file goes.
+- Cost: each line reads and writes the whole file. A lock file stays
+  beside the history.
+
+Option B appends under a lock, as bash and psql do, and writes the whole
+file only when it must.
+
+- How: after each line, `ReadLine` appends the entries that the session
+  added since its last write, under the lock, as `history -a` does. When
+  the file passes its limit, a save cuts it under the lock to its newest
+  lines, as bash cuts it, with a temporary file that it renames (D21).
+  `SaveHistory` writes the list over the file under the lock, as
+  `history -w` does. The format does not change, and a session does not
+  read what other sessions append, as bash does not. `LoadHistory` reads
+  it.
+- What it breaks: the file can hold more entries than the list. So the
+  default file limit must become the limit of the list, as `HISTFILESIZE`
+  is `HISTSIZE` by default, or the file grows without end. That changes
+  point 6 of D99, and point 2 of D145 for an empty `history.file_size`.
+  `SaveHistory` takes away the lines that other sessions appended, as
+  `history -w` does. usql then reads `\prompt` with
+  `Set(WithManualHistory(true))`, and needs no copy of the history. A file
+  that was not read in full still refuses a full write (D21), but takes an
+  append, which destroys nothing.
+- Cost: one append for each line, and a full write only at the limit. A
+  lock file stays beside the history. The lock needs one file for Unix,
+  with `flock` or with `fcntl` on AIX, and one for Windows.
+
+Option C is the log that is compacted, as `e19767f` describes.
+
+- How: each line of the file is a record, an entry or the removal of one.
+  A session appends records under the lock. When the log holds twice the
+  limit, a session compacts it into a file of entries, under the lock. A
+  removal starts with `#`, so the rline of today skips it.
+- What it breaks: the rline of today shows an entry that a removal took
+  out, and no other program reads the records.
+- Cost: the most code: a format, its parser and the compaction. It gives a
+  removal without a full write, which only `RemoveLastHistory`,
+  `ClearHistory` and the `\prompt` of usql need.
+
+In each option the lock waits a short time, such as one second. Without it,
+an append goes on, as every append of bash does, and a full write waits for
+the next save. `HistoryErr` says so. The lock is the file `.NAME.lock`
+beside the history file, because a rename replaces the file that a lock on
+the history file holds. D105 does not remove it. In each option the
+format can later take the times of bash, because the rline of today skips a
+line that starts with `#`.
+
+On Windows, rline can keep the list of the folder, as it does today, or set
+a list of its own. The proposal is a list of its own when the mode of
+`WithHistoryFileMode` gives nothing to the group and to others, as 0600
+does. The list allows the user, SYSTEM and Administrators, which is the
+list that a file under the profile got in the measurement that "Known
+departures from the C code" in [PORT.md](PORT.md) records. It is protected
+from the list of the folder. rline sets it on a new file and on
+each temporary file before the first write, as it sets the mode today. A
+wider mode keeps the list of the folder. It costs one file with the
+`windows` build tag and a test on Windows that reads the list back.
+
+The hint is a separate part. rline draws a hint today: the rest of the only
+completion that fits, after a typed character and a wait of
+`DefaultHintDelay`, in the style `rline-hint`. `WithHints` is on by
+default. Right takes the hint wherever the cursor is, and moves the cursor
+when no hint shows (point 6 of D46). fish 4.9.3 shows the rest of the
+newest history entry that starts with the line. Right, C-f, End and C-e at
+the end of the line take all of it, and Alt-f one word. bash has no hint.
+At the end of the line, C-f and Right ring the bell in bash 5.3, and C-e,
+End and M-f do nothing.
+
+- When it shows: the history hint can be off by default, with
+  `WithHistoryHint(true)` to turn it on, or on by default. On by default
+  changes every program and every recording that has the hints on.
+- What it shows: the rest of the newest entry that starts with the line
+  and is longer, when the cursor is at the end of the line and no
+  completion hint shows.
+- Which keys take it: Right alone, as today, or the commands forward-char
+  and end-of-line at the end of the line for all of it, and forward-word
+  for one word, as in fish. The commands follow a binding of an inputrc
+  file, and at the end of the line they take the place of a bell or of
+  nothing, so no command of readline loses what it does (D44).
+- The API: `WithHinter(hinter Hinter)`, where a `Hinter` returns the text
+  to show after the cursor for the line, and the history newest first, as
+  an `iter.Seq[string]`. It runs where the history hint runs. rline
+  exports `HistoryHint`, a `Hinter`, so that `WithHistoryHint(true)` is
+  `WithHinter(HistoryHint)`, and a program's own hinter can fall back on
+  it. `Session.Set` takes both options (point 3 of D141).
+
+The recommendation is option B, the list of its own on Windows, and the
+history hint off by default, taken by forward-char, end-of-line and
+forward-word at the end of the line, with `WithHinter`.
+
+1. B does what bash and psql do, and adds only the lock that bash lacks.
+   Two usql at once keep both histories. bash is the oracle (D113).
+2. B keeps the format, so the files of today and the rline of today read
+   it. C changes the format for a removal that is rare.
+3. B costs one append for each line, where A writes the whole file.
+4. B changes the default file limit and what `SaveHistory` does. usql
+   changes how it reads `\prompt`. Ken decides these with B.
+5. The list of its own makes the 0600 of D21 hold on Windows, where today
+   it holds only when the folder is strict.
+6. The hint off by default keeps every program and every recording as it
+   is. The commands at the end of the line take the hint where bash only
+   rings the bell or does nothing. hail gets the hint with no change,
+   because it copies its history into rline.
+
+If Ken chooses B, the decision that builds it amends D99 and D145 for the
+file limit, and D72 for the append after each line. If he chooses the keys
+of fish, it amends D46 for point 6.
+
+### D158. A character is a grapheme cluster, and a Terminal can say that it adds the widths of the code points. Decided. Amends D7, D79 and D113.
+
+This decision builds D156. Ken chose on 2026-12-04, in his words
+"B + Terminal method": option B of D156, with the method on Terminal from
+option C. D156 says that the decision that builds B amends D7 for the import
+of uax29 and D113 for the emoji sequences. D156 cannot carry the amendments
+itself, because a decision is append only. The method adds to the Terminal
+of D79, as `Reflows` did (D155), so this decision amends D79 too.
+
+1. A character of UTF-8 is a grapheme cluster of Unicode UAX #29: a code
+   point and the code points that the cluster takes in after it, such as a
+   combining mark, a joiner and what it joins, a variation selector, a skin
+   tone or a tag. `text.ClusterEnd` and `text.ClusterStart` in
+   `internal/text` find the clusters. `NextOfs` and `PrevOfs` there, and
+   `nextChar` and `prevChar` in `internal/readline`, step over them.
+2. rline imports `github.com/clipperhouse/uax29/v2/graphemes` for the
+   clusters. go-runewidth v0.0.31 already requires uax29 v2.7.0, so the
+   module graph does not change, and `go.mod` lists uax29 as a direct
+   requirement. This amends D7.
+3. A cluster of more than one code point takes the width that
+   `runewidth.StringWidth` gives it, as tblfmt measures it (tblfmt D39). A
+   cluster of one code point keeps the width that it had. So the syllable
+   U+1100 U+1161 U+11A8, the flag of England, the flag of Japan, the family
+   U+1F468 U+200D U+1F469 U+200D U+1F467 and U+1F44D U+1F3FD are 2 columns
+   each. U+2764 U+FE0F is 1 column, as go-runewidth v0.0.31 gives it.
+4. Three rules keep a character what it was before. A byte that is not
+   UTF-8 is a character of one column, and a cluster neither starts with it
+   nor takes it in. An ASCII byte ends a cluster, so a carriage return and
+   a newline stay two characters, as readline counts them. An escape
+   sequence stays one character of no column. The three bytes of a UTF-16
+   surrogate half do not change, and backlog item 178 still holds them.
+5. Each command that moves by a character steps over a whole cluster:
+   C-b, C-f, Delete, Backspace, a kill of a count of characters,
+   transpose-chars, overwrite mode and the commands of vi. readline 8.3
+   steps over a code point and the code points of width 0 after it. The
+   cases `cluster-*` of `testdata/readline-emacs.txt` record readline for
+   e and U+0301, the syllable, the flag of England, U+2764 U+FE0F and a
+   wide character. readline moved, deleted, killed with a count and
+   transposed each of them in one step, as rline does. In overwrite mode,
+   Backspace put one space for e and U+0301, and one for the wide
+   character.
+6. rline departs from bash for an emoji sequence of more than one wide code
+   point, and this amends D113. One step takes the family, U+1F44D U+1F3FD
+   or the flag of Japan, where readline 8.3 takes one step for each wide
+   code point. The probe recorded readline with those cases on 2026-12-04:
+   C-b from b went to 15, 8 and 1 over the family, and Backspace took
+   U+1F467 alone. bash counts the family 6 columns and U+1F44D U+1F3FD 4,
+   where rline counts 2 each, as five of the six native terminals and
+   ghostty-web draw them. `TestAnEmojiSequenceIsOneCharacter` in
+   `internal/readline` holds the steps.
+7. In a locale of ja, ko or zh, a character of ambiguous width, such as
+   U+25CB, is 2 columns, as go-runewidth gives it by default and as tblfmt
+   draws it. rline did the same before this decision. glibc 2.44 and
+   bash 5.3.20 gave U+25CB 1 column in `ja_JP.UTF-8` on 2026-12-04, so this
+   is a departure from bash too. D156 keeps the default of go-runewidth.
+8. A Terminal of `WithTerminal` can have a fifth method,
+   `SumsCodePoints() bool`. It reports whether the terminal gives a cluster
+   the sum of the widths of its code points, as xterm.js does without its
+   graphemes addon. rline asks it once, in `New`. When it returns true,
+   rline adds the widths of the code points of each character, as bash and
+   glibc's `wcswidth` add them. A Hangul vowel or final consonant, U+1160
+   to U+11FF, and a tag character, U+E0001 and U+E0020 to U+E007F, then
+   take no column, as glibc and the Unicode 11 addon of xterm.js give them.
+   So the syllable and the flag of England are still 2 columns, the family
+   is 6 and U+1F44D U+1F3FD is 4. A Terminal without the method, or whose
+   method returns false, gets the widths of point 3. The text flag is
+   `text.SumCodePoints`.
+9. On such a Terminal the cursor still steps over a whole cluster. The
+   cluster takes the sum of the widths, so the cursor lands on the column
+   where the terminal drew the start or the end of the cluster. A step by
+   cluster keeps every command the same on every terminal: Delete on the
+   family takes the whole family, and never leaves a joiner alone in the
+   line. bash steps over each wide code point there, and that also lands
+   on a column that the terminal drew. rline gives that up for one rule on
+   every terminal.
+10. The widths of point 8 are those of xterm.js with its Unicode 11 addon.
+    The default table of xterm.js 6.0.0, Unicode 6, gives an emoji above
+    U+FFFF 1 column, and no method of rline gives that. A page that draws
+    rline in xterm.js loads the Unicode 11 addon and returns true, or loads
+    the graphemes addon and returns false or has no method.
+
+No corpus of the C and no recorded session changed. The corpus of
+`internal/text` holds one string with a cluster, e and U+0301. The 163
+calls on it that now differ from the C went into
+`internal/text/testdata/stringbuf-delta.txt`, which `TestStringbufPort`
+regenerates with `-update`. On Windows, the C demo puts the cursor 4
+columns after the syllable in step 1 of the session `hangul-jamo`, because
+it raises the width of each code point to 1 there, and rline puts it 2
+columns after. `exampleDepartures` lists that step. It was not run on
+Windows.
+
+`TestAClusterIsOneCharacter` in `host_test.go` holds the cursor after C-a,
+C-e, C-b and C-f, and the line after Backspace and Delete, for each sample
+of D156 and a wide character. It runs with a Terminal whose
+`SumsCodePoints` returns true, one whose method returns false, and one with
+no method, against the columns of VTE and of WezTerm in "Widths measured on
+2026-12-04" in [PORT.md](PORT.md). `TestAClusterIsOneCharacter`,
+`TestAClusterKeepsTheOldCharacters` and
+`TestAnAmbiguousCharacterIsWideInAJapaneseLocale` in `internal/text` hold
+the widths and the steps. `TestTheCursorStepsOverAClusterAsGhosttyWebDrawsIt`
+in `test/` holds the cursor in ghostty-web. `tools/mutate.sh` broke each
+rule, and a test failed each time.
+
+usql reads its lines with rline and draws its tables with tblfmt, and both
+measure a cluster with the same go-runewidth. So the line and the tables
+now agree on every emoji sequence, and usql changes nothing. usql keeps
+rline and tblfmt on one version of go-runewidth, because each new version
+can change a width. A page of hail that draws rline in xterm.js gives its
+Terminal the method `SumsCodePoints`, and returns true from it when the
+page loads the Unicode 11 addon of xterm.js and not the graphemes addon.
+
+### D159. rline appends each line to the history file under a lock, and shows a hint from the history or from the program. Decided. Amends D46, D72, D99 and D145.
+
+This decision builds D157. Ken chose every recommendation of D157 on
+2026-12-04: option B for the file, an access control list of rline's own on
+Windows when the mode is 0600, and the hint from the history off by
+default, with the keys of fish and `WithHinter`. D157 says that the
+decision that builds B amends D99 and D145 for the file limit and D72 for
+the append after each line, and that the keys of fish amend point 6 of
+D46. D157 cannot carry the amendments itself, because a decision is append
+only. So this decision carries them, with the status of D157.
+
+The file:
+
+1. After each line, `ReadLine` appends to the file the entries that went
+   into the history since the last write, as `history -a` does in bash.
+   `history.sync` in `history.go` does it. A new file gets the mode of
+   `WithHistoryFileMode` before the first write. A file that is there keeps
+   its mode, as bash kept 0644. This amends point 3 of D72, where
+   `ReadLine` wrote the whole file after each line.
+2. Each write takes the lock of the file `.NAME.lock` beside the history
+   file, and waits up to one second for it, with a try every 10
+   milliseconds. The lock is `flock` on Unix, in `sys_unix.go`, `fcntl` on
+   AIX, in `lock_fcntl.go`, and `LockFileEx` on Windows, in
+   `sys_windows.go`. A lock of `fcntl` belongs to the process, so on AIX
+   two Sessions of one process do not lock each other out. js, wasip1,
+   wasip2 and plan9 take no lock and make no lock file, in `lock_none.go`.
+   The lock file stays, and D105 does not remove it, because its name has
+   no number. When the lock does not come, the append still goes on, and
+   `HistoryErr` wraps the new error `ErrHistoryLocked`.
+3. When the file then holds more entries than its limit, `ReadLine` reads
+   the file under the lock and writes its newest entries to a temporary
+   file that it renames over the file (D21, D105). So the cut keeps the
+   newest lines of every session, as bash keeps the newest lines of the
+   file. Without the lock, the cut waits for the next write.
+4. Without `WithHistoryFileLimit`, the file holds as many entries as the
+   list can: the limit of `WithHistoryLimit`, as `HISTFILESIZE` is
+   `HISTSIZE` by default. This limit follows the limit of the list when
+   `Set` changes it. `NoHistoryLimit` lets the file grow without end, as a
+   negative `HISTFILESIZE` does. This amends point 6 of D99, where the
+   default wrote every entry of the list, and the file never held more
+   entries than the list.
+5. `SaveHistory` writes the list over the file under the lock, as
+   `history -w` does, and takes away the lines that other sessions
+   appended. When the lock does not come, it writes nothing and returns an
+   error that wraps `ErrHistoryLocked`. A file that was not read in full
+   still refuses it (D21), and still takes an append.
+6. A full write gives the file the mode of `WithHistoryFileMode`, whatever
+   the mode that the file had and whatever the umask. bash 5.3.20 gave a
+   file of mode 0644 the mode 0600 at `history -w` and at a cut to
+   `HISTFILESIZE` on 2026-12-04. "History measured on 2026-12-04" in
+   [PORT.md](PORT.md) holds these cases. rline already wrote the full file
+   with the mode, and its documentation said that the umask applies. The
+   documentation of `DefaultHistoryFileMode` and `WithHistoryFileMode` now
+   says what rline does.
+7. A Session does not read what other sessions append, as bash does not.
+   `LoadHistory` reads it. `RemoveLastHistory`, `ClearHistory` and the
+   removal of an earlier copy change the list, and reach the file only at
+   the next full write. An entry that goes out of the list before the next
+   append is not appended.
+
+On Windows:
+
+8. When the mode gives nothing to the group and to others, `protectFile`
+   in `sys_windows.go` sets the protected list
+   `D:P(A;;FA;;;USER)(A;;FA;;;SY)(A;;FA;;;BA)` on a new file and on each
+   temporary file, before the first write. USER is the SID of the user of
+   the process. A wider mode keeps the list of the folder. `privateMode`
+   and `privateSDDL` in `history.go` have no build tag, so every system
+   tests them. `TestAPrivateHistoryFileGetsItsOwnList` in
+   `sys_windows_test.go` reads the list back. It compiles for Windows, and
+   it has not run there yet. Backlog item 183 holds that.
+
+The config module:
+
+9. An empty `history.file_size` gives `WithHistoryFileLimit` with the value
+   of `history.size`, as `HISTFILESIZE` gets the value of `HISTSIZE` when
+   bash starts. A value that is not a number gives the same. This amends
+   point 2 of D145, where it gave `rline.NoHistoryLimit`, which now lets the
+   file grow without end. The module still builds against rline v0.17.0,
+   where the two values give the same file, because the file there never
+   holds more entries than the list. The module needs no new release of
+   rline for the change.
+
+The hint:
+
+10. A `Hinter` has one method, `Hint(line string, history iter.Seq[string])
+    string`. It gets the line and the entries of the history, newest
+    first, and returns the text to show after the cursor, or "" for none.
+    `HinterFunc` makes one from a function, as `CompleterFunc` and
+    `HighlighterFunc` do. `HistoryHint` is the Hinter that gives the rest
+    of the newest entry that starts with the line and is longer. An empty
+    line gets no hint. `HistoryHint` is a struct and not a `HinterFunc`, so
+    that a program can compare a Hinter with it.
+11. `WithHinter(hinter Hinter)` sets the hinter. `WithHistoryHint(true)` is
+    `WithHinter(HistoryHint)`, and `WithHistoryHint(false)` is
+    `WithHinter(nil)`. There is no hinter by default. `Set` takes both
+    options, as point 3 of D141 allows, and `TestSetTakesTheOptionsOfD141`
+    lists them.
+12. rline asks the hinter where it asks the completer for its hint: after a
+    typed character, and after the wait of `WithHintDelay`. It asks only
+    when the cursor is at the end of the line and no completion hint
+    shows. In one row, the line is the row after the newline (D143).
+    `WithHints` turns only the completion hint on and off. So a program
+    with `WithHints(false)`, as usql and hail have, gets the history hint
+    with `WithHistoryHint(true)`.
+13. At the end of the line, forward-char and end-of-line take all of the
+    hint, and forward-word takes it up to the end of the next word of
+    readline, and the rest shows again. Right, C-f, End, C-e and M-f run
+    these commands, and so does a key that an inputrc file binds to them.
+    The hint stays for the keys of a sequence, such as the Esc of M-f, for
+    a numeric argument, and while no key comes. Elsewhere the keys do what
+    they do. Right still
+    takes a completion hint wherever the cursor is. This amends point 6 of
+    D46, where only `rline-accept-hint` took a hint. `takeHint` in
+    `prompt.go` and the case of the three commands in `command` in
+    `bind.go` carry the comment, and `InSequence` in `internal/readline`
+    says when the keys of a sequence come in.
+
+The tests:
+
+- `TestTwoSessionsKeepEachOthersLines` holds the table of two Prompts on
+  one file in PORT.md: the file now holds the lines of both, in the order
+  that they were read, as `history -a` appends them.
+- `TestTwoProcessesKeepEveryLine` runs two processes that read 300 lines
+  each at the same time. With no file limit the file holds all 600, and
+  with a limit of 100 it holds the newest 100, with no line missing inside
+  them, where bash lost 2 or 3 lines.
+- `TestTheFileKeepsItsNewestLines` holds the cut, with a file limit and
+  with the limit of the list, from the cases of bash in PORT.md.
+- `TestSaveHistoryWritesTheListOverTheFile` holds `history -w`.
+- `TestTheModeOfTheHistoryFile` holds the modes of bash: 0600 for a new
+  file and after a full write, and 0644 kept after an append.
+- `TestAWriteWaitsForTheLock`, `TestAFileReadInPartTakesAnAppend` and
+  `TestOnlyNewEntriesAreAppended` hold points 2, 5 and 7.
+- `TestTheCutKeepsTheLinesOfOtherSessions` holds the cut of point 3 with
+  two Sessions.
+- `TestAPrivateModeGetsAListOfItsOwn` holds point 8 on every system.
+- `TestTheKeysTakeTheHistoryHint`, `TestTheHistoryHintIsDrawnAtTheEnd`,
+  `TestTheHistoryHintWaitsForTheDelay`, `TestUniversalArgumentKeepsTheHint`,
+  `TestAHintIsTakenOnlyAtTheEnd`,
+  `TestACompletionHintComesBeforeTheHistoryHint`,
+  `TestAProgramGivesItsOwnHint`, `TestTheHintOptions` and
+  `TestHistoryHintIsTheNewestLongerEntry` hold points 10 to 13.
+- `TestAnEmptyFileSizeIsTheSize` in `config/` holds point 9.
+
+`tools/mutate.sh` broke the code in 38 ways on 2026-12-04, and a test
+failed each time. For the file: no lock, a full write after each line, no
+cut, a cut that keeps the oldest lines or reads the list, an unlimited
+default, the mode set on a file that is there or not set on a new one, a
+full write or a cut without the lock, no wait for the lock, a full write of
+a file read in part, and five faults in the count of the entries that are
+not in the file yet. For Windows: a list that is not protected, a group
+that counts as private, and no Administrators. For the hint: the commands
+that do not take it, forward-word that takes all of it, no rest after
+forward-word, a hint taken before the end, a hint in the middle of the
+line, a history hint over a completion hint, Right that takes it as a
+completion, an entry that is the line, an empty line, Set, New and
+`WithHistoryHint` that drop the hinter, no hint while a sequence or a
+numeric argument waits, a pause that drops it, a wait for a hint that is
+on the screen, and no hinter without `WithHints`. For the config module:
+`rline.NoHistoryLimit` for an empty `history.file_size`. Four breaks were
+not caught at first, and one did not compile and was written again. The
+tests got the cases that catch them: `ClearHistory` before an append, an entry that is the
+line, Esc and a numeric argument with a pause after them, and
+universal-argument. A fifth break took out a clause of the loop with no
+test failing, because the hint shown again after the Esc already kept the
+hint. The clause went, and is not among the 38.
+
+What the programs change:
+
+- usql reads the answer to `\prompt` and the rows of a copy with
+  `Set(WithManualHistory(true))`, and puts the option back after the read,
+  where it now restores a copy with `ClearHistory`, `AddHistory` and
+  `SaveHistory`. That `SaveHistory` would take away the lines of every other
+  usql on the file. [USQL.md](USQL.md) gives the code. usql can give
+  `WithHistoryHint(true)` if it wants the hint. usql needs a release of
+  rline with this decision, and nothing in it breaks without the change.
+- hail copies its history into rline before each read and gives no history
+  file, so the file does not reach it. It gets the history hint with
+  `WithHistoryHint(true)`, and a hint of its own with `WithHinter`.
+- The config module gives an empty `history.file_size` the value of
+  `history.size`. It needs a new release, with no change to its `go.mod`.
+
 ## Open questions for Ken
 
 The first eight came from the old plan, in its words. The rest were found
@@ -4812,10 +5664,9 @@ Ken answered most of them on 2026-10-30:
   file 0600 under any umask, as D21 does, and leaves the mode of a file
   that exists. The library and bash were both measured.
 - The eighth is answered by D61, and the twelfth by D62.
-- The eleventh waits for a larger strategy for widths, which backlog 73
-  holds. tblfmt measures by grapheme cluster with go-runewidth v0.0.31,
-  which gives isocline's answer inside a cluster, and Ken's two pull
-  requests on go-runewidth change none of the three kinds.
+- The eleventh is answered by D156: Ken chose on 2026-12-04 to measure
+  each grapheme cluster with go-runewidth, as tblfmt does, with a method
+  on Terminal for a host that sums the code points. D158 builds it.
 - The third is open.
 - The fourteenth is answered by D103, and the fifteenth by D102. Both
   came from D99 and D101 on 2026-11-30, and Ken answered them on that day.
@@ -4832,6 +5683,8 @@ Ken answered most of them on 2026-10-30:
 - The twenty-second is answered by D148. Ken chose on 2026-12-03 that the
   history keeps only finished lines, where bash also keeps the rows of a
   line that goes on.
+- The twenty-third is answered by D157: Ken chose every recommendation
+  on 2026-12-04. D159 builds it.
 
 First, does `rline` adopt `github.com/xo/terminfo`? isocline contains no
 terminfo code. `term.c` reads the `TERM`, `COLORTERM`, `NO_COLOR`,
@@ -5024,3 +5877,10 @@ grammar of the shell. One choice is to keep the history as it is. Another
 is that the history walk of a row finds the rows before it as one entry
 first, as the text up to the newline. D143 holds what bash did, and backlog
 item 159 waits on the answer.
+
+Twenty-third, how does rline keep its history file when two sessions use
+it, and does it hint from the history? Today the session that saves last
+writes its own list over the lines of the other. D157 gives three options
+for the file, a list of its own on Windows, and the options for a hint from
+the history, and recommends option B: an append under a lock after each
+line, as bash appends. Backlog items 11 and 56 wait on the answer.

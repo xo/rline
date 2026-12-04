@@ -51,8 +51,9 @@ func platformReady() error {
 // platformTerminals is the Windows matrix of D60. The hosts are conhost and
 // Windows Terminal, and each runs the program from cmd.exe and from
 // PowerShell, because the shell sets the console modes that rline then finds.
-// The VS Code terminal is in the matrix of D60 and is not here yet (backlog
-// 74).
+// The VS Code terminal is in the matrix of D60 and is not here. The module in
+// test/ drives ghostty-web, which has the API of xterm.js, the terminal of VS
+// Code, in headless Chrome (D151).
 func platformTerminals() []Terminal {
 	return []Terminal{
 		{

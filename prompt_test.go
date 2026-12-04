@@ -3,15 +3,20 @@ package rline
 import (
 	"bytes"
 	"fmt"
+	"iter"
 	"os"
 	"os/exec"
 	"path/filepath"
 	"regexp"
 	"runtime"
+	"slices"
+	"strconv"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/xo/rline/internal/editor"
+	"github.com/xo/rline/internal/readline"
 )
 
 // --------------------------------------------------------------------------
@@ -45,12 +50,47 @@ var (
 	refreshExtras  = []string{"", "menu line", "two\nlines"}
 )
 
+// cutCodePoint finds a redraw of the corpus with the cursor after two of
+// the three bytes of a character of "日本", at 2 or at 5. It captures the
+// last move right, which puts the cursor in its column, and the position.
+var cutCodePoint = regexp.MustCompile(`\\e\[(\d+)C \d+ \d+ ([25]) \\xe6\\x97\\xa5\\xe6\\x9c\\xac$`)
+
+// refreshDeparture returns what rline draws for a line of the corpus where
+// it departs from the C, and reports whether the line is one.
+//
+// No edit puts the cursor inside a character, but the probe does. rline
+// takes a byte that is not part of a code point of UTF-8 as a character of
+// one column (D156, backlog item 178). Before the cursor, the two bytes of
+// the cut character are such bytes, so the cursor is one column further
+// right than the C puts it, which takes the two as one character of one
+// column. A hint goes in at the cursor, between the second byte and the
+// third. The C writes the first byte there and loses the second, and rline
+// writes both.
+func refreshDeparture(line string) (string, bool) {
+	m := cutCodePoint.FindStringSubmatchIndex(line)
+	if m == nil {
+		return line, false
+	}
+	col, err := strconv.Atoi(line[m[2]:m[3]])
+	if err != nil {
+		return line, false
+	}
+	second := `\x97`
+	if line[m[4]:m[5]] == "5" {
+		second = `\x9c`
+	}
+	out := line[:m[2]] + strconv.Itoa(col+1) + line[m[3]:]
+	return strings.Replace(out, `\xe6hint`, `\xe6`+second+`hint`, 1), true
+}
+
 // TestRefreshMatchesC replays the script that tools/probe-refresh.c runs and
 // checks that the port draws the same bytes and leaves the same state.
 //
 // The recording is from the C on Linux. On macOS the C draws a return symbol
 // at the end of a wrapped row, and rline departs from it there: it draws the
-// left arrow that this recording holds on every system (D114).
+// left arrow that this recording holds on every system (D114). With the
+// cursor inside a character, rline departs from the C as refreshDeparture
+// says.
 func TestRefreshMatchesC(t *testing.T) {
 	if *update {
 		refreshRegenerate(t)
@@ -69,8 +109,13 @@ func TestRefreshMatchesC(t *testing.T) {
 		t.Errorf("the replay produced %d lines and the corpus holds %d", len(got), len(want))
 	}
 	bad := 0
+	departed := 0
 	for i := range max(len(got), len(want)) {
 		g, w := lineAt(got, i), lineAt(want, i)
+		if d, ok := refreshDeparture(w); ok {
+			w = d
+			departed++
+		}
 		if g == w {
 			continue
 		}
@@ -81,6 +126,11 @@ func TestRefreshMatchesC(t *testing.T) {
 	}
 	if bad > 20 {
 		t.Errorf("%d differences in total, 20 shown", bad)
+	}
+	// Two positions, two prompts, two hints, three extras, and the switches
+	// of indent and brace matching, which change nothing for this text.
+	if departed != 96 {
+		t.Errorf("%d redraws depart with the cursor inside a character, want 96", departed)
 	}
 	if bad == 0 {
 		t.Logf("checked %d redraws", (len(want)+1)/2)
@@ -501,4 +551,271 @@ func countWord(out, word string) int {
 		"\u2190", "",
 	).Replace(flat)
 	return strings.Count(flat, word)
+}
+
+// hintHistory is the history of the tests of the hint at the end of the
+// line, oldest first.
+var hintHistory = []string{"select a, b from t", "echo one two", "ls -l"}
+
+// feedHint runs the keys through an editor with hintHistory and the hinter,
+// and with the completer when one is given, and with no wait for a hint. It
+// returns the line, the cursor and what was drawn.
+func feedHint(t *testing.T, keys string, hinter Hinter, completer Completer) (string, int, string) {
+	t.Helper()
+	return feedHintWith(t, keys, hinter, feedOpts{Completer: completer, Hints: completer != nil}, 0)
+}
+
+// feedHintAfter is feedHint with a wait of delay before a hint shows.
+func feedHintAfter(t *testing.T, keys string, hinter Hinter, completer Completer, delay time.Duration) (string, int, string) {
+	t.Helper()
+	return feedHintWith(t, keys, hinter, feedOpts{Completer: completer, Hints: completer != nil}, delay)
+}
+
+// feedHintWith is feedHint with the options of opts and a wait of delay.
+func feedHintWith(t *testing.T, keys string, hinter Hinter, opts feedOpts, delay time.Duration) (string, int, string) {
+	t.Helper()
+	ev, sink := feedEnv(t, keys, opts)
+	ev.hinter, ev.hintDelay = hinter, delay
+	for _, entry := range hintHistory {
+		ev.history.push(entry)
+	}
+	e := &editor.Editor{Opts: ev.opts, TermW: 80, CurRows: 1}
+	ev.runEditLoop(e)
+	ev.term.flush()
+	return e.Input.String(), e.Pos, sink.String()
+}
+
+// TestTheKeysTakeTheHistoryHint checks which keys take the hint of the
+// history, as fish takes its suggestion (D157). At the end of the line,
+// forward-char and end-of-line take all of it: Right, C-f, End and C-e.
+// forward-word takes one word of it, and the rest stays as a hint: M-f.
+// Elsewhere the keys do what they do. Enter takes none. Undo takes back
+// what a key took, as one change.
+func TestTheKeysTakeTheHistoryHint(t *testing.T) {
+	t.Parallel()
+	const all = "select a, b from t"
+	for _, tc := range []struct {
+		name, keys, want string
+		cursor           int
+	}{
+		{"Right takes all of it", "sel" + kRight + kEnter, all, len(all)},
+		{"C-f takes all of it", "sel" + kCtrlF + kEnter, all, len(all)},
+		{"End takes all of it", "sel" + kEnd + kEnter, all, len(all)},
+		{"C-e takes all of it", "sel" + kCtrlE + kEnter, all, len(all)},
+		{"M-f takes a word", "sel" + kAltF + kEnter, "select", 6},
+		{"M-f takes the next word", "sel" + kAltF + kAltF + kEnter, "select a", 8},
+		{"the rest stays after M-f", "sel" + kAltF + kCtrlE + kEnter, all, len(all)},
+		{"the keys of M-f come one at a time", "sel" + kEsc + kPause + "f" + kEnter, "select", 6},
+		{"a numeric argument keeps it", "sel" + "\x1b2" + kCtrlF + kEnter, all, len(all)},
+		{"a slow numeric argument keeps it", "sel" + kEsc + kPause + "2" + kPause + kCtrlF + kEnter, all, len(all)},
+		{"Enter takes none", "sel" + kEnter, "sel", 3},
+		{"a pause keeps it", "sel" + kPause + kEnd + kEnter, all, len(all)},
+		{"undo takes it back", "sel" + kEnd + kUndo + kEnter, "sel", 3},
+		{"undo takes back the word", "sel" + kAltF + kUndo + kEnter, "sel", 3},
+		{"Right before the end moves", "sel" + kLeft + kRight + kEnter, "sel", 3},
+		{"End before the end moves", "sel" + kLeft + kEnd + kEnter, "sel", 3},
+		{"C-f after the cursor moved moves", "sel" + kLeft + kRight + kCtrlF + kEnter, "sel", 3},
+		{"another key ends it", "sel" + kCtrlA + kCtrlE + kEnter, "sel", 3},
+		{"the newest entry that starts with the line", "e" + kEnd + kEnter, "echo one two", 12},
+		{"no entry starts with the line", "x" + kEnd + kEnter, "x", 1},
+		{"the whole entry gives none", "ls -l" + kCtrlF + kEnter, "ls -l", 5},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			got, cursor, _ := feedHint(t, tc.keys, HistoryHint, nil)
+			if got != tc.want || cursor != tc.cursor {
+				t.Errorf("the line is %q with the cursor at %d, want %q at %d", got, cursor, tc.want, tc.cursor)
+			}
+		})
+	}
+}
+
+// TestUniversalArgumentKeepsTheHint checks that the hint stays while a
+// numeric argument of universal-argument comes in, with no key sequence
+// that waits, so that C-f after it takes the hint (D157).
+func TestUniversalArgumentKeepsTheHint(t *testing.T) {
+	t.Parallel()
+	opts := feedOpts{Inputrc: []string{`"\C-u": universal-argument`}}
+	if got, _, _ := feedHintWith(t, "sel"+kCtrlU+kCtrlF+kEnter, HistoryHint, opts, 0); got != "select a, b from t" {
+		t.Errorf("the line is %q, want %q", got, "select a, b from t")
+	}
+}
+
+// TestTheHistoryHintIsDrawnAtTheEnd checks when the hint of the history is
+// drawn: after a typed character, with the cursor at the end of the line,
+// and not after an edit in the middle of the line (D157). Each case looks at
+// the screen when the keys ran out, before any Enter.
+func TestTheHistoryHintIsDrawnAtTheEnd(t *testing.T) {
+	t.Parallel()
+	for _, tc := range []struct {
+		name, keys string
+		hinter     Hinter
+		want       string
+	}{
+		{"at the end", "sel", HistoryHint, "> select a, b from t"},
+		{"after an edit in the middle", "sl" + kLeft + "e", HistoryHint, "> sel"},
+		{"after a key that is not typed", "sel" + kCtrlA + kCtrlE, HistoryHint, "> sel"},
+		{"while the Esc of M-f waits", "sel" + kEsc + kPause, HistoryHint, "> select a, b from t"},
+		{"while a numeric argument waits", "sel" + kEsc + kPause + "2", HistoryHint, "(arg: 2) select a, b from t"},
+		{"the rest after M-f", "sel" + kAltF, HistoryHint, "> select a, b from t"},
+		{"with no hinter", "sel", nil, "> sel"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			_, _, out := feedHint(t, tc.keys, tc.hinter, nil)
+			if got := strings.TrimRight(screenOf(out, 80)[0], " "); got != tc.want {
+				t.Errorf("the screen shows %q, want %q", got, tc.want)
+			}
+		})
+	}
+	// After an edit in the middle, End moves the cursor and takes nothing.
+	if got, cursor, _ := feedHint(t, "sl"+kLeft+"e"+kEnd+kEnter, HistoryHint, nil); got != "sel" || cursor != 3 {
+		t.Errorf("after an edit in the middle End gave %q at %d, want %q at 3", got, cursor, "sel")
+	}
+}
+
+// TestTheHistoryHintWaitsForTheDelay checks the history hint with a wait
+// of WithHintDelay, as the completion hint waits (D157). A key that comes
+// before the wait is over finds no hint, and a key after it finds one. The
+// rest of the hint after M-f is on the screen at once, so the next key takes
+// it without a wait.
+func TestTheHistoryHintWaitsForTheDelay(t *testing.T) {
+	t.Parallel()
+	for _, tc := range []struct{ name, keys, want string }{
+		{"before the wait", "sel" + kEnd + kEnter, "sel"},
+		{"after the wait", "sel" + kPause + kEnd + kEnter, "select a, b from t"},
+		{"the rest after M-f", "sel" + kPause + kAltF + kCtrlE + kEnter, "select a, b from t"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			if got, _, _ := feedHintAfter(t, tc.keys, HistoryHint, nil, time.Hour); got != tc.want {
+				t.Errorf("the line is %q, want %q", got, tc.want)
+			}
+		})
+	}
+}
+
+// TestAHintIsTakenOnlyAtTheEnd checks takeHint itself: with the cursor
+// before the end of the line, a key does what it does, even with a hint
+// held (D157).
+func TestAHintIsTakenOnlyAtTheEnd(t *testing.T) {
+	t.Parallel()
+	ev, _ := feedEnv(t, "", feedOpts{})
+	ev.ensureKeymaps()
+	l := readline.New(ev.keymap, &readline.History{})
+	l.Edit("sel", 1)
+	ev.suggestion = "ect"
+	if ev.takeHint(l, "forward-char") || l.Text() != "sel" || l.Point() != 1 {
+		t.Errorf("forward-char before the end took the hint: %q at %d", l.Text(), l.Point())
+	}
+	l.Edit("sel", 3)
+	if !ev.takeHint(l, "forward-char") || l.Text() != "select" {
+		t.Errorf("forward-char at the end gave %q, want %q", l.Text(), "select")
+	}
+}
+
+// TestACompletionHintComesBeforeTheHistoryHint checks that the history hint
+// shows only when no completion hint shows, and that a completion hint is
+// taken as before: by Right, and not by End (D46, D157).
+func TestACompletionHintComesBeforeTheHistoryHint(t *testing.T) {
+	t.Parallel()
+	for _, tc := range []struct {
+		name, keys string
+		completer  Completer
+		want       string
+	}{
+		{"Right takes the completion", "sel" + kRight + kEnter, manyWords("selection"), "selection"},
+		{"End leaves the completion", "sel" + kEnd + kEnter, manyWords("selection"), "sel"},
+		{"two completions leave the history hint", "sel" + kEnd + kEnter,
+			manyWords("selection", "selfish"), "select a, b from t"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			got, _, out := feedHint(t, tc.keys, HistoryHint, tc.completer)
+			drawn := stripEscapes(out)
+			if got != tc.want {
+				t.Errorf("the line is %q, want %q", got, tc.want)
+			}
+			if tc.want != "select a, b from t" && strings.Contains(drawn, "ect a, b") {
+				t.Errorf("the history hint was drawn with a completion hint\ndrawn: %s", drawn)
+			}
+		})
+	}
+}
+
+// TestAProgramGivesItsOwnHint checks WithHinter: the hinter of the program
+// gets the line and the history newest first, and can fall back on
+// HistoryHint (D157).
+func TestAProgramGivesItsOwnHint(t *testing.T) {
+	t.Parallel()
+	var lines []string
+	var seen []string
+	hinter := HinterFunc(func(line string, history iter.Seq[string]) string {
+		lines = append(lines, line)
+		if line == "q" {
+			seen = slices.Collect(history)
+			return "uit"
+		}
+		return HistoryHint.Hint(line, history)
+	})
+	if got, _, _ := feedHint(t, "q"+kEnd+kEnter, hinter, nil); got != "quit" {
+		t.Errorf("the hint of the program gave %q, want %q", got, "quit")
+	}
+	if want := []string{"ls -l", "echo one two", "select a, b from t"}; !slices.Equal(seen, want) {
+		t.Errorf("the hinter saw the history %q, want %q, newest first", seen, want)
+	}
+	if !slices.Equal(lines, []string{"q"}) {
+		t.Errorf("the hinter was asked for %q, want only %q", lines, "q")
+	}
+	if got, _, _ := feedHint(t, "ec"+kEnd+kEnter, hinter, nil); got != "echo one two" {
+		t.Errorf("the hinter that falls back on HistoryHint gave %q, want %q", got, "echo one two")
+	}
+}
+
+// TestTheHintOptions checks that WithHistoryHint is off by default, that it
+// is WithHinter(HistoryHint), and that Set takes both options (D157).
+func TestTheHintOptions(t *testing.T) {
+	t.Parallel()
+	p := newHistoryPrompt(t)
+	if p.env.hinter != nil {
+		t.Errorf("by default the hinter is %v, want none", p.env.hinter)
+	}
+	p = newHistoryPrompt(t, WithHistoryHint(true))
+	if p.env.hinter != HistoryHint {
+		t.Errorf("WithHistoryHint(true) gave the hinter %v, want HistoryHint", p.env.hinter)
+	}
+	mine := HinterFunc(func(string, iter.Seq[string]) string { return "mine" })
+	if err := p.Set(WithHinter(mine)); err != nil {
+		t.Fatal(err)
+	}
+	if got := p.env.hinter.Hint("", nil); got != "mine" {
+		t.Errorf("after Set(WithHinter) the hinter gave %q, want %q", got, "mine")
+	}
+	if err := p.Set(WithHistoryHint(false)); err != nil {
+		t.Fatal(err)
+	}
+	if p.env.hinter != nil {
+		t.Errorf("after Set(WithHistoryHint(false)) the hinter is %v, want none", p.env.hinter)
+	}
+}
+
+// TestHistoryHintIsTheNewestLongerEntry checks HistoryHint itself: the
+// rest of the newest entry that starts with the line and is longer (D157).
+// The history is newest first. An entry that is the line itself is no
+// hint, and an older entry that is longer is.
+func TestHistoryHintIsTheNewestLongerEntry(t *testing.T) {
+	t.Parallel()
+	history := slices.Values([]string{"select", "select 2", "select 1", "x"})
+	for _, tc := range []struct{ line, want string }{
+		{"sel", "ect"},
+		{"select", " 2"},
+		{"select 2", ""},
+		{"select 1", ""},
+		{"", ""},
+		{"y", ""},
+	} {
+		if got := HistoryHint.Hint(tc.line, history); got != tc.want {
+			t.Errorf("HistoryHint.Hint(%q) is %q, want %q", tc.line, got, tc.want)
+		}
+	}
 }

@@ -101,6 +101,11 @@ done
 for goos in linux darwin windows; do
     (cd "$root/_examples/transit" && GOOS=$goos "$bin" run ./...) || status=1
 done
+# So has the test module, which drives rline in ghostty-web in headless
+# Chrome (D151). It is linted the same way.
+for goos in linux darwin windows; do
+    (cd "$root/test" && GOOS=$goos "$bin" run ./...) || status=1
+done
 # actionlint reads the workflows in .github/workflows before CI runs them,
 # with the labels of .github/actionlint.yaml. go run with a version builds
 # that version from its own go.mod, apart from the module of the linter,

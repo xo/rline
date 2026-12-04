@@ -8,9 +8,13 @@ license. It uses no cgo. usql is the program it exists for.
 The module is `github.com/xo/rline`, and `go.mod` asks for Go 1.25.0. It
 depends on `github.com/mattn/go-runewidth` and `golang.org/x/sys` (D7), and
 D39 adds `github.com/xo/inputrc` for reading inputrc files. D55 adds
-`github.com/xo/terminfo` for the capabilities of the terminal. Add no other
-dependency without a decision. The config module in `config/` is a module of
-its own, and it also needs `github.com/xo/transit/styles` (D101).
+`github.com/xo/terminfo` for the capabilities of the terminal. D158 imports
+`github.com/clipperhouse/uax29/v2` for grapheme clusters, which go-runewidth
+already requires. Add no other dependency without a decision. The config
+module in `config/` is a module of its own, and it also needs
+`github.com/xo/transit/styles` (D101). The test module in `test/` is a
+module of its own too, and it needs `github.com/chromedp/chromedp` and the
+npm package `ghostty-web` (D151).
 
 ## Standing rules
 
@@ -84,14 +88,17 @@ files (D15):
   `tty_sti.go` and `tty_nosti.go` split on the `TIOCSTI` ioctl.
   `tty_other.go` is the fallback that reads plain lines.
 - `sys_*.go`: everything that shares one build tag.
+- `lock_*.go`: the lock of the history file where `sys_*.go` does not hold
+  it (D157, D159). `lock_fcntl.go` is AIX, which has no flock, and
+  `lock_none.go` is js, wasip1, wasip2 and plan9, which take no lock.
 
 The other folders:
 
 - `key/`: the key codes, exported (D8).
 - `ansi/`: colors, the palette, attributes and the color names. It is public
   and needs nothing else from rline (D23).
-- `internal/text/`: the buffer a line is edited in, widths, the QUTF-8 codec
-  and brace matching.
+- `internal/text/`: the buffer a line is edited in, widths, grapheme
+  clusters, the QUTF-8 codec and brace matching.
 - `internal/editor/`: the line being edited, the operations on it and the
   undo stack. These are isocline's, and the corpus of the C tests them.
 - `internal/readline/`: all of GNU readline's commands over one line, with
@@ -135,6 +142,12 @@ The other folders:
   rline. Its `go.mod` replaces rline with `../` while it is developed, and
   it is tagged `config/vX.Y.Z`. "The config module" in
   [docs/LAYOUT.md](docs/LAYOUT.md) gives the steps of a release.
+- `test/`: the module `github.com/xo/rline/test`, with a `go.mod` of its
+  own (D151). Its tests run a Session on ghostty-web, a terminal in a web
+  page with the API of xterm.js, in headless Chrome driven by chromedp.
+  `package.json` and `package-lock.json` pin ghostty-web, and git ignores
+  `node_modules`. Its `go.mod` replaces rline with `../`. It does not run
+  in CI.
 - `uitest/`: drives real terminal emulators. It does not run in CI.
 - `contrib/`: installers for what `uitest` drives, and the script that makes
   the demonstration GIF.
@@ -159,6 +172,20 @@ tools/lint.sh               # on Windows: pwsh -File tools/lint.ps1
 `./...` leaves out the config module, which has a `go.mod` of its own. Run
 `go vet ./...` and `go test ./...` inside `config/` too. `tools/lint.sh`
 lints it.
+
+`./...` also leaves out the test module in `test/` (D151). Its tests need
+Chrome or Chromium, and npm to install ghostty-web. Run them after a change
+to what rline draws or to how it reads keys:
+
+```sh
+cd test && npm ci && go vet ./... && go test ./...
+```
+
+A test that finds no Chrome skips, and says what went unchecked.
+`RLINE_CHROME` names a Chrome that is not on the path. If
+`RLINE_REQUIRE_CHROME` is 1, a missing Chrome fails the tests and does not
+skip them. CI sets it in the job linux-amd64, which is the one job that runs
+the module (D154). `tools/lint.sh` lints the module.
 
 `tools/lint.sh` builds the pinned golangci-lint from `tools/lint` and runs
 it for linux, darwin and windows, with the settings in `.golangci.yml`. It
@@ -216,6 +243,8 @@ go test . -run TestWaitsMatchReadline -update
 purpose and says whether a test caught it. It tells "caught", "NOT CAUGHT"
 and "DID NOT COMPILE" apart. It runs the tests of the module that holds the
 file, so a file in `config/` is tested by the tests of `config/`.
+`MUTATE_MODULE=test` runs the tests of `test/` instead, against the broken
+rline.
 
 ## Go conventions the code follows
 

@@ -154,6 +154,13 @@ const (
 	// cannot change after New, such as WithStdout (D141).
 	ErrNotSettable Error = "not settable"
 
+	// ErrHistoryLocked is what HistoryErr and SaveHistory wrap when another
+	// session held the lock of the history file for longer than rline
+	// waits, about a second (D157). A line that ReadLine read still went
+	// into the file then, and a full write of the file waits for the next
+	// save.
+	ErrHistoryLocked Error = "history locked"
+
 	// errNotATerminal is returned when the file descriptor a Session was
 	// given is not a terminal, which is how a program reading a pipe or a
 	// file ends up reading plain lines with no editing.
@@ -216,11 +223,23 @@ const (
 	// usually 0644 and readable by everyone on the machine. This is the
 	// mode being chosen rather than inherited.
 	//
-	// The umask still applies, and it can only narrow this. An existing
-	// file keeps the mode it has, because a mode is only used when a file
-	// is created. Use WithHistoryFileMode to widen or narrow it.
+	// A new file gets the mode, and so does a file that rline writes in
+	// full, at SaveHistory or when it cuts the file to its limit, whatever
+	// the umask, as bash 5.3 made its file 0600 under a umask of 000 and at
+	// history -w. A line appended to a file that is there keeps the mode of
+	// the file, as bash kept 0644 (D157). On Windows, where the mode sets
+	// only the read-only attribute, a mode that gives nothing to the group
+	// and to others, as this one, gets a protected access control list
+	// that allows the user, SYSTEM and Administrators. Use
+	// WithHistoryFileMode to widen or narrow it.
 	DefaultHistoryFileMode fs.FileMode = 0o600
 )
+
+// fileLimitOfList is the limit of the history file in the config when the
+// program gives none: the limit of the list, as HISTFILESIZE is HISTSIZE by
+// default in bash (D159). WithHistoryFileLimit never gives it, because it
+// holds a limit at zero or more.
+const fileLimitOfList = -1
 
 // defaultStyles are the styles that markup can use without defining them. The
 // names starting with "ic-" are the editor's own.
@@ -318,6 +337,9 @@ type config struct {
 	completer   Completer
 	cont        func(string) bool
 
+	// hinter gives a hint at the end of the line (D157).
+	hinter Hinter
+
 	// rowPrompt gives the prompt of each row after a newline (D96).
 	rowPrompt func(string) string
 
@@ -402,6 +424,8 @@ const (
 	setCompleter
 	// setHighlighter is the highlighter.
 	setHighlighter
+	// setHinter is the hinter of WithHinter and WithHistoryHint.
+	setHinter
 )
 
 // option returns an Option called name that New takes and Set refuses.
@@ -440,6 +464,12 @@ func WithStdout(stdout io.Writer) Option {
 // order with respect to the output, because the terminal is flushed before
 // each one. Writing to os.Stderr directly does not, and the two streams then
 // interleave however the operating system happens to buffer them.
+//
+// The audible bell goes to stderr too, as readline writes it to standard
+// error (D153). A program that gives WithTerminal a Terminal can give it here
+// as well, so that the bell reaches the Terminal. rline then writes a
+// carriage return in front of each newline of the errors, as it does for the
+// draw (D152).
 func WithStderr(stderr io.Writer) Option {
 	return option("WithStderr", func(c *config) { c.stderr = stderr })
 }
@@ -492,6 +522,12 @@ func WithPrompt(marker, continuation string) Option {
 // xterm.js in a web page under GOOS=js, or a test (D79). The Session edits
 // lines on it whatever $TERM says, takes no terminfo entry, and reads it as
 // UTF-8. WithStdin and WithStdout are not used when it is set.
+//
+// rline writes a carriage return in front of each newline that it writes to
+// terminal, as a terminal of Unix does with the output of a program, so
+// terminal writes what it gets as it is (D152). The bell goes to the writer
+// of WithStderr, and not to terminal, unless WithStderr is given terminal
+// too (D153).
 func WithTerminal(terminal Terminal) Option {
 	return option("WithTerminal", func(c *config) { c.terminal = terminal })
 }
@@ -516,8 +552,13 @@ func WithHistoryFile(name string) Option {
 // WithHistoryFileMode sets the permission a history file is created with,
 // rather than DefaultHistoryFileMode.
 //
-// The umask still applies and can only narrow it, and an existing file keeps
-// the mode it already has.
+// A new file gets the mode, and so does a file that rline writes in full,
+// at SaveHistory or when it cuts the file to its limit, whatever the umask,
+// as bash does. A line appended to a file that is there keeps the mode of
+// the file (D157). On Windows, a mode that gives nothing to the group and
+// to others, such as 0600, gets a protected access control list that allows
+// the user, SYSTEM and Administrators, on a new file and on each file that
+// rline writes in full. A wider mode keeps the list of the folder.
 func WithHistoryFileMode(historyFileMode fs.FileMode) Option {
 	return settableOption("WithHistoryFileMode", setHistory, func(c *config) { c.historyFileMode = historyFileMode })
 }
@@ -530,14 +571,18 @@ func WithHistoryLimit(historyLimit int) Option {
 	return settableOption("WithHistoryLimit", setHistory, func(c *config) { c.historyLimit = max(historyLimit, 0) })
 }
 
-// WithHistoryFileLimit writes at most the newest n entries to the history
-// file, as HISTFILESIZE does in bash. A limit of zero or less writes an empty
-// file. NoHistoryLimit, the default, writes every entry that the history
-// holds (D99).
+// WithHistoryFileLimit keeps at most the newest n entries in the history
+// file, as HISTFILESIZE does in bash. ReadLine appends each line to the
+// file, and when the file then holds more than n entries, it writes the
+// file again with its newest n, the lines of other sessions among them.
+// SaveHistory writes at most the newest n entries of the history. A limit
+// of zero or less keeps the file empty. NoHistoryLimit lets the file grow
+// without end, as a negative HISTFILESIZE does (D99, D159).
 //
-// The file never holds more than the history, because rline writes the file
-// from the history. A limit above the one of WithHistoryLimit changes
-// nothing.
+// Without this option the file holds as many entries as the history can:
+// the limit of WithHistoryLimit, as HISTFILESIZE is HISTSIZE by default in
+// bash. The file can hold more entries than the history, because other
+// sessions append to it too.
 func WithHistoryFileLimit(historyFileLimit int) Option {
 	return settableOption("WithHistoryFileLimit", setHistory, func(c *config) { c.historyFileLimit = max(historyFileLimit, 0) })
 }
@@ -584,9 +629,9 @@ func WithHistoryDuplicates(historyDuplicates bool) Option {
 // ReadLine adds each line of two characters or more (D72), and with
 // WithHistoryControl each line that is not empty (D103).
 //
-// ReadLine still writes the history file after each line, so a line that the
-// program adds is in the file after the next line is read, or after
-// SaveHistory.
+// ReadLine still appends to the history file after each line the entries
+// that went in since the last write, so a line that the program adds is in
+// the file after the next line is read, or after SaveHistory (D159).
 func WithManualHistory(manualHistory bool) Option {
 	return settableOption("WithManualHistory", setHistory, func(c *config) { c.manualHistory = manualHistory })
 }
@@ -813,6 +858,33 @@ func WithAutoTab(autoTab bool) Option {
 	return option("WithAutoTab", func(c *config) { c.autoTab = autoTab })
 }
 
+// WithHinter shows the hint that hinter gives after the cursor, in the style
+// rline-hint, when the cursor is at the end of the line and no completion
+// hint shows. At the end of the line, forward-char and end-of-line, which
+// Right, C-f, End and C-e run, take all of the hint, and forward-word, which
+// M-f runs, takes one word of it, as in fish. Elsewhere the keys do what
+// they do. Hinter says when rline asks for a hint. A nil hinter shows none,
+// which is the default. Set takes this option (D157).
+//
+// WithHints turns the completion hint on and off, and not this one.
+func WithHinter(hinter Hinter) Option {
+	return settableOption("WithHinter", setHinter, func(c *config) { c.hinter = hinter })
+}
+
+// WithHistoryHint shows the rest of the newest entry of the history that
+// starts with the line, as fish suggests it. WithHistoryHint(true) is
+// WithHinter(HistoryHint), and WithHistoryHint(false) is WithHinter(nil),
+// so the last of the two options wins. It is off by default, so that a
+// program and what it draws do not change. Set takes this option (D157).
+func WithHistoryHint(historyHint bool) Option {
+	return settableOption("WithHistoryHint", setHinter, func(c *config) {
+		c.hinter = nil
+		if historyHint {
+			c.hinter = HistoryHint
+		}
+	})
+}
+
 // WithHintDelay waits d before showing a hint. Zero shows it at once.
 func WithHintDelay(hintDelay time.Duration) Option {
 	return option("WithHintDelay", func(c *config) { c.hintDelay = hintDelay })
@@ -876,7 +948,7 @@ func New(opts ...Option) (*Prompt, error) {
 		promptMarker:     DefaultPromptMarker,
 		cpromptMarker:    DefaultPromptMarker,
 		historyLimit:     DefaultHistoryEntries,
-		historyFileLimit: NoHistoryLimit,
+		historyFileLimit: fileLimitOfList,
 		hintDelay:        DefaultHintDelay,
 		color:            true,
 		beep:             true,
@@ -916,6 +988,11 @@ func New(opts ...Option) (*Prompt, error) {
 	if errOut == nil {
 		errOut = os.Stderr
 	}
+	if c.terminal != nil && sameWriter(errOut, c.terminal) {
+		// The errors go to the Terminal, so they get a carriage return in
+		// front of each newline too (D152).
+		errOut = crlfWriter{w: errOut}
+	}
 	r := &Session{plain: bufio.NewReader(in), stderr: errOut}
 	if f, ok := c.stdout.(*os.File); ok {
 		r.out = f
@@ -942,9 +1019,16 @@ func New(opts ...Option) (*Prompt, error) {
 	// output, not of the log.
 	var sl *sessionLog
 	out := c.stdout
+	if c.terminal != nil {
+		// A terminal of Unix writes a carriage return in front of each
+		// newline of the output, and rline does that for a Terminal (D152).
+		out = crlfWriter{w: c.terminal}
+	}
 	if c.logger != nil {
+		// The log records what rline writes, as it does on a real
+		// terminal, before the carriage returns of a Terminal.
 		sl = &sessionLog{l: slog.New(c.logger)}
-		out = logWriter{w: c.stdout, logger: sl}
+		out = logWriter{w: out, logger: sl}
 		if ttyErr == nil {
 			t.src = logReader{src: t.src, logger: sl}
 		}
@@ -972,6 +1056,9 @@ func New(opts ...Option) (*Prompt, error) {
 		PassThrough: !writesToTerminal(c.stdout),
 		Quiet:       !r.canEdit || kind == termDumb,
 	})
+	// The bell goes where the program's errors go, as readline writes it to
+	// standard error (D153).
+	tm.stderr = errOut
 	if c.terminal != nil && tm.color {
 		// The host says which colors it shows, and not $COLORTERM (D79).
 		tm.palette = hostPalette(c.terminal)
@@ -1014,11 +1101,14 @@ func New(opts ...Option) (*Prompt, error) {
 		manualInterruptNewline: c.manualInterruptNewline,
 		manualHistory:          c.manualHistory,
 		noWrapMark:             !c.wrapMark,
+		noReflow:               !hostReflows(c.terminal),
+		sumCodePoints:          hostSumsCodePoints(c.terminal),
 		commands:               c.commands,
 		appName:                c.appName,
 		beep:                   c.beep,
 		completePreview:        true,
 		hintDelay:              c.hintDelay,
+		hinter:                 c.hinter,
 	}
 	r.env.viMode = c.viMode
 	// A Windows console draws escape sequences as text until it is told to
@@ -1599,6 +1689,8 @@ func (s *Session) SetHighlighter(h Highlighter) {
 //   - WithPrompt, which does what SetPrompt does.
 //   - WithCompleter, which does what SetCompleter does.
 //   - WithHighlighter, which does what SetHighlighter does.
+//   - WithHinter and WithHistoryHint, which change the hint at the end of
+//     the line from the next key that is typed (D157).
 //
 // A lower history limit drops the oldest entries that do not fit, as New
 // drops them from a file that holds more, and as bash drops them when
@@ -1610,8 +1702,9 @@ func (s *Session) SetHighlighter(h Highlighter) {
 // nothing. HistoryErr says whether a read worked.
 //
 // The file limit, the control, the filter and the file mode apply from the
-// next line that goes in, or from the next save. ReadLine saves after each
-// line, and SaveHistory saves at once. bash cuts the file at once when
+// next line that goes in, or from the next write of the file. ReadLine
+// appends to the file after each line, and cuts it when it passed its limit,
+// and SaveHistory writes it at once. bash cuts the file at once when
 // HISTFILESIZE changes, and docs/PORT.md lists this departure. The control
 // and the filter do not take out an entry that is in the history already.
 //
@@ -1672,21 +1765,24 @@ func (s *Session) Set(opts ...Option) error {
 		ev.highlighter = c.highlighter
 		ev.highlighted = highlighted{}
 	}
+	if parts&setHinter != 0 {
+		ev.hinter = c.hinter
+	}
 	return nil
 }
 
 // settings returns a config that holds the settings of the history in ev,
 // so that an option that reads a setting, such as WithHistory, reads the one
 // in place, and so that Set gives the history back what no option changed
-// (D141). The prompt, the completer and the highlighter are not here,
-// because the one option that changes each sets all of it.
+// (D141). The prompt, the completer, the highlighter and the hinter are not
+// here, because the one option that changes each sets all of it.
 func (ev *env) settings() *config {
 	h := ev.history
 	c := &config{
 		historyFile:         h.name,
 		historyFileMode:     h.mode,
 		historyLimit:        h.max,
-		historyFileLimit:    NoHistoryLimit,
+		historyFileLimit:    fileLimitOfList,
 		historyDuplicates:   h.allowDuplicates,
 		manualHistory:       ev.manualHistory,
 		historyControl:      h.control,
@@ -1729,11 +1825,13 @@ func (s *Session) Palette() ansi.Palette {
 }
 
 // LoadHistory reads the history back from its file, throwing away what is
-// held.
+// held, as history -c and history -r do in bash. An entry that went into the
+// history and is not in the file yet goes too.
 //
 // New does this already. This is for a program that wants what another
-// process has written since, or that has changed the file with
-// SetHistoryFile.
+// process has appended since, or that has changed the file with
+// SetHistoryFile. A Session does not read what other sessions append, as
+// bash does not (D159).
 //
 // It takes no file name, and SaveHistory takes none either: which file the
 // history lives in is one setting, not two arguments that could disagree.
@@ -1800,10 +1898,14 @@ func (s *Session) AddHistory(entry string) {
 //
 // It removes whatever is newest, so call it before reading another line.
 //
-// It changes the list rather than the file. ReadLine writes the file after
-// every line it returns, so by the time a caller decides a line was not
-// worth keeping, the file already holds it. Call SaveHistory afterwards to
-// write the shorter list, which is what the example does before it leaves.
+// It changes the list rather than the file. ReadLine appends to the file
+// after every line it returns, so by the time a caller decides a line was
+// not worth keeping, the file already holds it. Call SaveHistory afterwards
+// to write the shorter list over the file, which is what the example does
+// before it leaves. That also takes away what other sessions appended since
+// the file was read, as history -w does in bash. A program that does not
+// want a line in the history reads it with WithManualHistory, and adds
+// nothing (D159).
 func (s *Session) RemoveLastHistory() {
 	if s.env == nil || s.env.history == nil {
 		return
@@ -1812,7 +1914,8 @@ func (s *Session) RemoveLastHistory() {
 	s.env.historyChanged()
 }
 
-// ClearHistory empties the history.
+// ClearHistory empties the history. It leaves the file as it is, as
+// history -c does in bash. SaveHistory then writes an empty file.
 func (s *Session) ClearHistory() {
 	if s.env == nil {
 		return
@@ -1821,7 +1924,15 @@ func (s *Session) ClearHistory() {
 	s.env.historyChanged()
 }
 
-// SaveHistory writes the history to the file it was given, if it was given one.
+// SaveHistory writes the history over the file it was given, if it was given
+// one, as history -w does in bash: the newest entries, up to the limit of
+// WithHistoryFileLimit. It takes away the lines that other sessions
+// appended to the file. It takes the lock of the file first, and when
+// another session holds it for longer than about a second, it writes
+// nothing and returns an error that wraps ErrHistoryLocked (D159).
+//
+// ReadLine does not call it: it appends each line to the file, as
+// history -a does.
 func (s *Session) SaveHistory() error {
 	if s.env == nil {
 		return nil
@@ -1835,8 +1946,8 @@ func (s *Session) SaveHistory() error {
 // HistoryErr returns what went wrong the last time the history file was read
 // or written, or nil when that worked (D67).
 //
-// New reads the file, and ReadLine writes it after every line, and neither
-// can return an error for it: New still returns a Session that can read lines,
+// New reads the file, and ReadLine appends to it after every line, and
+// neither can return an error for it: New still returns a Session that can read lines,
 // and ReadLine still has a line to return. A program asks here, after New and
 // after each line, and tells the user that the history is not being saved.
 // LoadHistory and SaveHistory return the same error.

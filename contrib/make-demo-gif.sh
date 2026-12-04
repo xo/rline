@@ -56,9 +56,11 @@ d=open(sys.argv[1],'rb').read()
 w,h=struct.unpack('>II', d[16:24]); print(w,h)" "$shot")
 
 # Only the rows that hold anything are kept: a terminal with half of it blank
-# under the prompt makes a poor picture. Twelve rows of the twenty-four hold
-# the banner, the four rows of the statement, the completion menu below them
-# and the line the example prints when the statement runs.
+# under the prompt makes a poor picture. Twelve rows of the twenty-four are
+# kept. The banner takes four rows and the statement four. The completion menu
+# opens below the first row of the statement. When the statement runs, the
+# example prints one row and the next prompt takes one more. Two blank rows
+# stay under the prompt.
 w=$ww
 h=$(( wh * 12 / 24 ))
 x=$(( (1920 - ww) / 2 ))

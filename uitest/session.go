@@ -58,6 +58,14 @@ type Session struct {
 	// directory of the run. It returns more of the program's environment.
 	Setup func(home string) ([]string, error)
 
+	// Hints turns on the hints of the SQL example, for a session that is
+	// about hints. The other sessions run with the hints off, because a key
+	// of a word that comes more than DefaultHintDelay after the key before
+	// it draws a hint in the middle of the word, and the harness cannot say
+	// why a key comes late. A session with Hints waits hintSettle after each
+	// step, and the example waits hintDelay before it draws a hint.
+	Hints bool
+
 	// Inputrc holds the lines of the inputrc file that the program reads.
 	// The file is written for every run, and INPUTRC names it, so that
 	// bash and the bash example never read /etc/inputrc. The SQL example
@@ -134,10 +142,10 @@ const (
 	// it — a hint in the blessed log, the next keystroke in its place on the
 	// rerun.
 	//
-	// So this is comfortably past that delay rather than equal to it. It
-	// also has to clear the emulator's own frame, because a screenshot taken
-	// mid-frame is a flake nobody will reproduce. Anything that changes
-	// DefaultHintDelay has to change this with it.
+	// Now the hints are off in each session that is not about hints, and a
+	// session about hints waits hintSettle after each step. This must still
+	// clear the emulator's own frame, because a screenshot taken mid-frame
+	// is a flake nobody will reproduce.
 	DefaultQuiet = 900 * time.Millisecond
 
 	// DefaultStart is how long to wait for the terminal to open and the
@@ -151,20 +159,29 @@ const (
 	Cols = 80
 	Rows = 24
 
-	// hintSettle is the wait after a step in a session that is about hints
-	// or completion.
+	// hintDelay is how long the SQL example waits before it draws a hint,
+	// in a session about hints. It is set with the example's -hint-delay.
+	//
+	// It is well past DefaultHintDelay, which is 400ms. The keys of one step
+	// are 12ms apart, but on 2026-12-03 about one log in fifty had a key
+	// that came more than 400ms after the key before it, and the hint was
+	// then drawn in the middle of the word.
+	hintDelay = 1500 * time.Millisecond
+
+	// hintSettle is the wait after each step of a session that is about
+	// hints, and after the steps of the session about the completion menu.
 	//
 	// Those are the one thing here that quiescence cannot time. The hint is
-	// drawn after rline's own delay of no typing — DefaultHintDelay, 400ms —
-	// so the log goes quiet *before* the hint appears, and a step that waits
-	// only for quiet sends its next key into the gap. That is not
-	// theoretical: a completion session flaked once in three runs, Tab
-	// arriving while the hint was still pending and completing nothing.
+	// drawn after hintDelay of no typing, so the log goes quiet *before* the
+	// hint appears, and a step that waits only for that quiet sends its next
+	// key into the gap. That is not theoretical: a completion session flaked
+	// once in three runs, Tab arriving while the hint was still pending and
+	// completing nothing.
 	//
-	// So these steps wait a fixed time that comfortably clears the delay
-	// rather than waiting for the log. Anything here that changes
-	// DefaultHintDelay has to change this with it.
-	hintSettle = 1500 * time.Millisecond
+	// So these steps wait for a quiet that comfortably clears hintDelay. The
+	// wait starts again when the hint is drawn. Anything that changes
+	// hintDelay changes this with it.
+	hintSettle = hintDelay + time.Second
 )
 
 // sessions are the scripted runs. Keep each one small and about one thing:
@@ -176,28 +193,34 @@ var sessions = slices.Concat([]Session{
 		// is why it is paced rather than terse: it has to be watchable at
 		// normal speed by somebody who has never seen the library.
 		//
-		// Tab offers the rest of a word as dimmed text ahead of the cursor
-		// rather than opening a menu, and End takes it. Typing over the
-		// offer instead leaves the hint showing, and a Return while one is
-		// showing is taken as accepting it rather than as ending the row,
-		// which is how the first version of this session ended up on one
-		// line with no continuation rows at all.
+		// The keys are readline's (D44). Up and Down walk the history, and
+		// Home and End go to the start and the end of the whole statement,
+		// so no key moves straight up or down a row. Left and Right cross
+		// the newline at the end of a row, and so do the word keys, so
+		// Ctrl-Left goes back up into the row above one word at a time.
+		//
+		// The hints are off, as in every session that is not about hints.
+		// Tab fills in the only word that fits.
 		Name:  "demo",
-		About: "The README recording: completion, highlighting as each word lands, a statement continued over rows, and moving back up into one.",
+		About: "The README recording: completion, highlighting as each word lands, a statement continued over rows, and moving back up into one with Ctrl-Left.",
 		Keys: []Step{
 			Step{Text: "sel", Wait: 500 * time.Millisecond},
 			Step{Key: "Tab", Wait: 900 * time.Millisecond},
-			Step{Key: "End", Wait: 600 * time.Millisecond},
 			Step{Text: " name, email", Wait: 800 * time.Millisecond},
 			Press("Return"),
 			Step{Text: "from users", Wait: 800 * time.Millisecond},
 			Press("Return"),
 			Step{Text: "where active = true", Wait: 900 * time.Millisecond},
-			Step{Key: "Up", Wait: 600 * time.Millisecond},
+			// Back over true, active and where, and then up into the row
+			// above, at the start of users.
+			Step{Key: "ctrl+Left", Wait: 500 * time.Millisecond},
+			Step{Key: "ctrl+Left", Wait: 500 * time.Millisecond},
+			Step{Key: "ctrl+Left", Wait: 500 * time.Millisecond},
+			Step{Key: "ctrl+Left", Wait: 600 * time.Millisecond},
+			// Home goes to the start of the first row, and End to the end
+			// of the last.
 			Step{Key: "Home", Wait: 500 * time.Millisecond},
 			Step{Key: "End", Wait: 500 * time.Millisecond},
-			Step{Key: "Down", Wait: 500 * time.Millisecond},
-			Step{Key: "End", Wait: 400 * time.Millisecond},
 			Step{Text: ";", Wait: 800 * time.Millisecond},
 			Press("Return"),
 		},
@@ -210,7 +233,7 @@ var sessions = slices.Concat([]Session{
 			// One answer: Tab fills in the word.
 			Step{Text: "sel", Wait: 500 * time.Millisecond},
 			Step{Key: "Tab", Wait: 900 * time.Millisecond},
-			Step{Text: " name, ", Wait: 600 * time.Millisecond},
+			Step{Text: " tag, ", Wait: 600 * time.Millisecond},
 			// Several answers: Tab opens the menu, which stays long enough to
 			// read. Typing on closes it and narrows the word to one answer,
 			// which the next Tab fills in. The session completion picks from
@@ -219,17 +242,21 @@ var sessions = slices.Concat([]Session{
 			Step{Key: "Tab", Wait: 2200 * time.Millisecond},
 			Step{Text: "u", Wait: 600 * time.Millisecond},
 			Step{Key: "Tab", Wait: 900 * time.Millisecond},
-			// The pair closes itself, so only the star is typed inside it.
+			// The pair closes itself, so only the star is typed inside it,
+			// and End moves past the closing parenthesis.
 			Step{Text: "(*", Wait: 400 * time.Millisecond},
-			Step{Key: "End", Wait: 400 * time.Millisecond},
-			Step{Text: " as total", Wait: 800 * time.Millisecond},
+			Step{Key: "End", Wait: 800 * time.Millisecond},
 			// Each row after the first is indented by the same two spaces.
+			// The example prints the statement on one line, with its rows
+			// joined by spaces, after "ran 4 line(s): ". The statement is
+			// short, so that this line takes 79 columns and does not wrap
+			// in the 80 columns of the terminal.
 			Press("Return"),
-			Step{Text: "  from users", Wait: 800 * time.Millisecond},
+			Step{Text: "  from posts", Wait: 800 * time.Millisecond},
 			Press("Return"),
-			Step{Text: "  where active = true and age > 21 -- adults", Wait: 900 * time.Millisecond},
+			Step{Text: "  where id > 9", Wait: 900 * time.Millisecond},
 			Press("Return"),
-			Step{Text: "  group by name;", Wait: 900 * time.Millisecond},
+			Step{Text: "  group by tag;", Wait: 900 * time.Millisecond},
 			// The statement runs, and the recording stays long enough to show
 			// what the example prints and the next prompt.
 			Step{Key: "Return", Wait: 2500 * time.Millisecond},
@@ -293,22 +320,33 @@ var sessions = slices.Concat([]Session{
 		},
 	},
 	{
+		// The keys are readline's (D44). Up and Down walk the history, and
+		// Home and End go to the start and the end of the whole statement.
+		// Left crosses the newline at the start of a row to the end of the
+		// row above, and Ctrl-Left and Ctrl-Right cross it a word at a time.
 		Name:  "multiline-edit",
-		About: "Going back up into an earlier row and changing it. The editor has to repaint rows it had finished with, and put the cursor back on a row that is not the last one.",
+		About: "Going back up into an earlier row with Left and Ctrl-Left and changing it, and down again with Ctrl-Right and End. The editor has to repaint rows it had finished with, and put the cursor back on a row that is not the last one.",
 		Keys: []Step{
 			Typing("select"),
 			Press("Return"),
 			Typing("  alpha,"),
 			Press("Return"),
 			Typing("  beta"),
-			Press("Up"),
-			Press("End"),
+			// To the start of beta, back over the indent, and over the
+			// newline to the end of the second row.
+			Press("ctrl+Left"),
+			Press("Left"), Press("Left"), Press("Left"),
+			// The comma goes, and the second row becomes "  alphaA,".
 			Press("BackSpace"),
 			Typing("A,"),
-			Press("Up"),
-			Press("Home"),
-			Press("Down"),
-			Press("Down"),
+			// Up to the start of select on the first row, a word at a
+			// time.
+			Press("ctrl+Left"),
+			Press("ctrl+Left"),
+			// Down to the end of select, then to the end of alphaA on the
+			// second row, and End goes to the end of the third.
+			Press("ctrl+Right"),
+			Press("ctrl+Right"),
 			Press("End"),
 		},
 	},
@@ -353,6 +391,11 @@ var sessions = slices.Concat([]Session{
 			Typing("  zeta"),
 			Resize(45, 24),
 			Resize(80, 18),
+			// Two keys after the resizes. The keys are readline's (D44), so
+			// Up walks the history and does not move to the row above. The
+			// history of the run is empty, so Up changes nothing and draws
+			// nothing. End goes to the end of the whole statement, where the
+			// cursor already is.
 			Press("Up"),
 			Press("End"),
 		},
@@ -411,18 +454,21 @@ var sessions = slices.Concat([]Session{
 	},
 	{
 		Name:  "hints",
-		About: "The hint that appears on its own after a pause, without Tab. It is drawn after DefaultHintDelay of no typing, so this session waits longer than that and then types through it.",
+		About: "The hint that appears on its own after a pause, without Tab. It is drawn after hintDelay of no typing, so this session waits longer than that and then types through it.",
+		Hints: true,
+		Quiet: hintSettle,
 		Keys: []Step{
-			// Longer than DefaultHintDelay, which is 400ms, so the hint has
-			// time to be drawn. A shorter wait here would pass while testing
-			// nothing, which is the failure this whole repository keeps
-			// finding, so the wait is deliberate rather than inherited.
+			// Longer than hintDelay, so the hint has time to be drawn. A
+			// shorter wait here would pass while testing nothing, which is
+			// the failure this whole repository keeps finding, so the wait
+			// is deliberate rather than inherited.
 			Step{Text: "whe", Wait: hintSettle},
 			// Typing on leaves the hint behind and redraws from the cursor:
 			// what is on screen has to be the typed text and not the hint
 			// that was covering that column a moment ago.
 			Step{Text: "n", Wait: hintSettle},
-			// Backspacing back to the prefix brings the hint again.
+			// Backspacing back to the prefix does not bring the hint again,
+			// because only a typed character brings a hint.
 			Step{Key: "BackSpace", Wait: hintSettle},
 			// And a space ends the word, so there is nothing left to hint.
 			Step{Text: " ", Wait: hintSettle},
@@ -430,26 +476,31 @@ var sessions = slices.Concat([]Session{
 	},
 	{
 		Name:  "hints-arrows",
-		About: "A hint against left and right movement on one line. The completer refuses while the cursor is inside a word, so the hint has to go when the cursor steps back into one and return when it steps out.",
+		About: "A hint against left and right movement on one line. The hint has to go when the cursor moves, and it does not come back when the cursor steps out of the word again, because only a typed character brings a hint.",
+		Hints: true,
+		Quiet: hintSettle,
 		Keys: []Step{
 			// A prefix with a hint waiting on it.
 			Step{Text: "sele", Wait: hintSettle},
-			// Left puts the cursor inside the word. example's completer
-			// returns nothing when the byte under the cursor is a word byte,
-			// because completing there would give "seleect", so the hint has
-			// to disappear rather than sit in a column the cursor no longer
-			// owns.
+			// Left puts the cursor inside the word. A key that moves takes
+			// the hint away, so it must not stay in a column the cursor no
+			// longer owns. The example's completer also offers nothing while
+			// the cursor is on a word byte, because completing there would
+			// give "seleect".
 			Step{Key: "Left", Wait: hintSettle},
 			Step{Key: "Left", Wait: hintSettle},
-			// Back out to the end, where it is offered again.
+			// Back out to the end. Only a typed character brings a hint, so
+			// none is drawn here, and Right moves, because no hint is shown
+			// for it to take.
 			Step{Key: "Right", Wait: hintSettle},
 			Step{Key: "Right", Wait: hintSettle},
-			// Home and End are the same question asked in one step rather
-			// than two, and Home has the cursor on a word byte as well.
+			// Home and End move in one step rather than two, and draw no
+			// hint either.
 			Step{Key: "Home", Wait: hintSettle},
 			Step{Key: "End", Wait: hintSettle},
 			// A second word, so the line has one hinted word and one behind
 			// it: what is drawn has to be about the word the cursor is in.
+			// Home takes its hint away, and End does not bring it back.
 			Step{Text: " fro", Wait: hintSettle},
 			Step{Key: "Home", Wait: hintSettle},
 			Step{Key: "End", Wait: hintSettle},
@@ -457,32 +508,52 @@ var sessions = slices.Concat([]Session{
 	},
 	{
 		Name:  "hints-multiline",
-		About: "Hints on a statement spread over rows, and moving between those rows with up and down. The hint has to be drawn on the row the cursor is on rather than the last one, and moving away has to take it with it.",
+		About: "Hints on a statement spread over rows, and moving between those rows with Left, Right and the word keys. A hint typed on an earlier row has to be drawn on that row rather than the last one, and moving away has to take it with it.",
+		Hints: true,
+		Quiet: hintSettle,
+		// The keys are readline's (D44). Up and Down walk the history, and
+		// Home and End go to the start and the end of the whole statement.
+		// Left crosses the newline at the start of a row to the end of the
+		// row above, and Ctrl-Left and Ctrl-Right cross it a word at a time.
+		// Right crosses it too, but while a hint is shown, Right takes the
+		// hint instead.
+		//
+		// Only a typed character brings a hint. A key that moves the cursor
+		// takes the hint away and brings none.
 		Keys: []Step{
 			// First row, ending on a word that has a hint.
 			Step{Text: "select name whe", Wait: hintSettle},
-			// Enter continues rather than submits: no semicolon yet. A hint
-			// is showing, and accepting it is what Return does while one is,
-			// so this row ends as "where" rather than "whe".
+			// Enter continues rather than submits: no semicolon yet. It
+			// does not take the hint, so this row ends as "whe".
 			Press("Return"),
-			// Second row, also ending mid-word.
+			// Second row, also ending on a word that has a hint.
 			Step{Text: "fro", Wait: hintSettle},
-			// Up moves to the first row. The hint belonged to the second,
-			// and what is drawn now has to be about where the cursor is.
-			Step{Key: "Up", Wait: hintSettle},
-			Step{Key: "End", Wait: hintSettle},
-			// Back down to the row that was being typed.
-			Step{Key: "Down", Wait: hintSettle},
+			// To the start of fro, which takes the hint away, and over the
+			// newline to the end of the first row.
+			Step{Key: "ctrl+Left", Wait: hintSettle},
+			Step{Key: "Left", Wait: hintSettle},
+			// A character typed there brings a hint on the first row, which
+			// is not the last one, and Right takes it: the row becomes
+			// "select name where".
+			Step{Text: "r", Wait: hintSettle},
+			Step{Key: "Right", Wait: hintSettle},
+			// End goes to the end of the statement, after fro.
 			Step{Key: "End", Wait: hintSettle},
 			// A third row, so there is one above and one below the cursor
 			// when it moves again.
 			Press("Return"),
 			Step{Text: "whe", Wait: hintSettle},
-			Step{Key: "Up", Wait: hintSettle},
-			Step{Key: "Up", Wait: hintSettle},
-			Step{Key: "Down", Wait: hintSettle},
-			Step{Key: "Down", Wait: hintSettle},
-			Step{Key: "End", Wait: hintSettle},
+			// Up to the end of the second row, and then of the first, a
+			// word and a newline at a time. The hint goes with the first
+			// key.
+			Step{Key: "ctrl+Left", Wait: hintSettle},
+			Step{Key: "Left", Wait: hintSettle},
+			Step{Key: "ctrl+Left", Wait: hintSettle},
+			Step{Key: "Left", Wait: hintSettle},
+			// Down to the end of fro on the second row, and then of whe on
+			// the third.
+			Step{Key: "ctrl+Right", Wait: hintSettle},
+			Step{Key: "ctrl+Right", Wait: hintSettle},
 		},
 	},
 	{

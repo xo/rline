@@ -11,6 +11,7 @@ import (
 	"fmt"
 	"io"
 	"io/fs"
+	"iter"
 	"os"
 	"path/filepath"
 	"slices"
@@ -68,9 +69,15 @@ type history struct {
 
 	// fileLimited says that the file holds at most the newest fileMax
 	// entries, as HISTFILESIZE says in bash (D99). Without it the file
-	// holds every entry of the list.
+	// holds as many entries as the list can, as HISTFILESIZE is HISTSIZE by
+	// default (D159).
 	fileLimited bool
 	fileMax     int
+
+	// unsaved is how many of the newest entries are not in the file yet.
+	// sync appends them, as history -a appends the lines of the session
+	// (D159).
+	unsaved int
 
 	// err is what went wrong the last time the file was read or written,
 	// and nil when that worked.
@@ -106,7 +113,7 @@ const (
 func (h *history) configure(c *config) {
 	h.mode = c.historyFileMode
 	h.allowDuplicates = c.historyDuplicates
-	h.fileLimited, h.fileMax = c.historyFileLimit != NoHistoryLimit, c.historyFileLimit
+	h.fileLimited, h.fileMax = c.historyFileLimit != fileLimitOfList, c.historyFileLimit
 	h.control, h.filter = c.historyControl, c.historyFilter
 	h.everyLine = c.historyControlGiven
 }
@@ -129,6 +136,7 @@ func (h *history) setLimit(n int) {
 		h.max = n
 		if len(h.entries) > n {
 			h.entries = slices.Delete(h.entries, 0, len(h.entries)-n)
+			h.unsaved = min(h.unsaved, n)
 		}
 	}
 }
@@ -150,6 +158,7 @@ func (h *history) enableDuplicates(enable bool) bool {
 // file the list is kept in.
 func (h *history) clear() {
 	h.entries = nil
+	h.unsaved = 0
 }
 
 // get returns the entry n back from the most recent one. get(0) is the last
@@ -174,10 +183,24 @@ func (h *history) all() []string {
 	return out
 }
 
+// newest returns the entries of the history, newest first, for a Hinter.
+func (h *history) newest() iter.Seq[string] {
+	return func(yield func(string) bool) {
+		for i := len(h.entries) - 1; i >= 0; i-- {
+			if !yield(h.entries[i]) {
+				return
+			}
+		}
+	}
+}
+
 // deleteAt removes the entry at idx, counting from the oldest.
 func (h *history) deleteAt(idx int) {
 	if idx < 0 || idx >= len(h.entries) {
 		return
+	}
+	if idx >= len(h.entries)-h.unsaved {
+		h.unsaved--
 	}
 	h.entries = append(h.entries[:idx], h.entries[idx+1:]...)
 }
@@ -221,12 +244,20 @@ func (h *history) insert(entry string, erase bool) bool {
 		// only the first went. The port removes them all (D68). Reaching it
 		// needs duplicates already in the list, which only happens when they
 		// were allowed earlier or came from the file.
-		h.entries = slices.DeleteFunc(h.entries, func(e string) bool { return e == entry })
+		//
+		// A copy that is in the file already stays in it until the file is
+		// written in full, because an append only adds (D159).
+		for i := len(h.entries) - 1; i >= 0; i-- {
+			if h.entries[i] == entry {
+				h.deleteAt(i)
+			}
+		}
 	}
 	if len(h.entries) == h.max {
 		h.deleteAt(0)
 	}
 	h.entries = append(h.entries, entry)
+	h.unsaved++
 	return true
 }
 
@@ -244,6 +275,7 @@ func (h *history) removeLastN(n int) {
 	}
 	n = min(n, len(h.entries))
 	h.entries = h.entries[:len(h.entries)-n]
+	h.unsaved = max(h.unsaved-n, 0)
 }
 
 // removeLast removes the most recent entry.
@@ -298,6 +330,8 @@ func (h *history) loadFrom(name string, maxEntries int) error {
 	}
 	h.max = maxEntries
 	h.err = h.load()
+	// What came from the file is in it.
+	h.unsaved = 0
 	return h.err
 }
 
@@ -336,19 +370,23 @@ func (h *history) load() error {
 	}
 }
 
-// save writes the list to its file, oldest first.
+// save writes the list over its file, oldest first, under the lock, as
+// history -w does in bash (D159). It takes away the lines that other
+// sessions appended to the file. The file holds the newest entries up to its
+// limit.
 //
-// A new file gets the mode that WithHistoryFileMode sets, 0600 by default, as
-// the C and readline make it owner only (D21). On Windows the mode sets only
-// the read-only attribute, so who can read the file depends on the access
-// control list of its directory. docs/PORT.md records that.
+// The file gets the mode that WithHistoryFileMode sets, 0600 by default, as
+// the C and readline make it owner only (D21). bash 5.3 gave a file of mode
+// 0644 the mode 0600 at history -w too. On Windows the mode sets only the
+// read-only attribute, so rline sets an access control list of its own when
+// the mode gives nothing to the group and to others (D157).
 func (h *history) save() error {
-	h.err = h.write()
+	h.err = h.writeAll()
 	return h.err
 }
 
-// write does the work of save.
-func (h *history) write() error {
+// writeAll does the work of save.
+func (h *history) writeAll() error {
 	if h.name == "" {
 		return nil
 	}
@@ -362,14 +400,201 @@ func (h *history) write() error {
 		// it — measured at fifty bytes becoming nineteen. This refuses
 		// instead, which is a departure and the reason for it. The port
 		// reads every line now (D67), so only a failure to read the file
-		// gets here.
+		// gets here. An append destroys nothing, and sync still makes one.
 		return fmt.Errorf("not saving the history file %s: it was not read in full, "+
 			"so saving would write over the part that was not read", h.name)
 	}
-	mode := h.mode
-	if mode == 0 {
-		mode = DefaultHistoryFileMode
+	unlock, err := lockHistory(h.name, h.fileMode())
+	if err != nil {
+		// Without the lock, another session can append between the write
+		// and the rename, and its lines would go. The write waits for the
+		// next save (D157).
+		return fmt.Errorf("writing the history file %s: %w", h.name, err)
 	}
+	defer unlock()
+	entries := h.entries
+	// The newest entries, as bash keeps the newest lines when it truncates
+	// the file to HISTFILESIZE (D99).
+	entries = entries[len(entries)-min(h.fileLimit(), len(entries)):]
+	if err := h.writeFile(entries); err != nil {
+		return err
+	}
+	h.unsaved = 0
+	return nil
+}
+
+// sync appends to the file the entries that went into the list since the
+// last write, under the lock, as history -a does in bash. ReadLine calls it
+// after each line (D159). When the file then holds more entries than its
+// limit, sync cuts it to its newest entries, as bash cuts the file to
+// HISTFILESIZE. A session does not read what other sessions append, as bash
+// does not; LoadHistory reads it.
+//
+// When the lock does not come within lockWait, the append still goes on, as
+// every append of bash does, and the cut waits for the next write. The error
+// says so (D157). An append that fails keeps the entries, and the next sync
+// tries them again. With nothing to append, sync does nothing and keeps the
+// error of the last read or write.
+func (h *history) sync() error {
+	if h.name == "" || h.unsaved == 0 {
+		return nil
+	}
+	h.err = h.appendNew()
+	return h.err
+}
+
+// appendNew does the work of sync.
+func (h *history) appendNew() error {
+	mode := h.fileMode()
+	unlock, lockErr := lockHistory(h.name, mode)
+	if lockErr == nil {
+		defer unlock()
+	}
+	if err := appendEntries(h.name, mode, h.entries[len(h.entries)-h.unsaved:]); err != nil {
+		return err
+	}
+	h.unsaved = 0
+	if lockErr != nil {
+		return fmt.Errorf("appending to the history file %s: %w", h.name, lockErr)
+	}
+	return h.cut()
+}
+
+// appendEntries appends entries to the file name, and makes the file with
+// mode when it is not there, as writeFile makes a new file. A file that is
+// there keeps its mode, as bash 5.3 kept the mode 0644 of a file that it
+// appended to.
+func appendEntries(name string, mode fs.FileMode, entries []string) error {
+	f, err := os.OpenFile(name, os.O_WRONLY|os.O_APPEND|os.O_CREATE|os.O_EXCL, mode.Perm())
+	switch {
+	case err == nil:
+		// A new file gets the mode before it holds anything.
+		if err := prepareFile(f, mode); err != nil {
+			_ = f.Close()
+			return fmt.Errorf("setting the mode of the history file %s: %w", name, err)
+		}
+	case errors.Is(err, fs.ErrExist):
+		f, err = os.OpenFile(name, os.O_WRONLY|os.O_APPEND, 0)
+		if err != nil {
+			return fmt.Errorf("opening the history file %s: %w", name, err)
+		}
+	default:
+		return fmt.Errorf("making the history file %s: %w", name, err)
+	}
+	if err := writeEntries(f, entries); err != nil {
+		_ = f.Close()
+		return fmt.Errorf("appending to the history file %s: %w", name, err)
+	}
+	if err := f.Close(); err != nil {
+		return fmt.Errorf("closing the history file %s: %w", name, err)
+	}
+	return nil
+}
+
+// cut writes the file again with its newest entries when it holds more than
+// its limit. It reads the file, and not the list, so that the lines of
+// every session stay, as bash keeps the newest lines of the file. The lock
+// must be held, so that no append comes between the read and the rename.
+// bash takes no lock, and lost lines there (docs/PORT.md).
+func (h *history) cut() error {
+	limit := h.fileLimit()
+	if limit == NoHistoryLimit {
+		return nil
+	}
+	// The file is closed before the rename, because Windows does not
+	// rename a file over one that is open.
+	entries, err := readEntries(h.name)
+	if err != nil {
+		return fmt.Errorf("cutting the history file %s: %w", h.name, err)
+	}
+	if len(entries) <= limit {
+		return nil
+	}
+	return h.writeFile(entries[len(entries)-limit:])
+}
+
+// readEntries returns every entry of the file name, oldest first, with
+// every copy of a line.
+func readEntries(name string) ([]string, error) {
+	f, err := os.Open(name)
+	if err != nil {
+		return nil, fmt.Errorf("opening the file: %w", err)
+	}
+	defer f.Close()
+	var entries []string
+	r := bufio.NewReader(f)
+	var buf text.Buffer
+	for {
+		if _, err := r.Peek(1); err != nil {
+			if errors.Is(err, io.EOF) {
+				return entries, nil
+			}
+			return nil, fmt.Errorf("reading the file: %w", err)
+		}
+		if entry, ok := readEntryText(r, &buf); ok {
+			entries = append(entries, entry)
+		}
+	}
+}
+
+// fileLimit returns the most entries that the file holds. Without
+// WithHistoryFileLimit that is the limit of the list, as HISTFILESIZE is
+// HISTSIZE by default in bash (D159).
+func (h *history) fileLimit() int {
+	if !h.fileLimited {
+		return max(h.max, 0)
+	}
+	return max(h.fileMax, 0)
+}
+
+// fileMode returns the mode that a new history file gets.
+func (h *history) fileMode() fs.FileMode {
+	if h.mode == 0 {
+		return DefaultHistoryFileMode
+	}
+	return h.mode
+}
+
+// prepareFile gives a new file the mode before anything is written to it, so
+// that what it holds is never readable under a wider mode than was asked
+// for, even for an instant. On Windows it sets the access control list of
+// rline when the mode is private (D157).
+func prepareFile(f *os.File, mode fs.FileMode) error {
+	// os.CreateTemp makes a file 0600 whatever was asked for, and the umask
+	// narrows the mode of os.OpenFile, so the mode is set here. bash made
+	// its new file 0600 under a umask of 000 too.
+	if err := f.Chmod(mode); err != nil {
+		return fmt.Errorf("setting the mode: %w", err)
+	}
+	return protectFile(f.Name(), mode)
+}
+
+// writeEntries writes entries to w, one line each, in the form of the file.
+func writeEntries(w io.Writer, entries []string) error {
+	// bufio keeps the first write error and hands it back from Flush, so
+	// the writes below are not checked one at a time. That is the ordinary
+	// way to use it, and checking each one would add a branch per line that
+	// can only repeat what Flush is about to say.
+	bw := bufio.NewWriter(w)
+	for _, entry := range entries {
+		line := escapeEntry(entry)
+		if line == "" {
+			// An entry with nothing left after escaping writes no line at
+			// all, not even an empty one.
+			continue
+		}
+		_, _ = bw.WriteString(line)
+		_ = bw.WriteByte('\n')
+	}
+	if err := bw.Flush(); err != nil {
+		return fmt.Errorf("writing the entries: %w", err)
+	}
+	return nil
+}
+
+// writeFile writes entries to a temporary file beside the history file, and
+// renames it over the file. The lock must be held.
+func (h *history) writeFile(entries []string) error {
 	// Written beside the file and renamed over it, rather than truncating
 	// the file and writing into it.
 	//
@@ -378,7 +603,8 @@ func (h *history) write() error {
 	// nothing says so. A rename is atomic on every system this builds for,
 	// so the file is either the old one or the new one and never a
 	// half-written one. The temporary file is in the same directory
-	// because a rename across filesystems is not allowed.
+	// because a rename across filesystems is not allowed. bash 5.3 also
+	// renames a new file over the old one at history -w and at a cut.
 	dir, base := filepath.Split(h.name)
 	if dir == "" {
 		dir = "."
@@ -398,60 +624,101 @@ func (h *history) write() error {
 		// then does nothing.
 		_ = os.Remove(tmp)
 	}()
-	// CreateTemp makes the file 0600 whatever was asked for, so the mode is
-	// set here. Doing it before the file has anything in it means the
-	// contents are never readable under a wider mode than was asked for,
-	// even for an instant.
-	if err := f.Chmod(mode); err != nil {
+	if err := prepareFile(f, h.fileMode()); err != nil {
 		_ = f.Close()
 		return fmt.Errorf("setting the mode of the history file %s: %w", h.name, err)
 	}
-	// A write error can appear at Close rather than before it, because the
-	// last of the buffer goes out there and some filesystems only report a
-	// failure once the file is closed. The close below the writes is the
-	// one that matters; this one only runs when something went wrong first,
-	// and its error is dropped because the first error is the one to report.
-	closed := false
-	defer func() {
-		if !closed {
-			_ = f.Close()
-		}
-	}()
-
-	// bufio keeps the first write error and hands it back from Flush, so
-	// the writes below are not checked one at a time. That is the ordinary
-	// way to use it, and checking each one would add a branch per line that
-	// can only repeat what Flush is about to say.
-	w := bufio.NewWriter(f)
-	entries := h.entries
-	if h.fileLimited {
-		// The newest entries, as bash keeps the newest lines when it
-		// truncates the file to HISTFILESIZE (D99).
-		entries = entries[len(entries)-min(max(h.fileMax, 0), len(entries)):]
-	}
-	for _, entry := range entries {
-		line := escapeEntry(entry)
-		if line == "" {
-			// An entry with nothing left after escaping writes no line at
-			// all, not even an empty one.
-			continue
-		}
-		_, _ = w.WriteString(line)
-		_ = w.WriteByte('\n')
-	}
-	if err := w.Flush(); err != nil {
+	if err := writeEntries(f, entries); err != nil {
+		// A write error can appear at Close rather than before it, because
+		// some filesystems only report a failure once the file is closed.
+		// This close only runs when something went wrong first, and its
+		// error is dropped because the first error is the one to report.
+		_ = f.Close()
 		return fmt.Errorf("writing the history file %s: %w", h.name, err)
 	}
-	// The close has to happen before the rename rather than in the deferred
-	// function, because Windows will not rename a file that is still open.
+	// The close has to happen before the rename, because Windows will not
+	// rename a file that is still open.
 	if err := f.Close(); err != nil {
 		return fmt.Errorf("closing the history file %s: %w", h.name, err)
 	}
-	closed = true
 	if err := os.Rename(tmp, h.name); err != nil {
 		return fmt.Errorf("replacing the history file %s: %w", h.name, err)
 	}
 	return nil
+}
+
+// privateMode reports whether mode gives nothing to the group and to
+// others, as 0600 does. On Windows, where the mode sets only the read-only
+// attribute, rline then sets an access control list of its own on the file
+// (D157).
+func privateMode(mode fs.FileMode) bool {
+	return mode.Perm()&0o077 == 0
+}
+
+// privateSDDL returns, in the form of SDDL, the access control list that a
+// private history file gets on Windows (D157). It gives full access to the
+// user whose SID is user, to SYSTEM (SY) and to the Administrators (BA), the
+// list that a file under the profile got when it was measured, and nobody
+// else. P protects it from the list of the folder, so that the folder
+// passes on nothing.
+func privateSDDL(user string) string {
+	return "D:P(A;;FA;;;" + user + ")(A;;FA;;;SY)(A;;FA;;;BA)"
+}
+
+// lockWait is how long a write waits for the lock of the history file, and
+// lockPoll how long it sleeps between two tries (D157).
+const (
+	lockWait = time.Second
+	lockPoll = 10 * time.Millisecond
+)
+
+// lockName returns the name of the lock file of the history file name:
+// .NAME.lock beside it (D157). The lock is not on the history file itself,
+// because a full write renames a new file over it, and a lock on the old
+// file then holds nothing. The lock file stays, and removeLeftovers does
+// not take it, because its name has no number.
+func lockName(name string) string {
+	dir, base := filepath.Split(name)
+	return filepath.Join(dir, "."+base+".lock")
+}
+
+// lockHistory takes the lock of the history file name, and waits up to
+// lockWait for it. It returns the function that lets the lock go. The lock
+// file is made with the mode of the history file when it is not there. On a
+// system with no lock, such as js, wasip1 and plan9, it takes nothing, and
+// makes no lock file (D157).
+//
+// The lock is that of flock on Unix, of fcntl on AIX, and of LockFileEx on
+// Windows. Two Sessions of one process on one file each open the lock file,
+// and so lock each other out, except on AIX, where a lock of fcntl belongs
+// to the process.
+func lockHistory(name string, mode fs.FileMode) (func(), error) {
+	if !canLock {
+		return func() {}, nil
+	}
+	path := lockName(name)
+	f, err := os.OpenFile(path, os.O_RDWR|os.O_CREATE, mode.Perm())
+	if err != nil {
+		return nil, fmt.Errorf("opening the lock file %s: %w", path, err)
+	}
+	deadline := time.Now().Add(lockWait)
+	for {
+		ok, err := tryLock(f)
+		switch {
+		case err != nil:
+			_ = f.Close()
+			return nil, fmt.Errorf("locking the lock file %s: %w", path, err)
+		case ok:
+			return func() {
+				_ = unlockFile(f)
+				_ = f.Close()
+			}, nil
+		case !time.Now().Before(deadline):
+			_ = f.Close()
+			return nil, fmt.Errorf("waiting %v for the lock file %s: %w", lockWait, path, ErrHistoryLocked)
+		}
+		time.Sleep(lockPoll)
+	}
 }
 
 // leftoverAge is how old a temporary file of write must be before
@@ -519,6 +786,15 @@ func isTempName(name, pattern string) bool {
 // An empty line, and a line that starts with '#', are skipped without being
 // added.
 func (h *history) readEntry(r *bufio.Reader, buf *text.Buffer) {
+	if entry, ok := readEntryText(r, buf); ok {
+		h.push(entry)
+	}
+}
+
+// readEntryText reads one line and returns the entry that it holds. It
+// reports false for an empty line and a line that starts with '#', which
+// hold no entry.
+func readEntryText(r *bufio.Reader, buf *text.Buffer) (string, bool) {
 	buf.Clear()
 	for {
 		c, err := r.ReadByte()
@@ -535,9 +811,9 @@ func (h *history) readEntry(r *bufio.Reader, buf *text.Buffer) {
 		}
 	}
 	if buf.Length() == 0 || buf.CharAt(0) == '#' {
-		return
+		return "", false
 	}
-	h.push(buf.String())
+	return buf.String(), true
 }
 
 // readEscape reads what follows a backslash. A backslash that does not start

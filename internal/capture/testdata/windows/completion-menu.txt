@@ -43,7 +43,7 @@ colors:
 
 ## step 1
 send:
-f
+/dev/null/f
 
 screen:
 |Isocline sample program:
@@ -54,7 +54,7 @@ screen:
 |- Type 'fun' or 'int' to see syntax highlighting
 |- Use ctrl-r to search the history.
 |
-|isoclinε> f
+|isoclinε> /dev/null/f
 |
 |
 |
@@ -70,7 +70,7 @@ screen:
 |
 |
 |
-cursor: 8,11
+cursor: 8,21
 colors:
 0: 0f*8 07*72
 1: 07*31 08*6 07*43
@@ -92,7 +92,7 @@ screen:
 |- Type 'fun' or 'int' to see syntax highlighting
 |- Use ctrl-r to search the history.
 |
-|isoclinε> f
+|isoclinε> /dev/null/f
 | 1 apples �               4 zero‍width-joiner
 | 2 猕猴桃 wide             5 〈pear〉with brackets
 | 3 banana � etc.
@@ -108,7 +108,7 @@ screen:
 |
 |
 |
-cursor: 8,11
+cursor: 8,21
 colors:
 0: 0f*8 07*72
 1: 07*31 08*6 07*43
@@ -133,7 +133,7 @@ screen:
 |- Type 'fun' or 'int' to see syntax highlighting
 |- Use ctrl-r to search the history.
 |
-|isoclinε> apples �
+|isoclinε> /dev/null/apples �
 |→1 apples �               4 zero‍width-joiner
 | 2 猕猴桃 wide             5 〈pear〉with brackets
 | 3 banana � etc.
@@ -149,7 +149,7 @@ screen:
 |
 |
 |
-cursor: 8,19
+cursor: 8,29
 colors:
 0: 0f*8 07*72
 1: 07*31 08*6 07*43
@@ -174,7 +174,7 @@ screen:
 |- Type 'fun' or 'int' to see syntax highlighting
 |- Use ctrl-r to search the history.
 |
-|isoclinε> f
+|isoclinε> /dev/null/f
 |
 |
 |
@@ -190,7 +190,7 @@ screen:
 |
 |
 |
-cursor: 8,11
+cursor: 8,21
 colors:
 0: 0f*8 07*72
 1: 07*31 08*6 07*43

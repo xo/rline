@@ -141,17 +141,31 @@ The prompt that `ReadLine` is given, and the markers of `WithPrompt`, are
 plain text. A bracket in them is not a tag, and an escape sequence in them
 goes to the terminal as it is.
 
-The history keeps 500 lines by default, as psql does. `ReadLine` writes the
-history file after every line, and cannot return an error for it, because it
-has a line to return. Call `p.HistoryErr()` after `New` and after a line to
-learn whether the last read or write of the file failed.
+The history keeps 500 lines by default, as psql does. After every line,
+`ReadLine` appends to the history file the lines that went into the history
+since the last write, as bash's `history -a` does. It takes a lock first, the
+file `.NAME.lock` beside the history file, so two programs on one file keep
+the lines of both. When the file then holds more lines than its limit,
+`ReadLine` writes it again with its newest lines. `SaveHistory` writes the
+history over the file, as `history -w` does, and so takes away what other
+programs appended. A program does not read what other programs append until
+it calls `LoadHistory`, as bash does not.
+
+`ReadLine` cannot return an error for the file, because it has a line to
+return. Call `p.HistoryErr()` after `New` and after a line to learn whether
+the last read or write of the file failed.
+
+A new history file is 0600. On Windows, where the mode sets only the
+read-only attribute, a mode such as 0600 gets an access control list that
+allows only the user, SYSTEM and Administrators.
 
 A program can keep the history as bash keeps it. `WithHistoryControl` leaves
 lines out as `HISTCONTROL` does, and `WithHistoryFilter` asks a function
 about each line, as bash tests a line against `HISTIGNORE`.
-`WithHistoryFileLimit` writes only the newest entries to the file, as
-`HISTFILESIZE` does. `rline.NoHistoryLimit` holds every entry, as a negative
-`HISTSIZE` does:
+`WithHistoryFileLimit` keeps only the newest entries in the file, as
+`HISTFILESIZE` does. Without it, the file keeps as many entries as the
+history, as `HISTFILESIZE` is `HISTSIZE` by default. `rline.NoHistoryLimit`
+holds every entry, as a negative `HISTSIZE` does:
 
 ```go
 p, err := rline.New(
@@ -160,6 +174,24 @@ p, err := rline.New(
     rline.WithHistoryFileLimit(10000),
     rline.WithHistoryDuplicates(true),
     rline.WithHistoryControl(rline.HistoryIgnoreBoth),
+)
+```
+
+`WithHistoryHint(true)` shows the rest of the newest history entry that
+starts with the line, in grey after the cursor, as fish does. It shows when
+the cursor is at the end of the line and no completion hint shows. There,
+Right, C-f, End and C-e take all of it, and M-f takes one word. A program can
+give its own hints with `WithHinter`, and fall back on `rline.HistoryHint`:
+
+```go
+p, err := rline.New(
+    rline.WithHistoryFile(".history"),
+    rline.WithHinter(rline.HinterFunc(func(line string, history iter.Seq[string]) string {
+        if line == "\\q" {
+            return "uit"
+        }
+        return rline.HistoryHint.Hint(line, history)
+    })),
 )
 ```
 
@@ -320,7 +352,9 @@ GNU readline's, so Up brings back an earlier statement in place of this one.
 
 The example turns on `WithCompletionMenu`, so Tab opens isocline's numbered
 menu when several words fit. `-vi` edits with vi's keys, and Tab opens the
-menu in vi's insert mode too.
+menu in vi's insert mode too. A hint is the rest of the only word that fits,
+drawn in grey after the cursor when the typing stops. `-hints=false` turns
+the hints off, and `-hint-delay` sets how long the typing must stop first.
 
 `\pass` reads a password and then echoes it back, so that what was collected
 can be checked against what was typed. A real program does not echo it.
@@ -431,7 +465,25 @@ Those runs found no fault.
 In a web page, where GOOS=js has no terminal, a program gives `rline` one
 with `WithTerminal`: a reader of the keys, a writer for the screen, and the
 size, such as xterm.js gives them. Go and TinyGo both build it for js and
-wasm.
+wasm. rline writes a carriage return in front of each newline to it, as a
+terminal of Unix does, so the writer passes the bytes on as they are (D152).
+Give the same Terminal to `WithStderr`, and the bell reaches it (D153).
+The Terminal can also have the methods `Resized`, `SetRaw`, `Palette`,
+`Reflows` and `SumsCodePoints`, which the doc of `Terminal` describes.
+xterm.js does not reflow the row of the cursor when its width changes, so a
+Terminal of xterm.js has a method `Reflows` that returns false. Then rline
+draws the line again where it was after a resize, as bash does (D155).
+
+rline measures each grapheme cluster as one character, as most terminals
+draw it (D158). A cluster is a code point and the code points that join it,
+such as a combining mark, or the emoji that U+200D joins into a family. The
+cursor steps over a whole cluster, and the width of a cluster is what
+go-runewidth's `StringWidth` gives it. xterm.js without its graphemes addon
+gives a cluster the sum of the widths of its code points instead. A
+Terminal of such an xterm.js has a method `SumsCodePoints` that returns
+true. Then rline adds the widths of the code points, as bash does, and
+gives a Hangul vowel or final consonant and a tag character no column, as
+the Unicode 11 addon of xterm.js gives them.
 
 On Windows, `rline` is tested on Windows 11 and nothing older (D62). It asks
 the console to read escape sequences rather than driving the console through

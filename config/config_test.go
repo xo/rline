@@ -152,13 +152,44 @@ func TestHistoryFileSizeIsACount(t *testing.T) {
 	}
 }
 
+// TestAnEmptyFileSizeIsTheSize checks that an empty history.file_size takes
+// the value of history.size, as HISTFILESIZE takes the value of HISTSIZE
+// when bash starts, and keeps it when the history grows later, as bash keeps
+// HISTFILESIZE when HISTSIZE changes (rline D159). bash 5.3.20 started with
+// HISTSIZE=3 on 2026-12-04 and kept the newest 3 lines of the file. Before,
+// the module gave rline.NoHistoryLimit, which lets the file of rline grow
+// without end now that rline appends to it.
+func TestAnEmptyFileSizeIsTheSize(t *testing.T) {
+	t.Parallel()
+	name := filepath.Join(t.TempDir(), "history")
+	opts, warnings := HistoryOptions(History{File: name, Size: "3"}, Program{})
+	checkWarnings(t, warnings, "")
+	p := newPrompt(t, opts...)
+	if err := p.Set(rline.WithHistoryLimit(10)); err != nil {
+		t.Fatal(err)
+	}
+	for i := range 10 {
+		p.AddHistory("line " + strconv.Itoa(i))
+	}
+	if err := p.SaveHistory(); err != nil {
+		t.Fatal(err)
+	}
+	b, err := os.ReadFile(name)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if want := "line 7\nline 8\nline 9\n"; string(b) != want {
+		t.Errorf("the file holds %q, want %q", b, want)
+	}
+}
+
 // TestAnEmptyValueGivesTheDefault checks that history.size,
 // history.file_size and history.ignore give the default of rline when they
 // are empty, or not a number, also over an option that came before them, as
 // Session.Set gets them after New (rline D145). Ken decided on 2026-12-03
 // that the three options are always given. The defaults are those that
-// rline documents: rline.DefaultHistoryEntries entries, every entry in the
-// file with rline.NoHistoryLimit, and no filter.
+// rline documents: rline.DefaultHistoryEntries entries, as many entries in
+// the file as in the history, and no filter (rline D159).
 func TestAnEmptyValueGivesTheDefault(t *testing.T) {
 	t.Parallel()
 	const added = rline.DefaultHistoryEntries + 100

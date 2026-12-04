@@ -16,7 +16,9 @@ import (
 	"fmt"
 	"slices"
 	"strconv"
+	"unicode/utf8"
 
+	"github.com/clipperhouse/uax29/v2/graphemes"
 	"github.com/mattn/go-runewidth"
 )
 
@@ -382,9 +384,10 @@ func (b *Buffer) DecodeFromLocale() []byte {
 // Column width and navigation over a byte slice.
 //
 // These functions move by character, not by byte, and they treat an escape
-// sequence as a single character of width zero. They do not validate UTF-8.
-// A byte that cannot start a sequence, or a sequence that runs off the end of
-// the slice, counts as one byte of width one.
+// sequence as a single character of width zero. A character of UTF-8 is a
+// grapheme cluster, which ClusterEnd finds (D158). A byte that is not part of
+// a code point of UTF-8, such as a byte of a sequence that runs off the end
+// of the slice, is a character of one byte and one column (D156).
 //
 // Ported from isocline/src/stringbuf.c.
 
@@ -480,6 +483,18 @@ const (
 	// the C and POSIX locales. A byte above 0x7f is then no letter for
 	// readline's word commands (D112). It goes with SingleByte.
 	ASCII Encoding = 1 << 2
+
+	// SumCodePoints gives a character of UTF-8 the sum of the widths of its
+	// code points, as glibc's wcswidth and bash 5.3 give it, and as xterm.js
+	// draws it without its graphemes addon (D158). Without it, a character
+	// of more than one code point takes the width that go-runewidth's
+	// StringWidth gives it, as most terminals draw it. A character is a
+	// grapheme cluster either way. A Hangul vowel or final consonant,
+	// U+1160 to U+11FF, and a tag character, U+E0001 and U+E0020 to
+	// U+E007F, then take no column, as glibc and the Unicode 11 addon of
+	// xterm.js give them, so that the syllable U+1100 U+1161 U+11A8 and the
+	// flag of England are 2 columns wide in both measures.
+	SumCodePoints Encoding = 1 << 3
 )
 
 // IsOctal reports whether enc shows the character s, which NextOfs found, in
@@ -495,7 +510,7 @@ func (enc Encoding) charWidth(s []byte) int {
 	case enc.IsOctal(s):
 		return 4
 	case enc&SingleByte == 0:
-		return charWidth(s)
+		return enc.clusterWidth(s)
 	case len(s) == 0 || s[0] < ' ':
 		return 0
 	}
@@ -571,8 +586,13 @@ func (enc Encoding) NextOfs(s []byte, pos int) (int, int) {
 			ofs = n
 		} else {
 			ofs = 1
-			for enc&SingleByte == 0 && pos+ofs < len(s) && IsCont(s[pos+ofs]) {
-				ofs++
+			if enc&SingleByte == 0 && insideRune(s, pos) {
+				// The C's answer inside a code point, which no edit reaches.
+				for pos+ofs < len(s) && IsCont(s[pos+ofs]) {
+					ofs++
+				}
+			} else if enc&SingleByte == 0 {
+				ofs = ClusterEnd(s, pos, pos+utf8Len(s[pos:])) - pos
 			}
 		}
 	}
@@ -586,7 +606,8 @@ func (enc Encoding) NextOfs(s []byte, pos int) (int, int) {
 // character, and the column width of that character.
 //
 // This does not step back over an escape sequence, because reading backwards
-// cannot tell one from ordinary text. The C code says the same.
+// cannot tell one from ordinary text. The C code says the same. It steps
+// back over a whole grapheme cluster, which ClusterStart finds (D158).
 // A pos past the end is not clamped, because the C code does not clamp it
 // either. C reads the terminating zero there and measures a character of
 // width zero, so byteAt supplies that zero and the width comes out the same.
@@ -600,8 +621,16 @@ func (enc Encoding) PrevOfs(s []byte, pos int) (int, int) {
 	ofs := 0
 	if pos > 0 {
 		ofs = 1
-		for enc&SingleByte == 0 && pos > ofs && IsCont(ByteAt(s, pos-ofs)) {
-			ofs++
+		switch {
+		case enc&SingleByte != 0 || pos > len(s):
+		case insideRune(s, pos):
+			// The C's answer inside a code point, which no edit reaches.
+			for pos > ofs && IsCont(s[pos-ofs]) {
+				ofs++
+			}
+		default:
+			_, n := utf8.DecodeLastRune(s[:pos])
+			ofs = pos - ClusterStart(s, pos-n, pos)
 		}
 	}
 	if ofs == 0 {
@@ -612,6 +641,34 @@ func (enc Encoding) PrevOfs(s []byte, pos int) (int, int) {
 		return ofs, 0
 	}
 	return ofs, enc.charWidth(s[lo:hi])
+}
+
+// utf8Len returns the length of the code point of UTF-8 that starts s, or 1
+// when s starts with a byte that is not part of one. Such a byte is a
+// character of its own, of one column, as readline 8.3 and bash 5.3 count it
+// (D156). The C counts the continuation bytes after any byte, so it took the
+// three bytes ED A0 80 of a UTF-16 surrogate half as one character, and the
+// byte 80 after x as part of the x. The rule is that of unicode/utf8, as
+// readline.Line reads the line, so ED 80 80 is U+D000 here, where the
+// decoder of keys and DecodeRune refuse it.
+func utf8Len(s []byte) int {
+	if _, n := utf8.DecodeRune(s); n > 1 {
+		return n
+	}
+	return 1
+}
+
+// insideRune reports whether pos is inside a code point of UTF-8 that starts
+// before it. No edit puts the cursor there, but the corpus of the C asks
+// NextOfs and PrevOfs about such a place, and they keep the C's answer.
+func insideRune(s []byte, pos int) bool {
+	for i := pos - 1; i >= 0 && i >= pos-3; i-- {
+		if !IsCont(s[i]) {
+			_, n := utf8.DecodeRune(s[i:])
+			return n > pos-i
+		}
+	}
+	return false
 }
 
 // ByteAt returns the byte at i, or zero when i is outside s. A C string ends
@@ -1210,6 +1267,129 @@ func ResizedRowColAtPos(s []byte, full bool, termWidth, newTermWidth, promptRows
 // is 0, 1 or 2.
 func runeWidth(r rune) int {
 	return runewidth.RuneWidth(r)
+}
+
+// --------------------------------------------------------------------------
+// cluster.go
+
+// A character of UTF-8 is a grapheme cluster of Unicode UAX #29 (D158): a
+// code point and the code points that the cluster takes in after it, such
+// as a combining mark, a joiner and what it joins, a variation selector, a
+// skin tone or a tag. bash 5.3 steps over a code point and the code points of
+// width 0 after it, which is the same thing for every cluster but an emoji
+// sequence of more than one wide code point and a flag of two regional
+// indicators. rline steps over those in one step too, where bash takes one
+// step for each code point that is not of width 0 (D156).
+//
+// The clusters come from github.com/clipperhouse/uax29/v2, which
+// go-runewidth also uses to measure them. Three rules keep what a character
+// was before. A byte that is not UTF-8 is a character of its own, so a
+// cluster ends in front of it and does not start with it. An ASCII byte ends
+// a cluster, so a carriage return and a newline stay two characters. An
+// escape sequence is still one character, which NextOfs finds before it asks
+// for a cluster.
+//
+// This file has no counterpart in isocline, which steps over one code point.
+
+// ClusterEnd returns where the character that starts at start ends, when
+// s[start:end] is its first code point. When that is not one code point of
+// UTF-8, or no code point of more than one byte follows it, the result is
+// end.
+func ClusterEnd(s []byte, start, end int) int {
+	if end >= len(s) || s[end] < utf8.RuneSelf || !oneRune(s[start:end]) {
+		return end
+	}
+	// uax29 can put a byte that is not UTF-8 in the cluster before it, as
+	// the code point U+FFFD that it decodes the byte to.
+	adv, _, _ := graphemes.SplitFunc(s[start:], true)
+	limit := start + adv
+	for end < limit {
+		r, n := utf8.DecodeRune(s[end:limit])
+		if r < utf8.RuneSelf || (r == utf8.RuneError && n <= 1) {
+			break
+		}
+		end += n
+	}
+	return end
+}
+
+// ClusterStart returns where the character that ends at pos starts, when
+// s[start:pos] is its last code point. When that is not one code point of
+// UTF-8 of more than one byte, the result is start.
+//
+// A cluster cannot be read backwards, so this goes back to a place that no
+// cluster crosses: an ASCII byte, which can start a cluster but never goes
+// on one, a byte that is not UTF-8, or the start of s. From there it steps
+// forward by character up to pos. The walk back could go to the start of s
+// every time and give the same answer, so its two stops only make it short.
+func ClusterStart(s []byte, start, pos int) int {
+	if pos-start < 2 || !oneRune(s[start:pos]) {
+		return start
+	}
+	from := start
+	for from > 0 {
+		r, n := utf8.DecodeLastRune(s[:from])
+		if r == utf8.RuneError && n <= 1 {
+			break
+		}
+		from -= n
+		if r < utf8.RuneSelf {
+			break
+		}
+	}
+	for {
+		_, n := utf8.DecodeRune(s[from:pos])
+		end := ClusterEnd(s[:pos], from, from+n)
+		if end >= pos {
+			return from
+		}
+		from = end
+	}
+}
+
+// oneRune reports whether s is exactly one code point of UTF-8.
+func oneRune(s []byte) bool {
+	r, n := utf8.DecodeRune(s)
+	return n == len(s) && (r != utf8.RuneError || n > 1)
+}
+
+// clusterWidth returns the column width of the character s of UTF-8, which
+// NextOfs or PrevOfs found. An escape sequence and a character of one code
+// point have the width that charWidth gives them. A cluster of more than one
+// has the width that go-runewidth's StringWidth gives it, as tblfmt measures
+// it, or the sum of the widths of its code points with SumCodePoints.
+func (enc Encoding) clusterWidth(s []byte) int {
+	first := 1
+	for first < len(s) && IsCont(s[first]) {
+		first++
+	}
+	switch {
+	case len(s) == 0 || s[0] == '\x1B':
+		return charWidth(s)
+	case enc&SumCodePoints != 0:
+		width := 0
+		for i, n := 0, first; i < len(s); i, n = i+n, 1 {
+			for i+n < len(s) && IsCont(s[i+n]) {
+				n++
+			}
+			if r, m := utf8.DecodeRune(s[i : i+n]); m != n || !noColumnWhenSummed(r) {
+				width += charWidth(s[i : i+n])
+			}
+		}
+		return width
+	case first < len(s):
+		return runewidth.StringWidth(string(s))
+	}
+	return charWidth(s)
+}
+
+// noColumnWhenSummed reports whether r takes no column when SumCodePoints
+// adds the widths of the code points of a character, where go-runewidth
+// gives it one: a Hangul vowel or final consonant, and a tag character.
+// glibc 2.44 and the Unicode 11 addon of xterm.js give each of them no
+// column. The table "go-runewidth against glibc" in docs/PORT.md lists them.
+func noColumnWhenSummed(r rune) bool {
+	return (r >= 0x1160 && r <= 0x11FF) || r == 0xE0001 || (r >= 0xE0020 && r <= 0xE007F)
 }
 
 // --------------------------------------------------------------------------

@@ -399,7 +399,12 @@ func (l *Line) SetEncoding(enc rtext.Encoding) { l.enc = enc }
 // singleByte reports whether each byte of the line is one character.
 func (l *Line) singleByte() bool { return l.enc&rtext.SingleByte != 0 }
 
-// nextChar returns where the character at pos ends.
+// nextChar returns where the character at pos ends. A character of UTF-8
+// is a grapheme cluster (D158): readline 8.3 steps over a code point and
+// the code points of width 0 after it, and the cases cluster-* of
+// testdata/readline-emacs.txt record that for each command that moves by a
+// character. rline also steps over an emoji sequence of more than one wide
+// code point in one step, where readline takes one for each (D156).
 func (l *Line) nextChar(pos int) int {
 	if pos >= len(l.buf) {
 		return len(l.buf)
@@ -408,10 +413,11 @@ func (l *Line) nextChar(pos int) int {
 		return pos + 1
 	}
 	_, n := utf8.DecodeRune(l.buf[pos:])
-	return pos + n
+	return rtext.ClusterEnd(l.buf, pos, pos+n)
 }
 
-// prevChar returns where the character before pos starts.
+// prevChar returns where the character before pos starts, as nextChar
+// finds it.
 func (l *Line) prevChar(pos int) int {
 	if pos <= 0 {
 		return 0
@@ -419,7 +425,7 @@ func (l *Line) prevChar(pos int) int {
 	if l.singleByte() {
 		return pos - 1
 	}
-	return prevUTF8(l.buf, pos)
+	return rtext.ClusterStart(l.buf, prevUTF8(l.buf, pos), pos)
 }
 
 // prevUTF8 returns where the character of UTF-8 before pos starts, as
@@ -459,7 +465,11 @@ func (l *Line) charCount(start, end int) int {
 	if l.singleByte() {
 		return end - start
 	}
-	return utf8.RuneCount(l.buf[start:end])
+	n := 0
+	for pos := start; pos < end; pos = l.nextChar(pos) {
+		n++
+	}
+	return n
 }
 
 // byteRune returns the character that the byte b is when each byte is one

@@ -366,6 +366,30 @@ static const struct probe_case cases[] = {
   {"invalid-words-letter", {0}, {"x \xc3\xa9" "b\xc3", "\x1b" "b", "\x1b" "b", "\x1b" "b"}},
   {"invalid-words", {0}, {"ab\xe9" "cd \xe9" " ef\xc3", "\x1b" "b", "\x1b" "b", "\x1b" "b", "\x1b" "b", "\x1b" "f", "\x1b" "f", "\x1b" "f", "\x1b" "f"}},
   {"invalid-transpose", {0}, {"a\xe9" "bc", "\x01", "\x06", "\x14", "\x14"}},
+  /* A character with code points of width 0 after it, between a and b
+     (D158). readline moves, deletes and transposes such a character in one
+     step, as rline does with a grapheme cluster. The samples are e and
+     U+0301, the Hangul syllable U+1100 U+1161 U+11A8, the flag of England,
+     U+2764 U+FE0F, and the wide U+6F22. An emoji sequence of more than one
+     wide code point is left out, because rline steps over it in one step
+     and readline does not. */
+#define CLUSTER_CASES(name, s) \
+  {"cluster-" name "-move", {0}, {"a" s "b", "\x02", "\x02", "\x02", "\x02", "\x01", "\x06", "\x06", "\x06", "\x06", "\x05"}}, \
+  {"cluster-" name "-delete", {0}, {"a" s "b", "\x01", "\x06", "\x04", "\x1f"}}, \
+  {"cluster-" name "-rubout", {0}, {"a" s "b", "\x02", "\x7f", "\x1f"}}, \
+  {"cluster-" name "-kill", {0}, {"a" s "b" s, "\x01", "\x06", "\x1b" "2", "\x04"}}, \
+  {"cluster-" name "-transpose", {0}, {"a" s "b", "\x02", "\x14"}}, \
+  {"cluster-" name "-transpose-end", {0}, {"a" s, "\x14"}}
+  CLUSTER_CASES("combining", "e\xcc\x81"),
+  CLUSTER_CASES("jamo", "\xe1\x84\x80\xe1\x85\xa1\xe1\x86\xa8"),
+  CLUSTER_CASES("tag-flag", "\xf0\x9f\x8f\xb4\xf3\xa0\x81\xa7\xf3\xa0\x81\xa2\xf3\xa0\x81\xa5\xf3\xa0\x81\xae\xf3\xa0\x81\xa7\xf3\xa0\x81\xbf"),
+  CLUSTER_CASES("vs16", "\xe2\x9d\xa4\xef\xb8\x8f"),
+  CLUSTER_CASES("wide", "\xe6\xbc\xa2"),
+#undef CLUSTER_CASES
+  /* Backspace in overwrite mode puts a space for each character that it
+     takes. */
+  {"cluster-overwrite-rubout", {0}, {"ae\xcc\x81" "b", "\x02", "\x18" "o", "\x7f", "X"}, {"\\C-xo", "overwrite-mode"}},
+  {"cluster-overwrite-rubout-wide", {0}, {"a\xe6\xbc\xa2" "b", "\x02", "\x18" "o", "\x7f", "X"}, {"\\C-xo", "overwrite-mode"}},
   /* M-C, M-U and M-F are do-lowercase-version, which runs M-c, M-u and M-f:
      the key after the meta prefix, in lower case, in the same keymap. */
   {"do-lowercase-version", {0}, {T1, "\x01", "\x1b" "C", "\x1b" "U", "\x1b" "F", "\x18" "U"}},

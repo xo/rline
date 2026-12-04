@@ -1201,15 +1201,21 @@ Hints, which are the other timing-dependent feature, are pinned and stable.
 They needed a fixed wait rather than the quiescence rule: the hint is drawn
 after rline's own delay of no typing, so the log goes quiet *before* the hint
 appears and a step that waits only for quiet sends its next key into the gap.
-`hintSettle` is that wait, and it is tied by a comment to `DefaultHintDelay`
-so the two cannot drift apart silently.
+`hintSettle` is that wait, and it is tied by a comment to `hintDelay`, the
+delay that the harness gives the SQL example, so the two cannot drift apart
+silently.
 
 The sessions that are not about hints type a word in one step, with 12 ms
 between the keys. On 2026-12-03, about one log in fifty had a key that came
 more than 400 ms after the key before it, mostly after `sel`, and so a hint
 in the middle of the word. Three of the logs that `-update` wrote held such a
-hint, and were blessed again from runs without one. Backlog item 168 holds
-the fault.
+hint, and were blessed again from runs without one. The harness does not
+know why a key comes late. So, on Ken's decision of the same day, the SQL
+example takes `-hints=false` and `-hint-delay`. The harness turns the hints
+off in each session that is not about hints. In the sessions about hints,
+it sets the delay to 1.5 s, and waits `hintSettle`, 2.5 s, after each step.
+The general form: when a harness cannot make its own timing exact, it turns
+off what the timing can set off, in each test that is not about it.
 
 ### The program goes on writing after the terminal closes
 
@@ -1248,6 +1254,44 @@ the program, and ends the tmux server after each run. The general rule is the on
 taught: the harness controls only what it sets itself. The environment, the
 working directory and the settings of a terminal all come from somewhere,
 and a value that the harness does not set comes from the machine.
+
+### A kill that ends the terminal does not end what the terminal started
+
+The harness ended each session with SIGKILL to the terminal. For
+gnome-terminal, that is `dbus-run-session`, which the private message bus
+needs. A process that gets SIGKILL cannot end its children. So the bus, and
+the gnome-terminal-server, gvfsd and gvfsd-fuse that the bus started, stayed
+after the session. The window of gnome-terminal-server stayed too, and each
+later session of the run photographed it under its own window. gvfsd-fuse
+mounted a file system in the runtime directory of the run, so the harness
+could not remove that directory, and the bus and the mounts stayed after the
+run. By 2026-12-03, earlier runs had left 96 mounts and 793 processes.
+
+A process that the bus starts is not a child of the terminal, and it is not
+in its process group. It has the environment of the bus, though. So the
+harness now starts each terminal in a process group of its own, and puts a
+variable in its environment with a value for that session alone. At the end
+of the session, it finds each process in the group or with the variable, and
+each child of those, before it sends a signal. A program in a bwrap sandbox
+does not have the variable, but its parent does. It sends SIGTERM, then
+SIGKILL to what is left. Then it unmounts with `fusermount3 -u` what is still
+mounted in the runtime directory. At the end of the run, it does the same for
+each process with the runtime directory of the run in its environment. In
+the two full runs of 2026-12-03 after the fix, no process of one session was
+left when the next one started, and no process and no mount was left after
+the run.
+
+The same search found a process that the harness started itself. To read
+the screen of wezterm, the harness ran `wezterm cli get-text`. The client did
+not find the window, so it started a mux server, which ran the login shell
+of the person, with their own home directory. That server stayed until the
+run ended, and the client returned no screen. The harness now names the
+socket of the window, and passes `--no-auto-start`.
+
+The general form is the one that the private message bus taught: a process
+that delegates to another one does not carry what the harness gave it. To end
+everything that a test started, find it by what it inherited, and not by who
+its parent is.
 
 ### The faults of bash that a test marks can depend on how the keys arrive
 

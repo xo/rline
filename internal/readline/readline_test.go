@@ -1014,3 +1014,52 @@ func TestInsertsTellsASelfInsert(t *testing.T) {
 		})
 	}
 }
+
+// TestAnEmojiSequenceIsOneCharacter checks that each command that moves by a
+// character steps over an emoji sequence of more than one wide code point as
+// one character, where readline 8.3 takes one step for each wide code point
+// (D156, D158). The corpus leaves these out for that reason. Each sequence
+// is put between a and b.
+//
+// readline was recorded with the probe on 2026-12-04, with these cases
+// added to it. For the family, C-b from b went to 15, 8 and 1. Delete after
+// a took U+1F468 alone, Backspace before b took U+1F467 alone, and C-t
+// before b moved U+1F467 alone after b. For the skin tone and the flag of
+// Japan, each step took one of the two code points.
+func TestAnEmojiSequenceIsOneCharacter(t *testing.T) {
+	t.Parallel()
+	emacs := bindKeymap(defaultBindings(t, "emacs"))
+	for _, s := range []struct{ name, text string }{
+		{"ZWJ family", "\U0001f468\u200d\U0001f469\u200d\U0001f467"},
+		{"skin tone", "\U0001f44d\U0001f3fd"},
+		{"RI flag", "\U0001f1ef\U0001f1f5"},
+	} {
+		line := "a" + s.text + "b"
+		n := len(s.text)
+		for _, tc := range []struct {
+			name  string
+			keys  string
+			want  string
+			point int
+		}{
+			{"C-b", "\x02\x02", line, 1},
+			{"C-f", "\x01\x06\x06", line, 1 + n},
+			{"Delete", "\x01\x06\x04", "ab", 1},
+			{"Backspace", "\x02\x7f", "ab", 1},
+			{"C-t", "\x02\x14", "ab" + s.text, 2 + n},
+			{"C-t at the end", "\x7f\x14", s.text + "a", 1 + n},
+		} {
+			t.Run(s.name+", "+tc.name, func(t *testing.T) {
+				t.Parallel()
+				l := New(emacs, &History{})
+				l.Configure(map[string]any{"keyseq-timeout": 0})
+				for _, k := range keysOf(line + tc.keys) {
+					l.Key(k)
+				}
+				if got := l.Text(); got != tc.want || l.Point() != tc.point {
+					t.Errorf("the line is %q at %d, want %q at %d", got, l.Point(), tc.want, tc.point)
+				}
+			})
+		}
+	}
+}

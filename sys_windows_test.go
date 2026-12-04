@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"io/fs"
 	"os"
 	"path/filepath"
 	"slices"
@@ -1064,5 +1065,69 @@ func TestConsoleReleasesTheConsole(t *testing.T) {
 	}
 	if cons.released != 3 {
 		t.Errorf("Release ran the child %d times, want 3", cons.released)
+	}
+}
+
+// TestAPrivateHistoryFileGetsItsOwnList reads back the access control list
+// of a history file on Windows (D157). With the default mode, 0600, the new
+// file and the file that SaveHistory renames over it hold a protected list
+// that allows the user, SYSTEM and Administrators, and nothing else. With
+// 0644 the file keeps the list that its folder passes on.
+func TestAPrivateHistoryFileGetsItsOwnList(t *testing.T) {
+	t.Parallel()
+	user, err := windows.GetCurrentProcessToken().GetTokenUser()
+	if err != nil {
+		t.Fatal(err)
+	}
+	sid := user.User.Sid.String()
+	// list returns the list of name in SDDL, and whether it is protected.
+	list := func(name string) (string, bool) {
+		t.Helper()
+		sd, err := windows.GetNamedSecurityInfo(name, windows.SE_FILE_OBJECT, windows.DACL_SECURITY_INFORMATION)
+		if err != nil {
+			t.Fatal(err)
+		}
+		control, _, err := sd.Control()
+		if err != nil {
+			t.Fatal(err)
+		}
+		return sd.String(), control&windows.SE_DACL_PROTECTED != 0
+	}
+	for _, tc := range []struct {
+		name    string
+		mode    fs.FileMode
+		private bool
+	}{
+		{"0600", 0, true},
+		{"0644", 0o644, false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			name := filepath.Join(t.TempDir(), "history")
+			ty := newTypist(t, name, WithHistoryFileMode(tc.mode))
+			ty.line(t, "x1")
+			for _, step := range []string{"the new file", "the file of SaveHistory"} {
+				if step == "the file of SaveHistory" {
+					if err := ty.s.SaveHistory(); err != nil {
+						t.Fatal(err)
+					}
+				}
+				sddl, protected := list(name)
+				if protected != tc.private {
+					t.Errorf("%s: the list %s is protected %t, want %t", step, sddl, protected, tc.private)
+				}
+				if !tc.private {
+					continue
+				}
+				for _, ace := range []string{"(A;;FA;;;" + sid + ")", "(A;;FA;;;SY)", "(A;;FA;;;BA)"} {
+					if !strings.Contains(sddl, ace) {
+						t.Errorf("%s: the list %s does not hold %s", step, sddl, ace)
+					}
+				}
+				if n := strings.Count(sddl, "("); n != 3 {
+					t.Errorf("%s: the list %s holds %d entries, want 3", step, sddl, n)
+				}
+			}
+		})
 	}
 }

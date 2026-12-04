@@ -394,8 +394,9 @@ func TestEveryDocumentReferenceResolves(t *testing.T) {
 }
 
 // repoFiles returns every file in the repository with one of the given
-// extensions. It skips the hidden folders other than .github, and isocline/,
-// which is the C source and a separate repository.
+// extensions. It skips the hidden folders other than .github, isocline/,
+// which is the C source and a separate repository, and node_modules, where
+// npm ci puts the packages of the test module (D151).
 func repoFiles(t *testing.T, exts ...string) []string {
 	t.Helper()
 	var out []string
@@ -403,7 +404,7 @@ func repoFiles(t *testing.T, exts ...string) []string {
 		switch {
 		case err != nil:
 			return err
-		case d.IsDir() && path != "." && (d.Name() == "isocline" ||
+		case d.IsDir() && path != "." && (d.Name() == "isocline" || d.Name() == "node_modules" ||
 			strings.HasPrefix(d.Name(), ".") && d.Name() != ".github"):
 			return filepath.SkipDir
 		case d.IsDir():
