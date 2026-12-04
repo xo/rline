@@ -1079,7 +1079,15 @@ func TestAPrivateHistoryFileGetsItsOwnList(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	sid := user.User.Sid.String()
+	// Windows writes some SIDs back with a short name: the built-in
+	// Administrator, whose SID ends in 500 and who runs the tests on
+	// GitHub's runner, comes back as LA. So the entry of the user is written
+	// as Windows writes it, from a descriptor that holds the SID.
+	own, err := windows.SecurityDescriptorFromString("D:(A;;FA;;;" + user.User.Sid.String() + ")")
+	if err != nil {
+		t.Fatal(err)
+	}
+	userACE := strings.TrimPrefix(own.String(), "D:")
 	// list returns the list of name in SDDL, and whether it is protected.
 	list := func(name string) (string, bool) {
 		t.Helper()
@@ -1119,7 +1127,7 @@ func TestAPrivateHistoryFileGetsItsOwnList(t *testing.T) {
 				if !tc.private {
 					continue
 				}
-				for _, ace := range []string{"(A;;FA;;;" + sid + ")", "(A;;FA;;;SY)", "(A;;FA;;;BA)"} {
+				for _, ace := range []string{userACE, "(A;;FA;;;SY)", "(A;;FA;;;BA)"} {
 					if !strings.Contains(sddl, ace) {
 						t.Errorf("%s: the list %s does not hold %s", step, sddl, ace)
 					}
