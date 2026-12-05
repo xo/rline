@@ -352,7 +352,13 @@ func (ty *tty) handleEvent(record *inputRecord) {
 		chr = (ty.surrogate << 10) + (chr - 0xDC00) + 0x10000
 		ty.surrogate = 0
 	}
-	ty.push(csiUnicodeSequence(mods, chr))
+	if ev.keyDown == 0 {
+		// The character of an Alt that comes up was typed with Alt held
+		// and a number, so it is not a Meta key.
+		ty.push(csiUnicodeSequence(mods, chr))
+		return
+	}
+	ty.push(consoleKeySequence(mods, chr))
 }
 
 // pushVirtualKey turns a key with no character of its own into a sequence.
@@ -379,9 +385,9 @@ func (ty *tty) pushVirtualKey(mods key.Code, virt uint16) {
 	case vkNext:
 		ty.push(csiVTSequence(mods, 6))
 	case vkTab:
-		ty.push(csiUnicodeSequence(mods, uint32(key.Tab)))
+		ty.push(consoleKeySequence(mods, uint32(key.Tab)))
 	case vkReturn:
-		ty.push(csiUnicodeSequence(mods, uint32(key.Enter)))
+		ty.push(consoleKeySequence(mods, uint32(key.Enter)))
 	default:
 		// The function keys are numbered in three runs.
 		//

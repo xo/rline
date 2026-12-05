@@ -246,7 +246,15 @@ func TestWindowsKeyEventsBecomeSequences(t *testing.T) {
 	}{
 		{"a plain letter", keyRecord(true, 0, 'a', 0), "a"},
 		{"a letter with ctrl", keyRecord(true, 0, 'a', leftCtrlPressed), "\x1b[97;5u"},
-		{"a letter with alt", keyRecord(true, 0, 'a', leftAltPressed), "\x1b[97;3u"},
+		// Alt sends an escape and then the key, as a Unix terminal does, so
+		// that readline reads it as Meta (backlog item 190). The C sends
+		// ESC [ 97 ; 3 u, which nothing binds.
+		{"a letter with alt", keyRecord(true, 0, 'a', leftAltPressed), "\x1ba"},
+		{"a letter with the right alt", keyRecord(true, 0, 'a', rightAltPressed), "\x1ba"},
+		{"enter with alt", keyRecord(true, vkReturn, '\r', leftAltPressed), "\x1b\r"},
+		// A character that comes as Alt comes up was typed with Alt held
+		// and a number on the keypad, so it gets no escape.
+		{"a character as alt comes up", keyRecord(false, vkMenu, 0xe9, 0), "\x1b[233;1u"},
 		{"an arrow", keyRecord(true, vkUp, 0, 0), "\x1b[1;1A"},
 		{"an arrow with ctrl", keyRecord(true, vkUp, 0, rightCtrlPressed), "\x1b[1;5A"},
 		{"the other arrows", keyRecord(true, vkLeft, 0, 0), "\x1b[1;1D"},
@@ -341,7 +349,8 @@ func TestWindowsSequencesDecodeBack(t *testing.T) {
 		{"the tenth function key", keyRecord(true, vkF10, 0, 0), key.F10},
 		{"the eleventh function key", keyRecord(true, vkF11, 0, 0), key.F11},
 		{"the twelfth function key", keyRecord(true, vkF12, 0, 0), key.F12},
-		{"a letter with alt", keyRecord(true, 0, 'a', leftAltPressed), 'a' | key.ModAlt},
+		// A key with Alt decodes to two keys, Esc and the key, so
+		// TestAConsoleAltKeySendsAnEscape in decoder_test.go checks it.
 	} {
 		t.Run(test.name, func(t *testing.T) {
 			t.Parallel()

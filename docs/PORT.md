@@ -585,6 +585,18 @@ terminal uses for those keys, and no recorded session anywhere carries the C
 answer, because nothing records on Windows. The port therefore sends what the
 decoder reads.
 
+A key of a Windows console that is typed with Alt is sent as an escape and
+then the key without Alt, as a Unix terminal sends it. So Alt+b is `ESC b`,
+and readline reads it as M-b. A character above ASCII goes after the escape
+as UTF-8. The C sends `ESC [ 98 ; 3 u` for Alt+b. The decoder reads that as
+b with Alt, which no keymap of readline binds. So on hail-win11 on
+2026-12-05, Alt+b did nothing in conhost or in Windows Terminal (backlog item
+190). A character that comes when Alt comes up was typed with Alt and a
+number on the keypad, so it is sent as before, with no escape. The cases of
+`testdata/wintty.txt` call `csiUnicodeSequence`, which did not change, so
+every case still matches. `consoleKeySequence` in `decoder.go` carries the
+comment.
+
 The history file is created 0600, as the C makes it owner only and as
 readline 8.3 does under any umask (D21). The C creates the file with `fopen`
 and then calls `chmod`. The port sets the mode on the temporary file before

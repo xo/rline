@@ -337,7 +337,11 @@ by a person: typing, highlighting, backspace, three and four row statements,
 the completion menu and picking from it, the arrow keys within and between
 rows, `\pass`, and `\q`. No defect was found in any of them. No key with
 Alt was among them. uitest typed Alt+b on hail-win11 on 2026-12-05, and it
-did nothing in conhost or in Windows Terminal (backlog item 190).
+did nothing in conhost or in Windows Terminal, because a key with Alt
+reached rline as `ESC [ 98 ; 3 u`. A key with Alt is now sent as an escape
+and then the key, as a Unix terminal sends it ("Known departures" in
+[PORT.md](PORT.md)). No terminal on Windows has typed it since (backlog
+item 195).
 
 The keystroke counts behind that took three attempts to get right, and both
 wrong answers were the flattering one. A search for an escaped tab matched the

@@ -12,6 +12,7 @@ import (
 	"slices"
 	"strings"
 	"time"
+	"unicode/utf8"
 
 	"github.com/xo/rline/internal/text"
 	"github.com/xo/rline/key"
@@ -1246,6 +1247,32 @@ func csiUnicodeSequence(mods key.Code, code uint32) string {
 		return string([]byte{byte(code)})
 	}
 	return fmt.Sprintf("\x1B[%d;%du", code, csiMods(mods))
+}
+
+// consoleKeySequence returns what to send for a character that a key of a
+// Windows console typed. With Alt held, it is an escape and then what the
+// key sends without Alt, as a Unix terminal sends it. readline reads the
+// escape as Meta, so Alt+b is M-b, Alt+Enter is M-C-m, and Ctrl+Alt+b is
+// M-C-b.
+//
+// This departs from the C, which sends ESC [ 98 ; 3 u for Alt+b. The
+// decoder reads that as b with Alt, which no keymap of readline binds, so
+// on hail-win11 on 2026-12-05 no Meta key did anything (backlog item 190).
+// docs/PORT.md lists the departure.
+//
+// A character above ASCII goes after the escape as UTF-8, as a Unix
+// terminal sends it. As a sequence, it would follow the escape with another
+// escape, which the decoder reads as Alt again, as macOS sends Alt and an
+// arrow.
+func consoleKeySequence(mods key.Code, code uint32) string {
+	if mods&key.ModAlt == 0 {
+		return csiUnicodeSequence(mods, code)
+	}
+	mods &^= key.ModAlt
+	if code >= 0x80 && mods&^key.ModShift == 0 && utf8.ValidRune(rune(code)) {
+		return "\x1B" + string(rune(code))
+	}
+	return "\x1B" + csiUnicodeSequence(mods, code)
 }
 
 // pushCSIVT pushes the sequence for a key named by number.

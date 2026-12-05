@@ -268,20 +268,8 @@ These came from backlog item 75, on hail-win11, on 2026-12-05. uitest ran
 there from a scheduled task in the desktop session of the user `user`, in
 conhost and Windows Terminal, each with cmd.exe and with PowerShell. The
 logs of 14 sessions are blessed in each of the four. `modified-keys` and
-`wide-characters` are not, for items 190 and 191.
+`wide-characters` are not, for items 195 and 191.
 
-190. Alt with a letter does nothing on a Windows console. SendKeys sent
-     Alt+b, and in all four terminals it reached rline as a key event that
-     `csiUnicodeSequence` in `decoder.go` turns into `ESC [ 98 ; 3 u`.
-     readline binds no such sequence, so M-b did not move the cursor. The
-     blessed log of kitty moves it back a word, from the `ESC b` that a
-     Unix terminal sends. So M-b, M-f, M-d and every other Meta key of
-     readline fail on Windows. `csiUnicodeSequence` comes from isocline's
-     `tty.c`, so a fix departs from the C and goes in
-     [PORT.md](PORT.md). [PLATFORMS.md](PLATFORMS.md) says that a person
-     did everything the editor does on Windows, and no Alt key was among
-     those. `modified-keys` is not blessed on Windows, so that no log holds
-     the fault. From: item 75.
 191. The log of `wide-characters` on Windows depends on timing. SendKeys
      types the text of the first step as key events. In 11 of 12 runs,
      three in each of the four terminals, rline drew the line once more
@@ -306,6 +294,14 @@ logs of 14 sessions are blessed in each of the four. `modified-keys` and
 194. wezterm is not installed on hail-win11, so its entry in
      `uitest/platform_windows.go` has never run. Installing it needs Ken
      and hail. From: item 75.
+195. Bless `modified-keys` on Windows. Alt+b did nothing there on
+     hail-win11 on 2026-12-05, because a key with Alt reached rline as
+     `ESC [ 98 ; 3 u`. A key with Alt is now sent as an escape and then
+     the key (see "Known departures" in [PORT.md](PORT.md)), and tests on
+     every system hold that. No terminal on Windows has typed it since.
+     Run uitest for `modified-keys` in the four Windows terminals on
+     hail-win11, read the pictures, and bless the logs. That needs Ken and
+     hail. From: item 190.
 
 ## Known and not asked for
 

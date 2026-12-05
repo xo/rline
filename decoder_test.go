@@ -454,6 +454,75 @@ func TestDecoderDecodesAcrossReads(t *testing.T) {
 	}
 }
 
+// TestAConsoleAltKeySendsAnEscape checks that a key of a Windows console
+// typed with Alt becomes an escape and then the key without Alt, as a Unix
+// terminal sends it, and that the decoder reads it back as Esc and the key.
+// readline reads that as Meta. The C sent ESC [ 98 ; 3 u for Alt+b, which
+// decodes to one key that no keymap binds (backlog item 190).
+func TestAConsoleAltKeySendsAnEscape(t *testing.T) {
+	t.Parallel()
+	for _, tc := range []struct {
+		name  string
+		mods  key.Code
+		code  uint32
+		bytes string
+		keys  []key.Code
+	}{
+		{"Alt+b", key.ModAlt, 'b', "\x1bb", []key.Code{key.Esc, 'b'}},
+		{"Alt+Shift+B", key.ModAlt | key.ModShift, 'B', "\x1bB", []key.Code{key.Esc, 'B'}},
+		{"Ctrl+Alt+b", key.ModAlt | key.ModCtrl, 0x02, "\x1b\x02", []key.Code{key.Esc, key.CtrlB}},
+		{"Alt+Enter", key.ModAlt, uint32(key.Enter), "\x1b\r", []key.Code{key.Esc, key.Enter}},
+		{"Alt+é", key.ModAlt, 'é', "\x1bé", []key.Code{key.Esc, 'é'}},
+		{"Alt+Shift+É", key.ModAlt | key.ModShift, 'É', "\x1bÉ", []key.Code{key.Esc, 'É'}},
+		{"b with no Alt", 0, 'b', "b", []key.Code{'b'}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			got := consoleKeySequence(tc.mods, tc.code)
+			if got != tc.bytes {
+				t.Fatalf("consoleKeySequence gave %q, want %q", got, tc.bytes)
+			}
+			term := newDecoder(&idleReader{bytes: []byte(got)})
+			term.setEscDelay(0, 0)
+			var keys []key.Code
+			for range 4 {
+				code, ok := term.readTimeout(0)
+				if !ok {
+					break
+				}
+				keys = append(keys, code)
+			}
+			if !slices.Equal(keys, tc.keys) {
+				t.Errorf("the bytes %q decoded to %s, want %s", got, showCodes(keys), showCodes(tc.keys))
+			}
+		})
+	}
+}
+
+// TestAConsoleAltKeyRunsAMetaCommand checks the whole way from the bytes of
+// a key of a Windows console typed with Alt to readline's command for it:
+// M-b moves back a word and M-d kills a word.
+func TestAConsoleAltKeyRunsAMetaCommand(t *testing.T) {
+	t.Parallel()
+	altB := consoleKeySequence(key.ModAlt, 'b')
+	altD := consoleKeySequence(key.ModAlt, 'd')
+	for _, tc := range []struct {
+		name, keys, want string
+		cursor           int
+	}{
+		{"M-b", "abc def" + altB + "X" + kEnter, "abc Xdef", 5},
+		{"M-d", "abc def" + kCtrlA + altD + kEnter, " def", 0},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			got, cursor := feed(t, tc.keys)
+			if got != tc.want || cursor != tc.cursor {
+				t.Errorf("the line is %q with the cursor at %d, want %q at %d", got, cursor, tc.want, tc.cursor)
+			}
+		})
+	}
+}
+
 // --------------------------------------------------------------------------
 // winkey_test.go
 
