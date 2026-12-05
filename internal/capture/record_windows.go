@@ -3,6 +3,7 @@
 package capture
 
 import (
+	"cmp"
 	"context"
 	"fmt"
 	"os"
@@ -51,9 +52,11 @@ const pollEvery = 20 * time.Millisecond
 // Session.Start for the program to draw anything. The bytes of each step
 // are typed as the keys they stand for, as keyStrokes says.
 //
-// The program runs in an empty temporary directory, which is also its home,
-// as with Record. A step that changes the size of the console returns
-// ErrUnsupported.
+// A step that changes the size changes the screen and the window of the
+// console before its keys are typed, and the console then tells the program
+// with a WINDOW_BUFFER_SIZE_EVENT, as it does when a person resizes the
+// window. The program runs in an empty temporary directory, which is also
+// its home, as with Record.
 func RecordScreens(ctx context.Context, path string, s Session) (*Screens, error) {
 	if len(s.Steps) == 0 {
 		return nil, fmt.Errorf("recording the session %s: %w", s.Name, ErrNoSteps)
@@ -61,12 +64,6 @@ func RecordScreens(ctx context.Context, path string, s Session) (*Screens, error
 	s = s.withDefaults()
 	keys := make([][]keyStroke, len(s.Steps))
 	for i, step := range s.Steps {
-		// Nobody wrote the change of the size of a console yet. Backlog
-		// item 144 holds it.
-		if step.resizes() {
-			return nil, fmt.Errorf("recording the session %s, step %d: resizing a console: %w",
-				s.Name, i+1, ErrUnsupported)
-		}
 		k, err := keyStrokes(step.Send)
 		if err != nil {
 			return nil, fmt.Errorf("recording the session %s, step %d: %w", s.Name, i+1, err)
@@ -130,8 +127,10 @@ func RecordScreens(ctx context.Context, path string, s Session) (*Screens, error
 	return r, recErr
 }
 
-// runScreens takes the screen after the program starts, then types every
-// step and takes the screen after it. It appends each step to the recording
+// runScreens takes the screen after the program starts. Then, for every
+// step, it changes the size of the console when the step does, types the
+// keys of the step and takes the screen after it. A step that changes the
+// size keeps the whole new size, as Record keeps it. It appends each step to the recording
 // as it goes, so that a recording that fails still shows how far it reached.
 func runScreens(ctx context.Context, con *console, s Session, keys [][]keyStroke, r *Screens, exited <-chan struct{}) error {
 	blank, err := con.screen()
@@ -144,6 +143,13 @@ func runScreens(ctx context.Context, con *console, s Session, keys [][]keyStroke
 		return err
 	}
 	for i, step := range s.Steps {
+		var cols, rows int
+		if step.resizes() {
+			cols, rows = cmp.Or(step.Cols, con.cols), cmp.Or(step.Rows, con.rows)
+			if err := con.resize(cols, rows); err != nil {
+				return fmt.Errorf("resizing the console at step %d: %w", i+1, err)
+			}
+		}
 		if err := con.typeKeys(keys[i]); err != nil {
 			return fmt.Errorf("typing step %d: %w", i+1, err)
 		}
@@ -152,7 +158,7 @@ func runScreens(ctx context.Context, con *console, s Session, keys [][]keyStroke
 			quiet = s.Quiet
 		}
 		scr, done, err = con.settle(ctx, scr, max(quiet, step.Answer), quiet, exited)
-		r.Steps = append(r.Steps, ScreenStep{Send: []byte(step.Send), Screen: scr})
+		r.Steps = append(r.Steps, ScreenStep{Cols: cols, Rows: rows, Send: []byte(step.Send), Screen: scr})
 		if err != nil || done {
 			return err
 		}
@@ -253,7 +259,14 @@ func coord(x, y int) uintptr {
 	return uintptr(uint32(uint16(x)) | uint32(uint16(y))<<16)
 }
 
-// setSize makes the screen and its window the size of the session.
+// resize makes the screen and its window cols columns and rows rows, and
+// reads the screen at that size from then on.
+func (c *console) resize(cols, rows int) error {
+	c.cols, c.rows = cols, rows
+	return c.setSize()
+}
+
+// setSize makes the screen and its window the size in cols and rows.
 //
 // The window can never be larger than the screen, so the window shrinks
 // first to fit both sizes, then the screen takes its size, and then the

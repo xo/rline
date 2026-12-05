@@ -11,6 +11,8 @@ import (
 	"strconv"
 	"strings"
 	"testing"
+
+	"github.com/xo/rline/internal/pin"
 )
 
 const (
@@ -169,6 +171,9 @@ func attrRegenerate(t *testing.T) {
 	t.Helper()
 	if _, err := os.Stat(attrProbePath); err != nil {
 		t.Fatalf("no probe at %s: run tools/build-probe-attr.sh", attrProbePath)
+	}
+	if err := pin.Check(attrProbePath); err != nil {
+		t.Fatal(err)
 	}
 	out, err := exec.Command(attrProbePath).Output()
 	if err != nil {

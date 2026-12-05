@@ -76,9 +76,9 @@ files (D15):
 - `dumb.go`: drawing the line in one row that scrolls sideways, as readline
   does on a dumb terminal (D119) and with horizontal-scroll-mode (D126). It
   has no build tag.
-- `decoder.go`: decoding bytes and escape sequences into keys, and turning
-  Windows key events into sequences. It has no build tag, so every system
-  tests it.
+- `decoder.go`: decoding bytes and escape sequences into keys, turning
+  Windows key events into sequences, and the wait of a Windows console for
+  a key. It has no build tag, so every system tests it.
 - `host.go`: a terminal that the program gives with `WithTerminal`, such as
   xterm.js in a web page (D79). It has no build tag.
 - `tty_*.go`: the terminal device. `tty_posix.go` is
@@ -110,6 +110,9 @@ The other folders:
 - `internal/capture/`: records a program under a pseudo-terminal, and holds
   the sessions recorded from the C demo in `testdata/<goos>/`. On Windows
   it records the screen of a console after each step (D135).
+- `internal/pin/`: the commit of isocline that every corpus of the C is
+  recorded from, in `isocline.commit`, and `Check`, which a test calls
+  before it records a corpus with `-update` (D160).
 - `testdata/`: the corpora recorded from the C. Every system replays the
   redraws and the menus in `testdata/default/`, which are recorded on Linux.
   The help screen names other keys on macOS, so `testdata/darwin/` holds
@@ -117,7 +120,8 @@ The other folders:
   `testdata/readline-emacs.txt` and `testdata/readline-binds.txt` are
   recorded from GNU readline 8.3.
 - `tools/`: the C probes (`probe-*.c`), the scripts that build them
-  (`build-*.sh`), the linter module (`tools/lint`), `lint.sh`, `lint.ps1`,
+  (`build-*.sh`), `pin.sh`, which each script that builds from `isocline/`
+  sources (D160), the linter module (`tools/lint`), `lint.sh`, `lint.ps1`,
   `mutate.sh`, and `systems.txt`, the systems that the checks vet (D60).
 - `_examples/`: one folder for each example program (D37). The underscore
   keeps them out of `./...`, so a command names the folder.
@@ -152,7 +156,8 @@ The other folders:
 - `contrib/`: installers for what `uitest` drives, and the script that makes
   the demonstration GIF.
 - `isocline/`: the C source. It is a separate git repository, and git
-  ignores it here. Never write inside it.
+  ignores it here. Never write inside it. It is a git clone at the commit in
+  `internal/pin/isocline.commit`, and not a copy without `.git` (D160).
 - `docs/`: every document except the four in the root.
 
 ## Commands
@@ -211,8 +216,11 @@ The loop stops at the first system that fails, and exits with status 1. The
 parentheses run it in a subshell, so that `exit 1` does not close your shell.
 
 A corpus is regenerated from its C probe with `go test -update` in its
-package. That needs a C compiler and `isocline/`. `go test ./internal/capture
--update` records the sessions, on Linux or macOS only.
+package. That needs a C compiler and `isocline/` at the pinned commit.
+`go test ./internal/capture -update` records the sessions, on Linux or
+macOS only. Each build script writes the commit it built from beside the
+program, and `-update` refuses a program that was built from another commit,
+or from a commit that nothing recorded (D160).
 
 The readline corpora come from `tools/probe-readline.c`, which links the GNU
 readline 8.3 of the system. Record them on Linux, with readline's headers

@@ -10,6 +10,8 @@ import (
 	"strconv"
 	"strings"
 	"testing"
+
+	"github.com/xo/rline/internal/pin"
 )
 
 // update regenerates the corpus by running the C probe. It needs a compiler
@@ -126,6 +128,9 @@ func termColorRegenerate(t *testing.T) {
 	t.Helper()
 	if _, err := os.Stat(termColorProbePath); err != nil {
 		t.Fatalf("no probe at %s: run tools/build-probe-termcolor.sh", termColorProbePath)
+	}
+	if err := pin.Check(termColorProbePath); err != nil {
+		t.Fatal(err)
 	}
 	out, err := exec.Command(termColorProbePath).Output()
 	if err != nil {

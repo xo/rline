@@ -12,6 +12,8 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/xo/rline/internal/pin"
 )
 
 // These tests make a console of their own with AllocConsole, and free the
@@ -39,6 +41,11 @@ func TestRecordScreens(t *testing.T) {
 		t.Skipf("SKIPPED, NOT CHECKED: the sessions of the C demo were not recorded, "+
 			"because there is no demo at %s: build it with "+
 			"CC=x86_64-w64-mingw32-gcc tools/build-demo.sh, and pass -demo", *demoExe)
+	}
+	if *update {
+		if err := pin.Check(*demoExe); err != nil {
+			t.Fatal(err)
+		}
 	}
 	for _, session := range Sessions {
 		if !session.RecordedOn(runtime.GOOS) {
@@ -118,7 +125,7 @@ func TestExampleMatchesTheC(t *testing.T) {
 			"because there is no example at %s: build it with "+
 			"GOOS=windows go build -o .build/isocline.exe ./_examples/isocline, and pass -example", *exampleExe)
 	}
-	departs := departuresBySession()
+	departs := departuresBySession(runtime.GOOS)
 	for _, session := range Sessions {
 		if !session.RecordedOn(runtime.GOOS) {
 			continue
@@ -197,5 +204,56 @@ func TestRecordScreensTypesIntoCmd(t *testing.T) {
 	echo := strings.Join(r.Steps[1].Screen.Text, "\n")
 	if !strings.Contains(echo, ">echo hello\nhello\n") {
 		t.Errorf("after echo hello the screen shows\n%s\nwant the command and its answer", echo)
+	}
+}
+
+// TestRecordScreensResizesTheConsole checks the change of size of a console
+// on cmd.exe (backlog item 144). The console goes from 50x8 to 30x6, which
+// shrinks the window before the screen, and then to 50 columns, which grows
+// the screen before the window. The recording keeps the size of each step
+// that changed it, and each screen has the rows of the size at that step. A
+// line of 40 characters that cmd writes after the first change wraps after
+// 30 columns.
+func TestRecordScreensResizesTheConsole(t *testing.T) {
+	cmd := filepath.Join(os.Getenv("SystemRoot"), "System32", "cmd.exe")
+	long := strings.Repeat("x", 40)
+	r, err := RecordScreens(context.Background(), cmd, Session{
+		Name: "cmd-resize",
+		Cols: 50,
+		Rows: 8,
+		Args: []string{"/d", "/k", "prompt $G"},
+		Steps: []Step{
+			{Cols: 30, Rows: 6},
+			{Send: "echo " + long + KeyEnter, Answer: 5 * time.Second},
+			{Cols: 50},
+			{Send: "exit" + KeyEnter},
+		},
+	})
+	if err != nil {
+		t.Fatalf("recording: %v\nas far as it reached:\n%s", err, encodeOf(r))
+	}
+	if len(r.Steps) != 5 {
+		t.Fatalf("the recording has %d steps, want 5: the start and four steps\n%s", len(r.Steps), r.Encode())
+	}
+	for i, want := range []struct{ cols, rows, shown int }{
+		{0, 0, 8}, {30, 6, 6}, {0, 0, 6}, {50, 6, 6},
+	} {
+		step := r.Steps[i]
+		if step.Cols != want.cols || step.Rows != want.rows {
+			t.Errorf("step %d changed the size to %dx%d, want %dx%d", i, step.Cols, step.Rows, want.cols, want.rows)
+		}
+		if len(step.Screen.Text) != want.shown || len(step.Screen.Colors) != want.shown {
+			t.Errorf("step %d has %d rows of text and %d of colors, want %d",
+				i, len(step.Screen.Text), len(step.Screen.Colors), want.shown)
+		}
+	}
+	for _, row := range r.Steps[2].Screen.Text {
+		if n := len([]rune(row)); n > 30 {
+			t.Errorf("after the change to 30 columns, the row %q has %d columns", row, n)
+		}
+	}
+	echo := strings.Join(r.Steps[2].Screen.Text, "\n")
+	if !strings.Contains(echo, "\n"+long[:30]+"\n"+long[30:]+"\n") {
+		t.Errorf("after echo at 30 columns the screen shows\n%s\nwant the answer of 40 characters wrapped after 30", echo)
 	}
 }

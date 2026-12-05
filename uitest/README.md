@@ -168,6 +168,68 @@ truecolor, synchronized output.
 The shells are worth a small cross-product only because they set the initial
 console modes that the library then finds.
 
+### Running on Windows
+
+Windows has no `/bin/sh`. So on Windows each terminal starts cmd.exe or
+PowerShell, and that shell sets the title of the window, goes to the home
+of the run, sets the environment of the program and runs it. Windows
+Terminal starts the program from a process of its own, and not from
+`wt.exe`, so the environment of the harness does not reach the program
+there.
+
+A Windows host with no Go takes the programs with `-programs`, which names
+a folder with `rline-demo.exe` and `rline-bash.exe` in it. Build them, and
+uitest itself, on Linux:
+
+```sh
+GOOS=windows GOARCH=amd64 go build -o .build/uitest/uitest.exe ./uitest
+GOOS=windows GOARCH=amd64 go build -o .build/uitest/rline-demo.exe ./_examples/sql
+GOOS=windows GOARCH=amd64 go build -o .build/uitest/rline-bash.exe ./_examples/bash
+```
+
+uitest must run on the desktop of the user who is logged on. An SSH
+session runs in session 0, which has no desktop, so a window that it opens
+cannot be seen, typed into or photographed. A scheduled task that runs only
+when the user is logged on runs in the session of that user.
+`run-task.ps1` is the script for such a task:
+
+1. Copy `uitest.exe`, `rline-demo.exe`, `rline-bash.exe` and `run-task.ps1`
+   to one folder, such as `C:\rline-uitest`.
+2. Write the arguments of uitest, one to a line, to `uitest.args` in that
+   folder. Give `-programs` and the folder.
+3. Register a scheduled task for the user. It must run only when the user
+   is logged on, with the rights of the user, and with no trigger. Its
+   action is the command below, which is the one that ran on hail-win11.
+   The path of pwsh there is where the package from the Microsoft Store
+   keeps it. conhost.exe makes the console of the script a window of
+   conhost, which `-WindowStyle Hidden` hides. A console that Windows
+   Terminal hosts stays on the screen.
+
+   ```
+   C:\Windows\System32\conhost.exe C:\Users\user\AppData\Local\Microsoft\WindowsApps\pwsh.exe -NoProfile -NonInteractive -WindowStyle Hidden -File C:\rline-uitest\run-task.ps1
+   ```
+4. Start the task with `schtasks /run`. Nobody must use the desktop while
+   it runs. A run of every session in the four terminals took about 40
+   minutes on hail-win11.
+5. When `uitest.status` appears in the folder, it holds the exit status,
+   and `uitest.out` holds what uitest printed. The logs and the pictures
+   are in `uitest\out` in the folder, and a log blessed with `-update` is in
+   `uitest\testdata`.
+
+cmd.exe gets a word of the command line in double quotes when it holds a
+space or a character that cmd.exe reads, such as `&`. uitest refuses a
+word that holds a double quote or a `%`.
+
+The terminals are found by the title of their window, which holds
+`rline-uitest`. conhost.exe is started by PowerShell's `Start-Process`,
+because conhost.exe runs as a pseudo console, with no window, when its
+standard handles are a file. After each session the harness asks each
+window with that title to close.
+
+GNU bash runs under `script(1)`, and Windows has none. So uitest skips each
+session of GNU bash there and says so. The session of rline in each pair
+still runs.
+
 ## What differs between terminals, and is worth catching
 
 Gathered from Gemini and DeepSeek, both asked independently.

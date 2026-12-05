@@ -13,6 +13,8 @@ import (
 	"strconv"
 	"strings"
 	"testing"
+
+	"github.com/xo/rline/internal/pin"
 )
 
 // update regenerates a corpus by running its C probe. It needs a compiler and
@@ -159,6 +161,9 @@ func regenerate(t *testing.T) {
 	t.Helper()
 	if _, err := os.Stat(probePath); err != nil {
 		t.Fatalf("no probe at %s: run tools/build-probe.sh", probePath)
+	}
+	if err := pin.Check(probePath); err != nil {
+		t.Fatal(err)
 	}
 	out, err := exec.Command(probePath).Output()
 	if err != nil {

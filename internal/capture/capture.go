@@ -150,8 +150,10 @@ type Session struct {
 type Step struct {
 	// Cols and Rows change the size of the terminal before Send is written,
 	// when either is not zero. A zero one keeps the size that it had. The
-	// system sends SIGWINCH to the program when the size changes, as it does
-	// when a person resizes the window of a terminal.
+	// system tells the program when the size changes, as it does when a
+	// person resizes the window of a terminal: with SIGWINCH under a
+	// pseudo-terminal, and with a WINDOW_BUFFER_SIZE_EVENT on a Windows
+	// console.
 	Cols int
 	Rows int
 

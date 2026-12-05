@@ -8,8 +8,9 @@ import (
 )
 
 // TestScreensRoundTrip checks that ParseScreens reads back what Encode
-// wrote, with an empty row, a row of colors, a step that sends nothing and a
-// step that sends a control byte.
+// wrote, with an empty row, a row of colors, a step that sends nothing, a
+// step that sends a control byte, and a step that changes the size of the
+// console, after which each screen has the new number of rows.
 func TestScreensRoundTrip(t *testing.T) {
 	t.Parallel()
 	want := &Screens{
@@ -22,6 +23,8 @@ func TestScreensRoundTrip(t *testing.T) {
 			{Screen: Screen{Text: []string{"banner", "", "> "}, Colors: []string{"", "", "04*2 07*8"}, Row: 2, Col: 2}},
 			{Send: []byte("ab\r"), Screen: Screen{Text: []string{"banner", "> ab", ""}, Colors: []string{"", "", ""}, Row: 2}},
 			{Send: []byte("\x1b[A\x01"), Screen: Screen{Text: []string{"", "", ""}, Colors: []string{"70*10", "", ""}}},
+			{Cols: 6, Rows: 2, Screen: Screen{Text: []string{"banner", "> "}, Colors: []string{"", "04*2 07*4"}, Row: 1, Col: 2}},
+			{Send: []byte("c"), Screen: Screen{Text: []string{"> c", ""}, Colors: []string{"", ""}, Row: 0, Col: 3}},
 		},
 	}
 	text := want.Encode()
@@ -42,6 +45,12 @@ func TestScreensRoundTrip(t *testing.T) {
 		if string(got.Steps[i].Send) != string(want.Steps[i].Send) {
 			t.Errorf("step %d sends %q, want %q", i, got.Steps[i].Send, want.Steps[i].Send)
 		}
+		if g, w := got.Steps[i], want.Steps[i]; g.Cols != w.Cols || g.Rows != w.Rows {
+			t.Errorf("step %d changes the size to %dx%d, want %dx%d", i, g.Cols, g.Rows, w.Cols, w.Rows)
+		}
+	}
+	if !strings.Contains(text, "## step 3\nsize: 6x2\nsend:") {
+		t.Errorf("the step that changes the size has no size line after its heading:\n%s", text)
 	}
 }
 
@@ -55,13 +64,15 @@ func TestParseScreensRefusesBadText(t *testing.T) {
 		Steps: []ScreenStep{{Screen: Screen{Text: []string{"ab", ""}, Colors: []string{"", ""}}}},
 	}).Encode()
 	for name, text := range map[string]string{
-		"another version":  strings.Replace(good, "screens v1", "screens v2", 1),
-		"a transcript":     "# rline capture transcript v1\nsession: s\n",
-		"a row is missing": strings.Replace(good, "|\ncursor", "cursor", 1),
-		"no cursor":        strings.Replace(good, "cursor: 0,0\n", "", 1),
-		"a bad size":       strings.Replace(good, "size: 4x2", "size: four", 1),
-		"colors of no row": strings.Replace(good, "colors:\n", "colors:\n9: 07*4\n", 1),
-		"cut short":        strings.SplitAfter(good, "send:\n\n")[0],
+		"another version":                   strings.Replace(good, "screens v1", "screens v2", 1),
+		"a transcript":                      "# rline capture transcript v1\nsession: s\n",
+		"a row is missing":                  strings.Replace(good, "|\ncursor", "cursor", 1),
+		"no cursor":                         strings.Replace(good, "cursor: 0,0\n", "", 1),
+		"a bad size":                        strings.Replace(good, "size: 4x2", "size: four", 1),
+		"a bad size of a step":              strings.Replace(good, "## step 0\n", "## step 0\nsize: four\n", 1),
+		"more rows than the size of a step": strings.Replace(good, "## step 0\n", "## step 0\nsize: 4x1\n", 1),
+		"colors of no row":                  strings.Replace(good, "colors:\n", "colors:\n9: 07*4\n", 1),
+		"cut short":                         strings.SplitAfter(good, "send:\n\n")[0],
 	} {
 		if _, err := ParseScreens(text); !errors.Is(err, ErrBadRecording) {
 			t.Errorf("%s: ParseScreens returned %v, want %v", name, err, ErrBadRecording)
@@ -190,10 +201,50 @@ func TestDeparturesAreWellFormed(t *testing.T) {
 			t.Errorf("the departure of %q needs steps and a reason", d.session)
 		}
 		seen[d.session] = true
+		for _, goos := range d.systems {
+			if !slices.Contains([]string{"linux", "darwin", "windows"}, goos) {
+				t.Errorf("the departure of %q names the system %q, which records nothing", d.session, goos)
+			}
+		}
 		for _, step := range d.steps {
 			if step < 1 || step >= n {
 				t.Errorf("the departure of %q names step %d, and the session has steps 1 to %d", d.session, step, n-1)
 			}
+		}
+	}
+}
+
+// TestDeparturesKeepToTheirSystems checks that a departure that names its
+// systems is left out on the others, and that a departure that names no
+// system, such as that of hangul-jamo, holds on every system. rline draws
+// the line at once after a change of size on Linux, macOS and Windows, and
+// the C draws it at the next key, so the steps of resize depart on all
+// three. Until 2026-12-05 rline drew at the next key on Windows, and resize
+// named Linux and macOS only (backlog item 189).
+func TestDeparturesKeepToTheirSystems(t *testing.T) {
+	t.Parallel()
+	only := []departure{{session: "s", steps: []int{1}, systems: []string{"linux"}, why: "a test"}}
+	for _, tc := range []struct {
+		goos    string
+		list    []departure
+		session string
+		want    []int
+	}{
+		{"linux", exampleDepartures, "resize", []int{2, 4, 6}},
+		{"darwin", exampleDepartures, "resize", []int{2, 4, 6}},
+		{"windows", exampleDepartures, "resize", []int{2, 4, 6}},
+		{"linux", exampleDepartures, "hangul-jamo", []int{1}},
+		{"windows", exampleDepartures, "hangul-jamo", []int{1}},
+		{"linux", only, "s", []int{1}},
+		{"windows", only, "s", nil},
+	} {
+		var got []int
+		for step := range departuresOn(tc.list, tc.goos)[tc.session] {
+			got = append(got, step)
+		}
+		slices.Sort(got)
+		if !slices.Equal(got, tc.want) {
+			t.Errorf("on %s the session %s departs at the steps %v, want %v", tc.goos, tc.session, got, tc.want)
 		}
 	}
 }
@@ -253,10 +304,13 @@ func TestTheMarkOfTheCOnMacOSIsRead(t *testing.T) {
 // departure is a session where rline's example, _examples/isocline, shows
 // another screen than the C demo on purpose, and the steps after which it
 // does. A step is counted as in a recording: step 0 is the screen at the
-// start, and step 1 is the screen after the first input.
+// start, and step 1 is the screen after the first input. systems are the
+// values of runtime.GOOS where the steps depart, and empty means every
+// system that records the session.
 type departure struct {
 	session string
 	steps   []int
+	systems []string
 	why     string
 }
 
@@ -272,9 +326,12 @@ type departure struct {
 // menu marked a directory with a slash, as readline's list does with
 // mark-directories (D127), and the C marks it with a backslash on Windows.
 // completion-words, which took its place, completes no directory.
-// TestExampleFollowsTheCOnAResize added the session resize on Linux, and
-// only that test compares it, because Windows does not record it yet. Each
-// later departure gets a line here with its reason.
+// TestExampleFollowsTheCOnAResize added the session resize on Linux. The
+// first run of resize on Windows, on 2026-12-05, found that rline draws at
+// the next key there, as the C does, so its departure named Linux and macOS
+// only (backlog item 144). Later on 2026-12-05 rline came to draw at once on
+// Windows too (backlog item 189), and the departure named Windows again.
+// Each later departure gets a line here with its reason.
 var exampleDepartures = []departure{
 	{
 		session: "ctrl-d",
@@ -298,8 +355,10 @@ var exampleDepartures = []departure{
 	{
 		session: "resize",
 		steps:   []int{2, 4, 6},
+		systems: []string{"linux", "darwin", "windows"},
 		why: "rline draws the line again as soon as the size changes, as bash 5.3 does " +
-			"on SIGWINCH. The C draws it at the next key, which the step after each change " +
+			"on SIGWINCH and as rline does when the Windows console reports a new size. " +
+			"The C draws it at the next key, which the step after each change " +
 			"of size sends, and the screens after that key are the same",
 	},
 	{
@@ -386,11 +445,21 @@ func screenAt(r *Screens, i int) string {
 	return r.Steps[i].Screen.String()
 }
 
-// departuresBySession returns exampleDepartures as a map from the name of a
-// session to its steps, each with the reason why it departs.
-func departuresBySession() map[string]map[int]string {
+// departuresBySession returns the departures of exampleDepartures on the
+// system goos, as a map from the name of a session to its steps, each with
+// the reason why it departs.
+func departuresBySession(goos string) map[string]map[int]string {
+	return departuresOn(exampleDepartures, goos)
+}
+
+// departuresOn returns the departures of list on the system goos, as
+// departuresBySession does.
+func departuresOn(list []departure, goos string) map[string]map[int]string {
 	departs := make(map[string]map[int]string)
-	for _, d := range exampleDepartures {
+	for _, d := range list {
+		if len(d.systems) != 0 && !slices.Contains(d.systems, goos) {
+			continue
+		}
 		departs[d.session] = make(map[int]string)
 		for _, step := range d.steps {
 			departs[d.session][step] = d.why

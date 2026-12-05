@@ -14,23 +14,22 @@ import (
 // follow each resize, and not only the size that the terminal opened at.
 var winCols, winRows int
 
-// programArgs returns the command line that runs the program of s, with its
-// environment in front of it through env(1), and writes the inputrc file of
-// s into home.
-func programArgs(bins programs, s Session, log, home string) ([]string, error) {
+// programArgs returns the environment and the command line of the program of
+// s, and writes the inputrc file of s into home.
+func programArgs(bins programs, s Session, log, home string) (env, argv []string, err error) {
 	inputrc := filepath.Join(home, "inputrc")
 	var text string
 	if len(s.Inputrc) != 0 {
 		text = strings.Join(s.Inputrc, "\n") + "\n"
 	}
 	if err := os.WriteFile(inputrc, []byte(text), 0o644); err != nil {
-		return nil, fmt.Errorf("writing the inputrc file: %w", err)
+		return nil, nil, fmt.Errorf("writing the inputrc file: %w", err)
 	}
-	env := append([]string{"INPUTRC=" + inputrc}, s.Env...)
+	env = append([]string{"INPUTRC=" + inputrc}, s.Env...)
 	if s.Setup != nil {
 		more, err := s.Setup(home)
 		if err != nil {
-			return nil, fmt.Errorf("preparing the session %s: %w", s.Name, err)
+			return nil, nil, fmt.Errorf("preparing the session %s: %w", s.Name, err)
 		}
 		env = append(env, more...)
 	}
@@ -38,7 +37,6 @@ func programArgs(bins programs, s Session, log, home string) ([]string, error) {
 	if prompt == "" {
 		prompt = "$ "
 	}
-	var argv []string
 	switch s.Program {
 	case progSQL:
 		argv = []string{bins.sql, "-log", log}
@@ -64,16 +62,15 @@ func programArgs(bins programs, s Session, log, home string) ([]string, error) {
 		// the harness finds it.
 		rc := filepath.Join(home, "bashrc")
 		if err := os.WriteFile(rc, []byte("unset PROMPT_COMMAND PS0\nPS1="+shellJoinWords([]string{prompt})+"\n"), 0o644); err != nil {
-			return nil, fmt.Errorf("writing the startup file of bash: %w", err)
+			return nil, nil, fmt.Errorf("writing the startup file of bash: %w", err)
 		}
-		var err error
 		if argv, err = scriptArgs(log, "bash", "--rcfile", rc, "--noprofile", "-i"); err != nil {
-			return nil, err
+			return nil, nil, err
 		}
 	default:
-		return nil, fmt.Errorf("the session %s names the program %q, which uitest does not know", s.Name, s.Program)
+		return nil, nil, fmt.Errorf("the session %s names the program %q, which uitest does not know", s.Name, s.Program)
 	}
-	return append(append([]string{"env"}, env...), argv...), nil
+	return env, argv, nil
 }
 
 // scriptArgs returns the command line that runs cmd under script(1), which

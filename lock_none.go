@@ -6,17 +6,16 @@
 
 package rline
 
-import "os"
+import (
+	"io/fs"
+	"time"
+)
 
 // canLock says that this system has no lock, so lockHistory takes none.
 const canLock = false
 
-// tryLock takes nothing, and reports that it took the lock.
-func tryLock(*os.File) (bool, error) {
-	return true, nil
-}
-
-// unlockFile does nothing, because tryLock took nothing.
-func unlockFile(*os.File) error {
-	return nil
+// lockFile takes nothing, and makes no file. lockHistory does not call it,
+// because canLock is false.
+func lockFile(string, fs.FileMode, time.Duration) (func(), error) {
+	return func() {}, nil
 }

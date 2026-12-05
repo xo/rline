@@ -7,6 +7,8 @@ import (
 	"os/exec"
 	"strings"
 	"testing"
+
+	"github.com/xo/rline/internal/pin"
 )
 
 // --------------------------------------------------------------------------
@@ -226,6 +228,9 @@ func edRegenerate(t *testing.T) {
 	t.Helper()
 	if _, err := os.Stat(edProbePath); err != nil {
 		t.Fatalf("no probe at %s: run tools/build-probe-editline.sh", edProbePath)
+	}
+	if err := pin.Check(edProbePath); err != nil {
+		t.Fatal(err)
 	}
 	out, err := exec.Command(edProbePath).Output()
 	if err != nil {

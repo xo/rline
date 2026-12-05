@@ -1262,3 +1262,77 @@ func (kd *keyDecoder) pushCSIXterm(mods key.Code, xcode byte) {
 func (kd *keyDecoder) pushCSIUnicode(mods key.Code, code uint32) {
 	kd.pushBytes(csiUnicodeSequence(mods, code))
 }
+
+// --------------------------------------------------------------------------
+// The wait of a Windows console for a key.
+
+// consoleInput is the input of a Windows console, as waitConsoleKey reads
+// it. The tty of sys_windows.go is one. waitConsoleKey has no build tag, so
+// that every system tests it with a console of its own.
+type consoleInput interface {
+	// hasBytes reports whether bytes built from an event wait to be read.
+	hasBytes() bool
+
+	// consoleEvents returns how many events wait in the input.
+	consoleEvents() (uint32, error)
+
+	// waitConsoleEvent waits up to timeout for an event or a wake, and
+	// reports whether an event is there to read. A negative timeout waits
+	// for as long as it takes.
+	waitConsoleEvent(timeout time.Duration) bool
+
+	// readConsoleEvent reads one event and turns it into bytes to read, if
+	// it is a key. It reports whether it read an event, and whether the
+	// event was a change of size.
+	readConsoleEvent() (ok, resized bool)
+}
+
+// waitConsoleKey reads the events of c until one turns into bytes to read, a
+// change of size comes, or the wait runs out. A negative timeout waits for
+// as long as it takes.
+//
+// A change of size ends the wait with no key, as SIGWINCH ends it on Unix.
+// The edit loop then finds the change with resizeEvent and draws the line
+// again at once, as bash 5.3 draws it on SIGWINCH. The C notes the event and
+// waits on for a key, so it draws at the next key. docs/PORT.md lists this.
+func waitConsoleKey(c consoleInput, timeout time.Duration) {
+	for !c.hasBytes() {
+		if timeout >= 0 && !consoleWaiting(c, &timeout) {
+			return
+		}
+		if timeout < 0 {
+			// The wait watches for a wake too, which returns with no key
+			// (D87).
+			if count, err := c.consoleEvents(); err == nil && count == 0 && !c.waitConsoleEvent(-1) {
+				return
+			}
+		}
+		if ok, resized := c.readConsoleEvent(); !ok || resized {
+			return
+		}
+	}
+}
+
+// consoleWaiting reports whether an event of c is there to read, waiting up
+// to timeout for one and taking what it waited off the timeout.
+func consoleWaiting(c consoleInput, timeout *time.Duration) bool {
+	count, err := c.consoleEvents()
+	if err != nil {
+		return false
+	}
+	if count > 0 {
+		return true
+	}
+	if *timeout == 0 {
+		return false
+	}
+	start := time.Now()
+	if !c.waitConsoleEvent(*timeout) {
+		return false
+	}
+	*timeout -= time.Since(start)
+	if *timeout < 0 {
+		*timeout = 0
+	}
+	return true
+}

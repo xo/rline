@@ -9,7 +9,9 @@ package rline
 import (
 	"errors"
 	"fmt"
+	"io/fs"
 	"os"
+	"time"
 
 	"golang.org/x/sys/unix"
 )
@@ -84,22 +86,29 @@ func (s fileSizer) size() (int, int, bool) {
 // canLock says that this system has a lock.
 const canLock = true
 
-// tryLock tries once to take the lock of flock on f, and reports whether it
-// did. It does not wait. A lock of flock belongs to the open file, so two
-// Sessions of one process lock each other out.
-func tryLock(f *os.File) (bool, error) {
-	err := unix.Flock(int(f.Fd()), unix.LOCK_EX|unix.LOCK_NB)
-	switch {
-	case err == nil:
-		return true, nil
-	case errors.Is(err, unix.EWOULDBLOCK):
-		return false, nil
-	}
-	return false, fmt.Errorf("flock: %w", err)
+// lockFile takes the lock of flock on the file path, and waits up to wait
+// for it, in turn with the other waiters (D161). lockInTurn says how. A lock
+// of flock belongs to the open file, so two Sessions of one process lock
+// each other out.
+func lockFile(path string, mode fs.FileMode, wait time.Duration) (func(), error) {
+	return lockInTurn(path, mode, wait, flockWait, flockUnlock)
 }
 
-// unlockFile lets the lock of tryLock go.
-func unlockFile(f *os.File) error {
+// flockWait blocks until it has the lock of flock on f.
+func flockWait(f *os.File) error {
+	for {
+		err := unix.Flock(int(f.Fd()), unix.LOCK_EX)
+		if !errors.Is(err, unix.EINTR) {
+			if err != nil {
+				return fmt.Errorf("flock: %w", err)
+			}
+			return nil
+		}
+	}
+}
+
+// flockUnlock lets the lock of flockWait go.
+func flockUnlock(f *os.File) error {
 	if err := unix.Flock(int(f.Fd()), unix.LOCK_UN); err != nil {
 		return fmt.Errorf("flock: %w", err)
 	}

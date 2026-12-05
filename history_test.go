@@ -14,10 +14,12 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+	"sync/atomic"
 	"testing"
 	"time"
 
 	"github.com/xo/rline/internal/editor"
+	"github.com/xo/rline/internal/pin"
 	"github.com/xo/rline/internal/text"
 )
 
@@ -287,6 +289,9 @@ func regenerateHistory(t *testing.T) {
 	t.Helper()
 	if _, err := os.Stat(historyProbePath); err != nil {
 		t.Fatalf("no probe at %s: run tools/build-probe-history.sh", historyProbePath)
+	}
+	if err := pin.Check(historyProbePath); err != nil {
+		t.Fatal(err)
 	}
 	out, err := exec.Command(historyProbePath).Output()
 	if err != nil {
@@ -729,17 +734,28 @@ const writerChildEnv = "RLINE_HISTORY_WRITER"
 // file limit of 100 the file holds the newest 100 lines, and the lines of
 // each process in it are the last ones that it read, with none missing.
 // Before D159, the file held the 300 lines of one process only.
+//
+// The children read their lines with no pause, so each one takes the lock
+// again as soon as it let it go. A child fails when the lock does not come
+// within lockWait. With the lock of D159, which a waiter tried every 10
+// milliseconds, hail-win11 failed the case with a file limit in 5 of 6 runs,
+// because one child kept the other out (backlog item 183). The lock of D161
+// waits in turn, and the case with a file limit runs five times at once.
 func TestTwoProcessesKeepEveryLine(t *testing.T) {
 	t.Parallel()
 	const n = 300
-	for _, tc := range []struct {
+	type testCase struct {
 		name  string
 		limit int
 		want  int
-	}{
-		{"with no file limit", NoHistoryLimit, 2 * n},
-		{"with a file limit", 100, 100},
-	} {
+	}
+	const runs = 5
+	cases := make([]testCase, 0, 1+runs)
+	cases = append(cases, testCase{"with no file limit", NoHistoryLimit, 2 * n})
+	for i := range runs {
+		cases = append(cases, testCase{fmt.Sprintf("with a file limit, run %d", i+1), 100, 100})
+	}
+	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
 			dir := t.TempDir()
@@ -813,7 +829,10 @@ func TestHistoryWriterChild(t *testing.T) {
 	}
 	for i := 1; i <= n; i++ {
 		ty.line(t, tag+strconv.Itoa(i))
-		if err := ty.s.HistoryErr(); err != nil {
+		switch err := ty.s.HistoryErr(); {
+		case errors.Is(err, ErrHistoryLocked):
+			t.Fatalf("after line %d the other child kept the lock for longer than %v: %v", i, lockWait, err)
+		case err != nil:
 			t.Fatalf("after line %d: %v", i, err)
 		}
 	}
@@ -982,6 +1001,229 @@ func TestAWriteWaitsForTheLock(t *testing.T) {
 	if _, err := os.Stat(lockName(name)); err != nil {
 		t.Errorf("the lock file is gone: %v", err)
 	}
+	if w := idleWaiter(lockName(name)); w != nil {
+		t.Errorf("a waiter for the lock is left after the lock came")
+	}
+}
+
+// idleWaiter returns the waiter whose caller gave up on the lock file path,
+// or nil.
+func idleWaiter(path string) *lockWaiter {
+	lockWaiters.Lock()
+	defer lockWaiters.Unlock()
+	return lockWaiters.idle[path]
+}
+
+// TestTheWaiterGetsTheLockAtOnce checks that a write that waits for the lock
+// gets it as soon as the holder lets it go, in the queue of the system
+// (D161). Before D161 a waiter tried every 10 milliseconds, so it got the
+// lock 5 milliseconds after it was let go on the median, and a holder that
+// took the lock again within that time kept it. The holder lets the lock go
+// after a time that is not a multiple of 10 milliseconds and changes from
+// round to round, so that a waiter that tries at times of its own seldom
+// tries just then.
+func TestTheWaiterGetsTheLockAtOnce(t *testing.T) {
+	if !canLock {
+		t.Skipf("%s has no lock, so no wait for one was checked", runtime.GOOS)
+	}
+	path := filepath.Join(t.TempDir(), ".history.lock")
+	const rounds = 20
+	waits := make([]time.Duration, 0, rounds)
+	for i := range rounds {
+		unlock, err := lockFile(path, 0o600, time.Second)
+		if err != nil {
+			t.Fatal(err)
+		}
+		got, errc, done := make(chan time.Time, 1), make(chan error, 1), make(chan struct{})
+		go func() {
+			defer close(done)
+			unlock, err := lockFile(path, 0o600, 5*time.Second)
+			if err != nil {
+				errc <- err
+				return
+			}
+			got <- time.Now()
+			unlock()
+		}()
+		time.Sleep(21*time.Millisecond + time.Duration(i)*time.Millisecond/2)
+		let := time.Now()
+		unlock()
+		select {
+		case at := <-got:
+			waits = append(waits, at.Sub(let))
+		case err := <-errc:
+			t.Fatalf("round %d: the waiter did not get the lock: %v", i, err)
+		}
+		<-done
+	}
+	slices.Sort(waits)
+	median := waits[rounds/2]
+	t.Logf("the waiter got the lock %v after it was let go on the median", median)
+	if median > 2*time.Millisecond {
+		t.Errorf("the waiter got the lock %v after it was let go on the median, want 2ms or less; the waits are %v", median, waits)
+	}
+}
+
+// TestALateLockIsLetGo checks that a write that gave up on the lock leaves
+// no lock taken when the holder lets it go later (D161). On Unix and AIX the
+// call of the system that waits cannot be stopped, so its waiter gets the
+// lock late, lets it go and closes its file. On Windows the request is
+// cancelled before lockFile returns.
+func TestALateLockIsLetGo(t *testing.T) {
+	t.Parallel()
+	if !canLock {
+		t.Skipf("%s has no lock, so no late lock was checked", runtime.GOOS)
+	}
+	path := filepath.Join(t.TempDir(), ".history.lock")
+	unlock, err := lockFile(path, 0o600, time.Second)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := lockFile(path, 0o600, 50*time.Millisecond); !errors.Is(err, ErrHistoryLocked) {
+		t.Fatalf("while the lock is held lockFile gave %v, want %v", err, ErrHistoryLocked)
+	}
+	w := idleWaiter(path)
+	unlock()
+	if w != nil {
+		select {
+		case <-w.done:
+		case <-time.After(5 * time.Second):
+			t.Fatal("the waiter whose caller gave up did not end after the lock was let go")
+		}
+		if err := w.f.Close(); !errors.Is(err, os.ErrClosed) {
+			t.Errorf("the waiter left its file open: a second close gave %v", err)
+		}
+		if idleWaiter(path) != nil {
+			t.Error("the waiter is still in the list of idle waiters")
+		}
+	}
+	began := time.Now()
+	unlock, err = lockFile(path, 0o600, time.Second)
+	if err != nil {
+		t.Fatalf("after the late lock lockFile gave %v, want the lock", err)
+	}
+	unlock()
+	if waited := time.Since(began); waited > 500*time.Millisecond {
+		t.Errorf("the lock came %v after it was asked for, want it at once", waited)
+	}
+}
+
+// TestAWaiterIsTakenOver checks lockInTurn with a lock of its own that comes
+// when the test says (D161). A caller that gives up leaves its waiter in the
+// queue, and the next caller on the same file takes it over, so that a lock
+// that never comes costs one goroutine and one file. A late lock that no
+// caller wants is let go, and one that a caller waits for goes to it.
+func TestAWaiterIsTakenOver(t *testing.T) {
+	t.Parallel()
+	type fake struct {
+		release        chan struct{}
+		locks, unlocks atomic.Int32
+		err            error
+	}
+	newFake := func(err error) *fake {
+		return &fake{release: make(chan struct{}), err: err}
+	}
+	lockOf := func(fk *fake) (func(*os.File) error, func(*os.File) error) {
+		lock := func(*os.File) error {
+			fk.locks.Add(1)
+			<-fk.release
+			return fk.err
+		}
+		unlock := func(*os.File) error {
+			fk.unlocks.Add(1)
+			return nil
+		}
+		return lock, unlock
+	}
+	const short = 20 * time.Millisecond
+	waitDone := func(t *testing.T, w *lockWaiter) {
+		t.Helper()
+		select {
+		case <-w.done:
+		case <-time.After(5 * time.Second):
+			t.Fatal("the waiter did not end")
+		}
+		if err := w.f.Close(); !errors.Is(err, os.ErrClosed) {
+			t.Errorf("the waiter left its file open: a second close gave %v", err)
+		}
+	}
+
+	t.Run("a late lock that no caller wants is let go", func(t *testing.T) {
+		t.Parallel()
+		path := filepath.Join(t.TempDir(), ".history.lock")
+		fk := newFake(nil)
+		lock, unlock := lockOf(fk)
+		for i := range 2 {
+			if _, err := lockInTurn(path, 0o600, short, lock, unlock); !errors.Is(err, ErrHistoryLocked) {
+				t.Fatalf("call %d gave %v, want %v", i+1, err, ErrHistoryLocked)
+			}
+		}
+		if n := fk.locks.Load(); n != 1 {
+			t.Errorf("the two calls asked for the lock %d times, want once: the second takes over the waiter of the first", n)
+		}
+		w := idleWaiter(path)
+		if w == nil {
+			t.Fatal("no waiter waits after the calls gave up")
+		}
+		close(fk.release)
+		waitDone(t, w)
+		if n := fk.unlocks.Load(); n != 1 {
+			t.Errorf("the late lock was let go %d times, want once", n)
+		}
+		if idleWaiter(path) != nil {
+			t.Error("the waiter is still in the list of idle waiters")
+		}
+		unlockFn, err := lockInTurn(path, 0o600, time.Second, lock, unlock)
+		if err != nil {
+			t.Fatalf("after the late lock went, lockInTurn gave %v", err)
+		}
+		unlockFn()
+		if n, m := fk.locks.Load(), fk.unlocks.Load(); n != 2 || m != 2 {
+			t.Errorf("the lock was asked for %d times and let go %d times, want 2 and 2", n, m)
+		}
+	})
+
+	t.Run("a late lock goes to the caller that waits", func(t *testing.T) {
+		t.Parallel()
+		path := filepath.Join(t.TempDir(), ".history.lock")
+		fk := newFake(nil)
+		lock, unlock := lockOf(fk)
+		if _, err := lockInTurn(path, 0o600, short, lock, unlock); !errors.Is(err, ErrHistoryLocked) {
+			t.Fatalf("the first call gave %v, want %v", err, ErrHistoryLocked)
+		}
+		w := idleWaiter(path)
+		if w == nil {
+			t.Fatal("no waiter waits after the first call gave up")
+		}
+		time.AfterFunc(short, func() { close(fk.release) })
+		unlockFn, err := lockInTurn(path, 0o600, 5*time.Second, lock, unlock)
+		if err != nil {
+			t.Fatalf("the second call gave %v, want the lock", err)
+		}
+		if n := fk.unlocks.Load(); n != 0 {
+			t.Errorf("the lock was let go %d times before the caller had it", n)
+		}
+		unlockFn()
+		waitDone(t, w)
+		if n, m := fk.locks.Load(), fk.unlocks.Load(); n != 1 || m != 1 {
+			t.Errorf("the lock was asked for %d times and let go %d times, want 1 and 1", n, m)
+		}
+	})
+
+	t.Run("an error of the lock is returned", func(t *testing.T) {
+		t.Parallel()
+		path := filepath.Join(t.TempDir(), ".history.lock")
+		fk := newFake(errors.New("no lock here"))
+		close(fk.release)
+		lock, unlock := lockOf(fk)
+		_, err := lockInTurn(path, 0o600, 5*time.Second, lock, unlock)
+		if err == nil || errors.Is(err, ErrHistoryLocked) || !strings.Contains(err.Error(), "no lock here") {
+			t.Errorf("lockInTurn gave %v, want the error of the lock", err)
+		}
+		if idleWaiter(path) != nil {
+			t.Error("a waiter is left after an error")
+		}
+	})
 }
 
 // TestAFileReadInPartTakesAnAppend checks that a file that could not be read

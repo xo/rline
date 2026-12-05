@@ -10,7 +10,9 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"io/fs"
 	"os"
+	"time"
 
 	"golang.org/x/sys/unix"
 )
@@ -18,22 +20,32 @@ import (
 // canLock says that this system has a lock.
 const canLock = true
 
-// tryLock tries once to lock f for writing, and reports whether it did. It
-// does not wait.
-func tryLock(f *os.File) (bool, error) {
-	lk := unix.Flock_t{Type: unix.F_WRLCK, Whence: io.SeekStart}
-	err := unix.FcntlFlock(f.Fd(), unix.F_SETLK, &lk)
-	switch {
-	case err == nil:
-		return true, nil
-	case errors.Is(err, unix.EAGAIN), errors.Is(err, unix.EACCES):
-		return false, nil
-	}
-	return false, fmt.Errorf("fcntl: %w", err)
+// lockFile takes the lock of fcntl on the file path, and waits up to wait
+// for it, in turn with the other waiters (D161). lockInTurn says how. The
+// lock belongs to the process, and a close of any descriptor of the file
+// lets it go. So when a waiter whose caller gave up gets the lock late, and
+// closes its descriptor, it also lets go a lock that another Session of
+// the process holds on the file.
+func lockFile(path string, mode fs.FileMode, wait time.Duration) (func(), error) {
+	return lockInTurn(path, mode, wait, fcntlWait, fcntlUnlock)
 }
 
-// unlockFile lets the lock of tryLock go.
-func unlockFile(f *os.File) error {
+// fcntlWait blocks until it has the lock of fcntl on all of f, for writing.
+func fcntlWait(f *os.File) error {
+	lk := unix.Flock_t{Type: unix.F_WRLCK, Whence: io.SeekStart}
+	for {
+		err := unix.FcntlFlock(f.Fd(), unix.F_SETLKW, &lk)
+		if !errors.Is(err, unix.EINTR) {
+			if err != nil {
+				return fmt.Errorf("fcntl: %w", err)
+			}
+			return nil
+		}
+	}
+}
+
+// fcntlUnlock lets the lock of fcntlWait go.
+func fcntlUnlock(f *os.File) error {
 	lk := unix.Flock_t{Type: unix.F_UNLCK, Whence: io.SeekStart}
 	if err := unix.FcntlFlock(f.Fd(), unix.F_SETLK, &lk); err != nil {
 		return fmt.Errorf("fcntl: %w", err)

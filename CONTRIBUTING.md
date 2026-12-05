@@ -30,13 +30,25 @@ names, and never widen a C corpus to cover it.
 ## What you need
 
 - Go 1.25.0 or later. That is enough to build, test and lint.
-- A C compiler and a checkout of isocline in `isocline/`, but only to
-  regenerate a corpus from the C. The checkout is a separate git repository,
-  and git ignores it here. Never write inside it:
+- A C compiler and a clone of isocline in `isocline/`, at commit `8d6dc1e`,
+  but only to regenerate a corpus from the C. The clone is a separate git
+  repository, and git ignores it here. Never write inside it:
 
   ```sh
   git clone https://github.com/daanx/isocline.git isocline
+  git -C isocline checkout 8d6dc1ef95b1b46711e66eb23d39d4467a0fcdac
   ```
+
+  Every corpus of the C was recorded from that commit (D160). A probe built
+  from another commit can print other output. A corpus recorded from it then
+  changes for a reason that is not in rline.
+  `internal/pin/isocline.commit` holds the full hash, and the scripts in
+  `tools/` and the tests read it from there. Each script writes the commit
+  that it built from into a file beside the program, with `.commit` at the
+  end of its name. `go test -update` refuses to record a corpus with a
+  program that was built from another commit, or from a commit that nothing
+  recorded. So clone isocline with git, and do not copy it without its
+  `.git` folder.
 
 - On Windows, a C compiler for `go test -race`, because the race detector
   needs cgo there. Nothing else needs one.

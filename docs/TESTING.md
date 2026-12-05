@@ -28,7 +28,10 @@ question and only one — did the port change what the original did? **Not**
 anything the C has no answer for, which means nothing about the Go-only API,
 cancellation, `log/slog`, or usql. A corpus cannot record what the C has no
 opinion about, and this document's worst failures have come from forgetting
-that.
+that. Every corpus of the C is recorded from isocline at the commit in
+`internal/pin/isocline.commit` (D160). With `-update`, a test calls
+`pin.Check` on the probe first, and stops when the probe was built from
+another commit or from a commit that nothing recorded.
 
 **L2, session semantics.** The `Session` driven over fixed input with streams
 in memory, asserting what a user would say happened: the line that came back,
@@ -205,7 +208,20 @@ demo as the terminal narrows twice under a line and gets wider again, on
 Linux. `TestExampleFollowsTheCOnAResize` records `_examples/isocline` in
 the same session, and reads both on `capture.Terminal`, a model of a
 terminal that reflows its rows. rline draws at once what the C draws at the
-next key, and after that key the two screens are the same.
+next key, and after that key the two screens are the same. On Windows a
+step changes the size of the console, and the console tells the program
+with an event. `TestExampleMatchesTheC` compares the screens there. rline
+draws at once there too, and the C at the next key. hail-win11 ran
+`TestExampleMatchesTheC` on 2026-12-05, and the session `resize` departed
+at steps 2, 4 and 6, the steps that change the size, and matched the C at
+every other step.
+`TestAConsoleResizeEndsTheWait` in `decoder_test.go` holds, on every
+system, that the event ends the wait for a key, with a console of its own.
+`TestConsoleResizeEndsTheWait` holds it on a real console, on Windows only.
+It passed on hail-win11 on 2026-12-05, five runs in five, and failed when
+`waitConsoleKey` was broken so that the event did not end the wait. The
+pseudo console of sshd starts with a `FOCUS_EVENT` in its input, so the
+test empties the input before it begins.
 `TestAResizeAtTheQuestionDrawsTheLineAsBash` in `driven_test.go` holds a
 resize while the question before a list waits, against the bytes of bash
 5.3 (D136).

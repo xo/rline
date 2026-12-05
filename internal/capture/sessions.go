@@ -167,11 +167,9 @@ var Sessions = []Session{
 		},
 	},
 	{
-		// Windows does not record this session, because RecordScreens
-		// cannot change the size of a console (backlog item 144).
 		Name:    "resize",
 		About:   "narrow the terminal under a line, widen it again, then send the line",
-		Systems: []string{"linux", "darwin"},
+		Systems: []string{"linux", "darwin", "windows"},
 		Steps: []Step{
 			{Send: "abcdefghij klmnopqrst uvwxyz0123 456789ABCD EFGHIJ"},
 			{Cols: 40},

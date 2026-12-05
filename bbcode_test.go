@@ -17,6 +17,7 @@ import (
 	"unicode/utf8"
 
 	"github.com/xo/rline/ansi"
+	"github.com/xo/rline/internal/pin"
 	"github.com/xo/rline/internal/text"
 )
 
@@ -170,6 +171,9 @@ func attrRegenerate(t *testing.T) {
 	t.Helper()
 	if _, err := os.Stat(attrProbePath); err != nil {
 		t.Fatalf("no probe at %s: run tools/build-probe-attr.sh", attrProbePath)
+	}
+	if err := pin.Check(attrProbePath); err != nil {
+		t.Fatal(err)
 	}
 	out, err := exec.Command(attrProbePath).Output()
 	if err != nil {
@@ -368,6 +372,9 @@ func bbRegenerate(t *testing.T) {
 	t.Helper()
 	if _, err := os.Stat(bbProbePath); err != nil {
 		t.Fatalf("no probe at %s: run tools/build-probe-bbcode.sh", bbProbePath)
+	}
+	if err := pin.Check(bbProbePath); err != nil {
+		t.Fatal(err)
 	}
 	out, err := exec.Command(bbProbePath).Output()
 	if err != nil {
@@ -634,6 +641,9 @@ func hlRegenerate(t *testing.T) {
 	t.Helper()
 	if _, err := os.Stat(hlProbePath); err != nil {
 		t.Fatalf("no probe at %s: run tools/build-probe-highlight.sh", hlProbePath)
+	}
+	if err := pin.Check(hlProbePath); err != nil {
+		t.Fatal(err)
 	}
 	out, err := exec.Command(hlProbePath).Output()
 	if err != nil {

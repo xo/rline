@@ -19,6 +19,7 @@ import (
 	"time"
 	"unicode/utf8"
 
+	"github.com/xo/rline/internal/pin"
 	"github.com/xo/rline/internal/text"
 	"github.com/xo/rline/key"
 )
@@ -292,6 +293,9 @@ func regenerateTTY(t *testing.T) {
 	t.Helper()
 	if _, err := os.Stat(ttyProbePath); err != nil {
 		t.Fatalf("no probe at %s: run tools/build-probe-tty.sh", ttyProbePath)
+	}
+	if err := pin.Check(ttyProbePath); err != nil {
+		t.Fatal(err)
 	}
 	out, err := exec.Command(ttyProbePath).Output()
 	if err != nil {
@@ -607,6 +611,9 @@ func regenerateWinKey(t *testing.T) {
 	t.Helper()
 	if _, err := os.Stat(winKeyProbePath); err != nil {
 		t.Fatalf("no probe at %s: run tools/build-probe-wintty.sh", winKeyProbePath)
+	}
+	if err := pin.Check(winKeyProbePath); err != nil {
+		t.Fatal(err)
 	}
 	out, err := exec.Command(winKeyProbePath).Output()
 	if err != nil {
@@ -1256,5 +1263,108 @@ func TestLocaleOf(t *testing.T) {
 				t.Errorf("localeOf = %v, %v, want %v, %v", utf8, isC, test.utf8, test.isC)
 			}
 		})
+	}
+}
+
+// fakeConsole is the input of a Windows console for waitConsoleKey, with
+// events that the test gives. A key event gives its byte, a size event
+// notes the change, and any other event, such as a change of focus, gives
+// nothing. A wait with no event returns at once, as a wake does.
+type fakeConsole struct {
+	events  []fakeConsoleEvent
+	pending []byte
+	resized bool
+}
+
+// fakeConsoleEvent is one event of a fakeConsole: a key with its byte, a
+// change of size, or neither.
+type fakeConsoleEvent struct {
+	key    byte
+	resize bool
+}
+
+func (fc *fakeConsole) hasBytes() bool { return len(fc.pending) > 0 }
+
+func (fc *fakeConsole) consoleEvents() (uint32, error) { return uint32(len(fc.events)), nil }
+
+func (fc *fakeConsole) waitConsoleEvent(time.Duration) bool { return len(fc.events) > 0 }
+
+func (fc *fakeConsole) readConsoleEvent() (ok, resized bool) {
+	if len(fc.events) == 0 {
+		return false, false
+	}
+	ev := fc.events[0]
+	fc.events = fc.events[1:]
+	switch {
+	case ev.resize:
+		fc.resized = true
+	case ev.key != 0:
+		fc.pending = append(fc.pending, ev.key)
+	}
+	return true, ev.resize
+}
+
+// readByte reads as the tty of sys_windows.go reads.
+func (fc *fakeConsole) readByte(timeout time.Duration) (byte, bool) {
+	if len(fc.pending) == 0 {
+		waitConsoleKey(fc, timeout)
+	}
+	if len(fc.pending) == 0 {
+		return 0, false
+	}
+	b := fc.pending[0]
+	fc.pending = fc.pending[1:]
+	return b, true
+}
+
+// TestAConsoleResizeEndsTheWait checks that a change of size ends the wait
+// for a key on a Windows console with no key, as SIGWINCH ends it on Unix, so
+// that the edit loop draws the line again at once, as bash 5.3 draws it. The
+// C notes the change and waits on for a key (docs/PORT.md). Ken chose to draw
+// at once on 2026-12-05. The key after the change stays in the input for the
+// next read. Another event, such as a change of focus, does not end the
+// wait.
+func TestAConsoleResizeEndsTheWait(t *testing.T) {
+	t.Parallel()
+	resize, other := fakeConsoleEvent{resize: true}, fakeConsoleEvent{}
+	press := func(b byte) fakeConsoleEvent { return fakeConsoleEvent{key: b} }
+	for _, tc := range []struct {
+		name    string
+		events  []fakeConsoleEvent
+		timeout time.Duration
+		want    string // the bytes to read after the wait
+		resized bool
+		left    int // the events left in the input
+	}{
+		{"a change of size, in a wait with no end", []fakeConsoleEvent{resize, press('a')}, -1, "", true, 1},
+		{"a change of size, in a wait with a time", []fakeConsoleEvent{resize, press('a')}, time.Second, "", true, 1},
+		{"a key before a change of size", []fakeConsoleEvent{press('a'), resize}, -1, "a", false, 1},
+		{"another event", []fakeConsoleEvent{other, press('a')}, -1, "a", false, 0},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			fc := &fakeConsole{events: tc.events}
+			waitConsoleKey(fc, tc.timeout)
+			if got := string(fc.pending); got != tc.want {
+				t.Errorf("after the wait %q waits to be read, want %q", got, tc.want)
+			}
+			if fc.resized != tc.resized {
+				t.Errorf("the change of size was noted: %t, want %t", fc.resized, tc.resized)
+			}
+			if len(fc.events) != tc.left {
+				t.Errorf("%d events are left in the input, want %d", len(fc.events), tc.left)
+			}
+		})
+	}
+
+	// Through the decoder: the read after the change of size gives no key,
+	// and the next read gives the key.
+	fc := &fakeConsole{events: []fakeConsoleEvent{resize, press('a')}}
+	kd := newDecoder(fc)
+	if c := kd.read(); c != key.None {
+		t.Errorf("the read after a change of size gave %v, want no key", c)
+	}
+	if c := kd.read(); c != key.Code('a') {
+		t.Errorf("the read after that gave %v, want a", c)
 	}
 }

@@ -19,6 +19,7 @@ import (
 	"testing"
 
 	"github.com/xo/rline/internal/editor"
+	"github.com/xo/rline/internal/pin"
 )
 
 // menuProbePath is where tools/build-probe-completion-menu.sh puts the probe.
@@ -358,6 +359,9 @@ func menuRegenerate(t *testing.T) {
 	}
 	if _, err := os.Stat(menuProbePath); err != nil {
 		t.Fatalf("no probe at %s: run tools/build-probe-completion-menu.sh", menuProbePath)
+	}
+	if err := pin.Check(menuProbePath); err != nil {
+		t.Fatal(err)
 	}
 	out, err := exec.Command(menuProbePath).Output()
 	if err != nil {

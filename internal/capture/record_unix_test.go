@@ -13,6 +13,8 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/xo/rline/internal/pin"
 )
 
 // demoPath is where tools/build-demo.sh puts the compiled isocline demo.
@@ -28,6 +30,11 @@ var exampleBin = flag.String("example", "", "rline's example of the C demo, buil
 func TestRecord(t *testing.T) {
 	if _, err := os.Stat(demoPath); err != nil {
 		t.Skipf("no demo at %s: run tools/build-demo.sh", demoPath)
+	}
+	if *update {
+		if err := pin.Check(demoPath); err != nil {
+			t.Fatal(err)
+		}
 	}
 	for _, session := range Sessions {
 		if !session.RecordedOn(runtime.GOOS) {
@@ -259,7 +266,7 @@ func TestExampleFollowsTheCOnAResize(t *testing.T) {
 			t.Fatalf("building rline's example: %v\n%s", err, out)
 		}
 	}
-	departs := departuresBySession()
+	departs := departuresBySession(runtime.GOOS)
 	for _, session := range sessions {
 		t.Run(session.Name, func(t *testing.T) {
 			golden := filepath.Join(goldenDir(), session.Name+".txt")
@@ -332,7 +339,7 @@ func screensOf(tr *Transcript) *Screens {
 			term.Resize(e.Cols, e.Rows)
 		}
 		_, _ = term.Write(e.Recv)
-		r.Steps = append(r.Steps, ScreenStep{Send: e.Send, Screen: term.Screen()})
+		r.Steps = append(r.Steps, ScreenStep{Cols: e.Cols, Rows: e.Rows, Send: e.Send, Screen: term.Screen()})
 	}
 	return r
 }

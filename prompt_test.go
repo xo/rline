@@ -16,6 +16,7 @@ import (
 	"time"
 
 	"github.com/xo/rline/internal/editor"
+	"github.com/xo/rline/internal/pin"
 	"github.com/xo/rline/internal/readline"
 )
 
@@ -233,6 +234,9 @@ func refreshRegenerate(t *testing.T) {
 	if _, err := os.Stat(refreshProbePath); err != nil {
 		t.Fatalf("no probe at %s: run tools/build-probe-refresh.sh", refreshProbePath)
 	}
+	if err := pin.Check(refreshProbePath); err != nil {
+		t.Fatal(err)
+	}
 	out, err := exec.Command(refreshProbePath).Output()
 	if err != nil {
 		t.Fatalf("running the probe: %v", err)
@@ -354,6 +358,9 @@ func record(t *testing.T, probe, path string) {
 	t.Helper()
 	if _, err := os.Stat(probe); err != nil {
 		t.Fatalf("no probe at %s: run tools/build-probe-help.sh", probe)
+	}
+	if err := pin.Check(probe); err != nil {
+		t.Fatal(err)
 	}
 	out, err := exec.Command(probe).Output()
 	if err != nil {

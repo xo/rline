@@ -9,6 +9,7 @@ import (
 	"testing"
 
 	"github.com/xo/rline/ansi"
+	"github.com/xo/rline/internal/pin"
 	"github.com/xo/rline/internal/text"
 )
 
@@ -333,6 +334,9 @@ func termRegenerate(t *testing.T) {
 	t.Helper()
 	if _, err := os.Stat(termProbePath); err != nil {
 		t.Fatalf("no probe at %s: run tools/build-probe-term.sh", termProbePath)
+	}
+	if err := pin.Check(termProbePath); err != nil {
+		t.Fatal(err)
 	}
 	out, err := exec.Command(termProbePath).Output()
 	if err != nil {

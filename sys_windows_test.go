@@ -939,6 +939,70 @@ func TestConsoleRunAtPromptWakesTheRead(t *testing.T) {
 	}
 }
 
+// TestConsoleResizeEndsTheWait checks that a change of size ends a wait for
+// a key on a real console with no key, so that the edit loop draws the line
+// again at once, as SIGWINCH ends the wait on Unix. Ken chose on 2026-12-05
+// to draw at once on Windows too, where the C draws at the next key
+// (docs/PORT.md). The test puts the event that the console makes for a
+// change of size into its input, and a key typed after it still arrives.
+// TestAConsoleResizeEndsTheWait holds the same wait with a console of its
+// own on every system.
+func TestConsoleResizeEndsTheWait(t *testing.T) {
+	c := openTestConsole(t, "the end of a wait at a change of size")
+	d, err := openTTY(int(c.in.Fd()))
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = d.close() })
+	if err := d.startRaw(); err != nil {
+		t.Fatal(err)
+	}
+	// The pseudo console of sshd on Windows 11 starts with a FOCUS_EVENT in
+	// its input. hail-win11 showed it on 2026-12-05. The input is emptied,
+	// so that the check below finds only an event that came later.
+	if err := windows.FlushConsoleInputBuffer(c.handle()); err != nil {
+		t.Fatalf("emptying the input of the console: %v", err)
+	}
+	if n := c.pending(t); n != 0 {
+		t.Fatalf("the console holds %d events that the test did not put there", n)
+	}
+	type read struct {
+		b  byte
+		ok bool
+	}
+	got := make(chan read, 1)
+	go func() {
+		b, ok := d.readByte(-1)
+		got <- read{b, ok}
+	}()
+	// Give the read time to reach its wait.
+	time.Sleep(200 * time.Millisecond)
+	record := inputRecord{eventType: windowBufferSizeEvent}
+	// The new size, 80 columns and 25 rows, as a COORD.
+	record.data[0], record.data[2] = 80, 25
+	var written uint32
+	if err := writeConsoleInput(c.handle(), &record, 1, &written); err != nil || written != 1 {
+		t.Fatalf("putting a change of size into the console: %d events, %v", written, err)
+	}
+	select {
+	case r := <-got:
+		if r.ok {
+			t.Errorf("the read gave %q, want no key", r.b)
+		}
+	case <-time.After(2 * time.Second):
+		c.typeKeys(t, "a")
+		<-got
+		t.Fatal("the change of size did not end the wait: the read waited on for a key, as the C does")
+	}
+	if !d.resizeEvent() {
+		t.Error("the change of size was not noted")
+	}
+	c.typeKeys(t, "a")
+	if b, ok := d.readByte(2 * time.Second); !ok || b != 'a' {
+		t.Errorf("the key after the change of size gave %q, %t, want %q", b, ok, 'a')
+	}
+}
+
 // TestConsoleReleasesTheConsole holds usql issue 508 on a Windows console,
 // as TestConsumerReleasesTheTerminal holds it on a pseudo-terminal. While
 // usql runs a pager through Release, rline reads no key, so the pager gets

@@ -192,7 +192,9 @@ that holds it.
 | [D156](#d156-rline-measures-each-grapheme-cluster-with-go-runewidth-as-tblfmt-does-decided) | rline measures each grapheme cluster with go-runewidth, as tblfmt does | Decided |
 | [D157](#d157-rline-appends-to-the-history-file-under-a-lock-as-bash-appends-and-can-hint-from-the-history-as-fish-does-decided) | rline appends to the history file under a lock, as bash appends, and can hint from the history, as fish does | Decided |
 | [D158](#d158-a-character-is-a-grapheme-cluster-and-a-terminal-can-say-that-it-adds-the-widths-of-the-code-points-decided-amends-d7-d79-and-d113) | A character is a grapheme cluster, and a Terminal can say that it adds the widths of the code points | Decided. Amends D7, D79 and D113 |
-| [D159](#d159-rline-appends-each-line-to-the-history-file-under-a-lock-and-shows-a-hint-from-the-history-or-from-the-program-decided-amends-d46-d72-d99-and-d145) | rline appends each line to the history file under a lock, and shows a hint from the history or from the program | Decided. Amends D46, D72, D99 and D145 |
+| [D159](#d159-rline-appends-each-line-to-the-history-file-under-a-lock-and-shows-a-hint-from-the-history-or-from-the-program-decided-amends-d46-d72-d99-and-d145-amended-by-d161) | rline appends each line to the history file under a lock, and shows a hint from the history or from the program | Decided. Amends D46, D72, D99 and D145, amended by D161 |
+| [D160](#d160-isocline-is-cloned-at-commit-8d6dc1e-and-a-corpus-of-the-c-is-recorded-only-with-a-program-built-from-that-commit-decided) | isocline is cloned at commit 8d6dc1e, and a corpus of the C is recorded only with a program built from that commit | Decided |
+| [D161](#d161-a-write-waits-for-the-lock-of-the-history-file-in-the-queue-of-the-system-decided-amends-d159) | A write waits for the lock of the history file in the queue of the system | Decided. Amends D159 |
 
 ## Purpose
 
@@ -207,7 +209,8 @@ rline, on a terminal that a web page gives it (D79).
 isocline was the reference for the port, and `isocline/` holds its C
 source. The port is done, and readline 8.3 is now the reference for what
 rline does (D68). `isocline/` is a separate git repository. This repository
-ignores it and never writes inside it.
+ignores it and never writes inside it. It is a clone at commit `8d6dc1e`, from
+which every corpus of the C was recorded (D160).
 
 ## Where it stands
 
@@ -5463,7 +5466,11 @@ can change a width. A page of hail that draws rline in xterm.js gives its
 Terminal the method `SumsCodePoints`, and returns true from it when the
 page loads the Unicode 11 addon of xterm.js and not the graphemes addon.
 
-### D159. rline appends each line to the history file under a lock, and shows a hint from the history or from the program. Decided. Amends D46, D72, D99 and D145.
+hail-win11 ran `TestExampleMatchesTheC` on 2026-12-05 (backlog item 179).
+Step 1 of `hangul-jamo` departs as the list says: the C puts the cursor in
+column 14, and rline puts it in column 12, 2 columns after the prompt.
+
+### D159. rline appends each line to the history file under a lock, and shows a hint from the history or from the program. Decided. Amends D46, D72, D99 and D145, amended by D161.
 
 This decision builds D157. Ken chose every recommendation of D157 on
 2026-12-04: option B for the file, an access control list of rline's own on
@@ -5646,6 +5653,216 @@ What the programs change:
 - The config module gives an empty `history.file_size` the value of
   `history.size`. It needs a new release, with no change to its `go.mod`.
 
+hail-win11 ran the tests of the history file as the user `user` on
+2026-12-05. `TestAPrivateHistoryFileGetsItsOwnList` and
+`TestAWriteWaitsForTheLock` passed. `TestTwoProcessesKeepEveryLine`
+failed with a file limit, because a child that appends without a pause
+kept the other child from the lock for more than `lockWait`. Backlog item
+183 holds the choice that this needs.
+
+### D160. isocline is cloned at commit 8d6dc1e, and a corpus of the C is recorded only with a program built from that commit. Decided.
+
+This decision answers the third open question: how does `isocline/` reach
+another host? Ken answered on 2026-12-05, in his words: "Clone, pin
+8d6dc1e". Every corpus of the C in this repository was recorded from
+isocline at commit `8d6dc1e`, the merge of pull request 38 of
+daanx/isocline. Until this decision, nothing named that commit. A host
+that cloned isocline later got another commit, and a host that got a copy
+of `isocline/` had no way to tell which commit it held.
+
+1. A host that records a corpus of the C clones
+   `https://github.com/daanx/isocline` into `isocline/` and checks out
+   commit `8d6dc1ef95b1b46711e66eb23d39d4467a0fcdac`.
+   [CONTRIBUTING.md](../CONTRIBUTING.md) gives the two commands. A copy of
+   `isocline/` without its `.git` folder cannot record a corpus.
+2. `internal/pin/isocline.commit` holds the full hash, and it is the only
+   copy of it in the code. The new package `internal/pin` embeds the file,
+   and `tools/pin.sh` reads it. Only tests import the package.
+   `TestContributingChecksOutTheCommit` holds that CONTRIBUTING.md checks
+   out the same commit.
+3. Each script in `tools/` that builds from `isocline/` sources
+   `tools/pin.sh`. After it builds a program, it writes the commit of
+   `isocline/` into a file beside the program. The name of that file is the
+   name of the program with `.commit` added, such as
+   `.build/probe-attr.commit`. The scripts that build from GNU readline do
+   not change.
+4. When `isocline/` is at another commit, the script warns, writes that
+   commit, and builds. When `isocline/` has no `.git`, or git is not
+   installed, the commit is unknown. The script then warns, removes the
+   file of an earlier build, and builds. A script with no `isocline/` fails,
+   as it did before.
+5. A test that records a corpus with `-update` calls `pin.Check` on the
+   program before it runs it. `Check` fails when the file beside the
+   program is missing or names another commit, and the test stops before it
+   writes. Each error names the pinned commit and says what to do. This
+   holds every probe of the root package, `ansi`, `internal/text` and
+   `internal/editor`, and the demo that `internal/capture` records on Linux,
+   macOS and Windows. The recordings of GNU readline do not change.
+6. A test that only replays a corpus does not change. It needs no
+   `isocline/`, no git and no file beside a program.
+
+The file goes with the program, and not with `isocline/`, because the
+program records the corpus. A test that read the commit of `isocline/` at
+`-update` passes a program that was built before a checkout of another
+commit. It also cannot read that commit on Windows, where the demo is
+built on Linux and no `isocline/` is present. `Check` reads only a file, so
+it needs no git on the host that records. The scripts warn and do not
+refuse, because a program built from another commit does no harm until it
+records.
+
+`tools/pin.sh` gives git `--git-dir` and not `-C`. With `-C`, a copy of
+`isocline/` with no `.git` gives the commit of rline, because git looks in
+the folders above. Nothing looks for changes inside `isocline/` that are
+not committed, because nothing must write there.
+
+What changes for each host:
+
+- On Linux, the programs in `.build/` that were built before this decision
+  have no file beside them. Run their scripts again before `-update`.
+- hail-macos had a copy of `isocline/` without `.git`. Its scripts now
+  warn, and `-update` fails there until `isocline/` is a git clone at the
+  commit, or a copy that keeps `.git`.
+- On Windows, copy `example.exe.commit` beside `example.exe`.
+  "Recording on Windows" in [PLATFORMS.md](PLATFORMS.md) says so.
+
+Tests:
+
+- `TestCheck` holds what `Check` gives for the pinned commit, another
+  commit, an empty file and no file.
+- `TestTheScriptsRecordTheCommit` runs every script that builds from
+  `isocline/` against a fake `isocline/` in a temporary folder, with a fake
+  compiler. The temporary root is a git repository, as rline is. It holds
+  the file and the warning for the pinned commit, another commit, no
+  `.git` and no git, and that an old file goes when the commit is unknown.
+  It also holds that each script fails with no `isocline/`.
+- `TestEveryRecordingChecksThePin` reads each test file, and holds that
+  each function that runs a probe, or records the demo under `-update`,
+  stops first when `pin.Check` fails on the same program.
+- `TestCommitIsAFullHash` holds that the file names one commit by its full
+  hash.
+
+`tools/mutate.sh` broke the pin in 22 ways on 2026-12-05, and a test
+failed each time. In `pin.go`: another commit accepted, a missing file
+accepted, the hash or the file not trimmed. In `tools/pin.sh`: `-C` in
+place of `--git-dir`, the old file kept, no warning at another commit or at
+an unknown one, the pin written in place of the commit, and no pin read.
+In the scripts: no file written by `build-probe-attr.sh`, `build-demo.sh`
+or the first build of `build-probe-help.sh`, and no `tools/pin.sh` sourced
+by `build-probe-term.sh`. In the tests: no call to `pin.Check` in six
+places, and an error of `pin.Check` that is logged in two places and does
+not stop the test.
+
+### D161. A write waits for the lock of the history file in the queue of the system. Decided. Amends D159.
+
+Backlog item 183 asked Ken to choose between children that pause as a
+person does and a lock that waits in turn. Ken chose on 2026-12-05, in his
+words: "A lock that waits in turn". This amends point 2 of D159, where a
+write tried for the lock every 10 milliseconds.
+
+On hail-win11, `TestTwoProcessesKeepEveryLine` failed with a file limit in
+5 of 6 runs. Each child read its lines with no pause. The child that held
+the lock took it again at once for its next line, and the other child
+seldom tried while the lock was free. So it waited more than one second and
+got `ErrHistoryLocked`. A lock that a waiter tries now and then is not fair.
+
+1. A write still waits up to `lockWait`, one second, for the lock, and
+   still gets `ErrHistoryLocked` when the time runs out. What happens then
+   does not change: the append goes on, and the cut and `SaveHistory` wait
+   for a write that gets the lock.
+2. A write waits in the queue of the system. When the holder lets the lock
+   go, the system gives it to a waiter at once. `lockFile` takes the lock on
+   each system, and `lockHistory` in `history.go` calls it.
+3. On Windows, `lockFile` in `sys_windows.go` opens the lock file with
+   `FILE_FLAG_OVERLAPPED`, and calls `LockFileEx` without
+   `LOCKFILE_FAIL_IMMEDIATELY`. The call puts the request in the queue and
+   returns `ERROR_IO_PENDING`. `WaitForSingleObject` then waits up to
+   `lockWait` for the event of the request. When the time runs out,
+   `CancelIoEx` takes the request out of the queue, and
+   `GetOverlappedResult` waits until the cancel is done. When the lock came
+   just before the cancel, the write keeps it. So no lock comes after
+   `lockFile` returns. A `runtime.Pinner` keeps the request on the heap
+   until it is done, because the system writes into it.
+4. On Unix, `flock` with `LOCK_EX` blocks, and nothing can stop it: a
+   signal restarts it, and a close of the descriptor does not end it. So
+   `lockInTurn` in `history.go` opens a descriptor of the lock file for
+   each wait, and calls `flock` on it from a goroutine of its own, a
+   waiter. When the lock comes in time, the waiter gives it to the write.
+   When the time runs out, the write returns `ErrHistoryLocked`, and the
+   waiter stays in the queue. When its `flock` returns, it lets the lock go
+   at once and closes its descriptor. A mutex decides between the write
+   that gives up and the waiter that gets the lock, so the lock goes to
+   exactly one of them.
+5. The next write of the process on the same lock file takes over a waiter
+   whose write gave up, and keeps its place in the queue. So a lock that
+   never comes costs one goroutine and one descriptor for each lock file,
+   and not one for each line. When the holder lets the lock go, the waiter
+   ends.
+6. On AIX, `lockFile` in `lock_fcntl.go` does the same with `fcntl` and
+   `F_SETLKW`. A lock of `fcntl` belongs to the process, and a close of any
+   descriptor of the file lets it go. So a waiter that gets the lock late
+   and closes its descriptor also lets go a lock that another Session of
+   the same process holds on the file. Before this decision, two Sessions of
+   one process on AIX already did not lock each other out.
+7. js, wasip1, wasip2 and plan9 still take no lock.
+8. `lockInTurn` takes the calls that lock and unlock as arguments, and has
+   no build tag, so every system tests it with calls of its own.
+
+On Linux, `flock` keeps no strict order. It wakes the waiter when the lock
+goes, but a request that comes before the waiter runs still gets the lock.
+The waiter got the lock about 30 microseconds after it went, on the median
+of `TestTheWaiterGetsTheLockAtOnce`. A session reads its next line before
+it asks for the lock again, so it comes after the waiter. With the polled
+lock, the waiter got the lock 5 milliseconds after it went, on the median.
+
+The tests:
+
+- `TestTwoProcessesKeepEveryLine` runs the case with a file limit five
+  times at once, and each child says so when the lock did not come. The
+  children still read with no pause.
+- `TestTheWaiterGetsTheLockAtOnce` lets the lock go 20 times while another
+  call waits for it, and holds that the waiter gets it within 2
+  milliseconds on the median.
+- `TestALateLockIsLetGo` holds that a write that gave up leaves no lock
+  taken, no waiter and no open descriptor once the holder lets the lock go.
+- `TestAWaiterIsTakenOver` holds point 5, a late lock that goes to the
+  write that waits for it, and an error of the call that locks.
+- `TestAWriteWaitsForTheLock` also holds that no waiter is left after the
+  lock came.
+
+`tools/mutate.sh` broke the lock in 8 ways on 2026-12-05, on Linux. The
+polled loop put back into `flockWait` failed
+`TestTheWaiterGetsTheLockAtOnce`. It did not fail
+`TestTwoProcessesKeepEveryLine` on Linux, where the children each read a
+line in well under a millisecond. Only a run on Windows shows that test
+with the new lock. The other seven breaks were in `lockInTurn`: a late lock
+that is not let go, no waiter taken over, no waiter kept when a write gives
+up, a waiter that gives its lock to no one, a lock that came as the time ran
+out and is not taken, a waiter left in the list after it ended, and a lock
+whose descriptor is not closed. A test failed for each of them, except the
+fifth, which only a race of a few microseconds shows.
+
+What is left: hail-win11 runs the tests of the history file again, as
+backlog item 183 says. Nothing in the API changes, so usql and hail change
+nothing.
+
+The run on hail-win11, on 2026-12-05, as the user `user`, from the test
+binary of the root package (backlog item 183):
+
+1. `TestTwoProcessesKeepEveryLine` passed with `-test.count=5`: each of
+   the 30 cases passed, and every case with a file limit kept every line.
+2. `TestTheWaiterGetsTheLockAtOnce`, `TestALateLockIsLetGo`,
+   `TestAWaiterIsTakenOver`, `TestAWriteWaitsForTheLock` and
+   `TestAPrivateHistoryFileGetsItsOwnList` passed. The waiter got the lock
+   0 seconds after it went, on the median, as the clock of Windows reads
+   it.
+3. `TestHistorySaveReportsAWriteFailure` and `TestSaveHistoryReportsAFailure`
+   failed. `lockFile` in `sys_windows.go` gave the bare `Errno` of
+   `CreateFile` when the folder of the lock file did not exist, where
+   `os.OpenFile` gives an `*fs.PathError` on every other system. `lockFile`
+   now wraps it in an `*fs.PathError`, and both tests passed. The other
+   history tests passed, and four skipped, each saying that Windows keeps no
+   mode of Unix or that the test runs only as a child.
+
 ## Open questions for Ken
 
 The first eight came from the old plan, in its words. The rest were found
@@ -5667,7 +5884,8 @@ Ken answered most of them on 2026-10-30:
 - The eleventh is answered by D156: Ken chose on 2026-12-04 to measure
   each grapheme cluster with go-runewidth, as tblfmt does, with a method
   on Terminal for a host that sums the code points. D158 builds it.
-- The third is open.
+- The third is answered by D160: Ken chose on 2026-12-05 to clone
+  isocline and pin commit `8d6dc1e`.
 - The fourteenth is answered by D103, and the fifteenth by D102. Both
   came from D99 and D101 on 2026-11-30, and Ken answered them on that day.
 - The sixteenth is answered by D111: Ken chose option A on 2026-11-30.

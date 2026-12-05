@@ -117,7 +117,10 @@ written this way, and it sits inside `decoder.go`, which carries no build tag
 either, so every system compiles it and every system runs its tests.
 
 Code that orchestrates a platform-specific step stays untagged and calls a
-small interface. The tagged files implement the interface. `Password` does
+small interface. The tagged files implement the interface. The wait of a
+Windows console for a key is written this way: `waitConsoleKey` in
+`decoder.go` reads a `consoleInput`, which the tty of `sys_windows.go`
+gives, and a test gives a fake one. `Password` does
 this: the reading, the clearing and the echo back are one untagged function,
 and only turning the echo off is per system.
 
@@ -146,9 +149,10 @@ one function over a corpus that lives in `testdata`.
 ## Where things live
 
 The module holds three public packages: `rline`, `key` and `ansi` (D8,
-D23). It also holds four internal packages, `internal/text`,
-`internal/editor`, `internal/readline` and `internal/capture`, and the
-program `uitest`, which drives real terminals and does not run in CI.
+D23). It also holds five internal packages, `internal/text`,
+`internal/editor`, `internal/readline`, `internal/capture` and
+`internal/pin`, and the program `uitest`, which drives real terminals and
+does not run in CI.
 `config/`, `test/`, `_examples/transit` and `tools/lint` each hold a module
 of their own, with a `go.mod` of their own.
 
@@ -209,6 +213,12 @@ of every other system. `screen.go`, the format of a recording of screens,
 `terminal.go`, a model of a terminal that reads the bytes of a recording as
 a screen, have no build tag, so every system tests them.
 
+`internal/pin` holds the commit of isocline that every corpus of the C is
+recorded from (D160). The hash is in `isocline.commit`, which the package
+embeds and `tools/pin.sh` reads, so that the Go code and the scripts share
+one copy. Only tests import the package. A test calls `pin.Check` on a
+program built from `isocline/` before it records a corpus with it.
+
 `rline` is everything else. The layout follows what a reader is looking for
 rather than what the C file it came from was called, so several C files land
 in one Go file and the header of each says which.
@@ -227,10 +237,11 @@ in one Go file and the header of each says which.
   dumb.go        drawing the line in one row that scrolls sideways, as
                  readline does on a dumb terminal (D119) and with
                  horizontal-scroll-mode (D126)
-  decoder.go     reading keys, decoding escape sequences into them, and
-                 turning Windows key events into sequences: that last part
-                 carries no build tag on purpose, so it is compiled and
-                 tested on every system rather than only on Windows
+  decoder.go     reading keys, decoding escape sequences into them,
+                 turning Windows key events into sequences, and the wait of
+                 a Windows console for a key: the Windows parts carry no
+                 build tag on purpose, so they are compiled and tested on
+                 every system rather than only on Windows
   host.go        a terminal that the program gives with WithTerminal, such
                  as xterm.js in a web page (D79). It has no build tag
 
@@ -253,6 +264,9 @@ The lock of the history file splits on the call that takes it (D159).
 `sys_unix.go` takes it with `flock`, and `sys_windows.go` with `LockFileEx`.
 `lock_fcntl.go` is `aix`, which has no `flock`, and takes it with `fcntl`.
 `lock_none.go` is `(!unix || wasip2) && !windows`, and takes none.
+Each of them gives `lockFile`. On Unix and AIX, `lockFile` calls
+`lockInTurn` in `history.go`, which waits for the lock on a goroutine of
+its own, with no build tag, so that every system tests it (D161).
 `sys_windows.go` also sets the access control list of a private history
 file, and `sys_nowindows.go` holds the half of it that does nothing. The
 choice of the list, and its text in SDDL, are in `history.go`, with no build

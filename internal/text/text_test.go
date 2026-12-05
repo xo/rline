@@ -13,6 +13,8 @@ import (
 	"strings"
 	"testing"
 	"unicode/utf8"
+
+	"github.com/xo/rline/internal/pin"
 )
 
 // --------------------------------------------------------------------------
@@ -568,6 +570,9 @@ func regenerateStringbuf(t *testing.T) {
 	t.Helper()
 	if _, err := os.Stat(sbufProbePath); err != nil {
 		t.Fatalf("no probe at %s: run tools/build-probe-stringbuf.sh", sbufProbePath)
+	}
+	if err := pin.Check(sbufProbePath); err != nil {
+		t.Fatal(err)
 	}
 	out, err := exec.Command(sbufProbePath).Output()
 	if err != nil {

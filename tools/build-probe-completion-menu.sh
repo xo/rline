@@ -12,6 +12,7 @@ if [ ! -f "$src/src/isocline.c" ]; then
   echo "no isocline source at $src" >&2
   exit 1
 fi
+. "$root/tools/pin.sh"
 
 mkdir -p "$out"
 # -DNDEBUG on purpose. edit_refresh asserts that the rows of the extra content
@@ -27,4 +28,5 @@ ${CC:-gcc} -std=c99 -O2 -DNDEBUG \
   -o "$out/probe-completion-menu" \
   "$root/tools/probe-completion-menu.c"
 
+pin_stamp "$out/probe-completion-menu"
 echo "built $out/probe-completion-menu"

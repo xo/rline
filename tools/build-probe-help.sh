@@ -18,9 +18,10 @@ out="$root/.build"
 
 if [ ! -f "$src/src/isocline.c" ]; then
   echo "no isocline source at $src" >&2
-  echo "clone https://github.com/daanx/isocline into $src" >&2
+  echo "clone https://github.com/daanx/isocline into $src, and check out the commit in internal/pin/isocline.commit" >&2
   exit 1
 fi
+. "$root/tools/pin.sh"
 
 mkdir -p "$out"
 # No -Wall. The unity build reports every unused static function, which is
@@ -29,6 +30,7 @@ ${CC:-gcc} -std=c99 -O2 \
   -I"$src/include" -I"$src/src" \
   -o "$out/probe-help" \
   "$root/tools/probe-help.c"
+pin_stamp "$out/probe-help"
 echo "built $out/probe-help"
 
 case "$(uname -s)" in
@@ -37,6 +39,7 @@ Darwin)
     -I"$src/include" -I"$src/src" \
     -o "$out/probe-help-default" \
     "$root/tools/probe-help.c"
+  pin_stamp "$out/probe-help-default"
   echo "built $out/probe-help-default (the branch turned off)"
   ;;
 esac

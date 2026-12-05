@@ -55,13 +55,6 @@ about on the same day.
     the header of the script says.
     From: the release of v0.2.0, and Ken's recording on 2026-10-30.
 
-## Found while the checks were cut to D60
-
-75. The four Windows entries of the matrix, conhost and Windows Terminal
-    with cmd.exe and with PowerShell, have no blessed logs. They were
-    written without a Windows host and have never run. A Linux host cannot
-    run them. From: D60.
-
 ## Found while the screen model learned to scroll
 
 123. bash 5.3 leaves rows of a line taller than the terminal wrong on the
@@ -124,12 +117,6 @@ These came from the runs of bash 5.3.20 that D134 rests on.
 
 These came from backlog items 118, 139 and 142, on 2026-12-02.
 
-144. `RecordScreens` cannot change the size of a console, and returns
-    `ErrUnsupported` for a step that does. So Windows does not record the
-    session `resize`. It needs `SetConsoleScreenBufferSize` and
-    `SetConsoleWindowInfo` in the order that makes the window fit the
-    buffer, and a run on Windows. Then add `windows` to the systems of
-    `resize`. From: item 118.
 145. In readline's layout rline ends each full row with a line break,
     where bash lets the terminal wrap the row. When a terminal that
     reflows its rows gets wider, it joins the rows of bash's line and not
@@ -224,12 +211,6 @@ These came from backlog item 74 and D151, on 2026-12-03, and from D155, on
 
 These came from D158, on 2026-12-04.
 
-179. Run `TestExampleMatchesTheC` on Windows, with `-example`, to make sure of
-    the departure of step 1 of the session `hangul-jamo` in
-    `exampleDepartures`. On Linux rline's example now shows the same screen
-    as the C there. On Windows the C puts the cursor 4 columns after the
-    syllable, and rline is expected to put it 2 columns after. No Windows
-    host ran it. From: D158.
 180. Backspace in an incremental search takes the last code point of the
     search text, and not the last grapheme cluster. bash 5.3 was not
     measured with a cluster there. From: D158.
@@ -255,13 +236,6 @@ These came from backlog item 178, on 2026-12-04.
 
 These come from D159 on 2026-12-04.
 
-183. Run the history file on Windows, on hail-win11:
-     `TestAPrivateHistoryFileGetsItsOwnList` in `sys_windows_test.go`, which
-     reads back the access control list, and `TestTwoProcessesKeepEveryLine`
-     and `TestAWriteWaitsForTheLock`, which use `LockFileEx`. None of them
-     ran on Windows. The SDDL that Windows gives back can differ from the
-     one that rline sets, in its flags or the order of its entries, and the
-     test then needs a change, not the code. From: D159.
 184. The hint of a hinter comes only after a typed character, as the
      completion hint does. fish also shows its suggestion after Backspace,
      after a walk of the history and when the cursor comes back to the end
@@ -273,6 +247,65 @@ These come from D159 on 2026-12-04.
      count its entries. A file of 500 entries is read after each line. A
      count kept from the last read, with the size of the file, could skip
      the read when no other session appended. From: D159.
+
+## Found while isocline was pinned
+
+These come from D160 on 2026-12-05.
+
+187. hail-macos has a copy of `isocline/` without `.git`, so `-update`
+     there now refuses every program built from it. Before the next
+     recording on macOS, clone isocline there with git and check out the
+     pinned commit, as [CONTRIBUTING.md](../CONTRIBUTING.md) says, or copy
+     `isocline/` with its `.git`. Ask hail first. From: D160.
+188. The programs in `.build/` on the Linux host were built before D160,
+     and only `probe-termcolor` has a file of its commit beside it. Run
+     each `tools/build-*.sh` that builds from `isocline/` again before the
+     next `-update`. From: D160.
+
+## Found while uitest ran on Windows
+
+These came from backlog item 75, on hail-win11, on 2026-12-05. uitest ran
+there from a scheduled task in the desktop session of the user `user`, in
+conhost and Windows Terminal, each with cmd.exe and with PowerShell. The
+logs of 14 sessions are blessed in each of the four. `modified-keys` and
+`wide-characters` are not, for items 190 and 191.
+
+190. Alt with a letter does nothing on a Windows console. SendKeys sent
+     Alt+b, and in all four terminals it reached rline as a key event that
+     `csiUnicodeSequence` in `decoder.go` turns into `ESC [ 98 ; 3 u`.
+     readline binds no such sequence, so M-b did not move the cursor. The
+     blessed log of kitty moves it back a word, from the `ESC b` that a
+     Unix terminal sends. So M-b, M-f, M-d and every other Meta key of
+     readline fail on Windows. `csiUnicodeSequence` comes from isocline's
+     `tty.c`, so a fix departs from the C and goes in
+     [PORT.md](PORT.md). [PLATFORMS.md](PLATFORMS.md) says that a person
+     did everything the editor does on Windows, and no Alt key was among
+     those. `modified-keys` is not blessed on Windows, so that no log holds
+     the fault. From: item 75.
+191. The log of `wide-characters` on Windows depends on timing. SendKeys
+     types the text of the first step as key events. In 11 of 12 runs,
+     three in each of the four terminals, rline drew the line once more
+     after 日本語, before the keys of the emoji came. In one run of
+     conhost-cmd it did not. The log is not blessed. The
+     session could be `Watch` on Windows, or type the text in parts that
+     each end with a wait. From: item 75.
+192. conhost draws the family 👨‍👩‍👧, a cluster joined with U+200D, as
+     three glyphs side by side, wider than the 2 columns that rline gives
+     the cluster (D158). So the text after it is drawn further right than
+     rline thinks, and the cursor is not after it. Windows Terminal draws
+     one glyph of 2 columns, as rline counts. This is a fault of conhost,
+     and it is recorded in case usql users on conhost report it. From:
+     item 75.
+193. A resize in Windows Terminal does not reach the size that the session
+     asks for. `resizeWindow` in `uitest/platform_windows.go` scales the
+     pixels of the whole window, with its row of tabs, so 40 columns came
+     out at about 45. conhost came out at 40. The logs of
+     `resize-narrow` in wt-cmd and wt-powershell hold that width. A resize
+     that measures the cells could make the two terminals agree. From:
+     item 75.
+194. wezterm is not installed on hail-win11, so its entry in
+     `uitest/platform_windows.go` has never run. Installing it needs Ken
+     and hail. From: item 75.
 
 ## Known and not asked for
 

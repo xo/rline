@@ -161,9 +161,9 @@ Linux and macOS compare bytes, and Windows compares screens (D135). A set
 that is missing for the system the test runs on is a failure rather than a
 skip. `Session.Systems` names the systems that record a session, when not
 every system does, because a new session can be recorded only on the
-systems that someone ran it on. Only `resize` is not recorded on every
-system yet: Windows does not record it, and backlog item 144 holds that.
-A skip would put back the hole this layout exists to close.
+systems that someone ran it on. Every session is now recorded on all
+three. Windows recorded `resize` on 2026-12-05 (backlog item 144). A skip
+would put back the hole this layout exists to close.
 `go test ./internal/capture -update` records the set for whichever system it
 runs on.
 
@@ -335,7 +335,9 @@ fingers rather than against records the tests wrote.
 So across three runs, everything the editor does on Windows has now been done
 by a person: typing, highlighting, backspace, three and four row statements,
 the completion menu and picking from it, the arrow keys within and between
-rows, `\pass`, and `\q`. No defect was found in any of them.
+rows, `\pass`, and `\q`. No defect was found in any of them. No key with
+Alt was among them. uitest typed Alt+b on hail-win11 on 2026-12-05, and it
+did nothing in conhost or in Windows Terminal (backlog item 190).
 
 The keystroke counts behind that took three attempts to get right, and both
 wrong answers were the flattering one. A search for an escaped tab matched the
@@ -383,6 +385,17 @@ with `ReadConsoleOutputW` until the screen stays the same for the quiet
 period. So the standard output of the test binary must not be a console
 that a person reads. Run it over SSH, or send its output to a file.
 
+A step that changes the size, as in the session `resize`, changes the
+screen of the console with `SetConsoleScreenBufferSize` and its window
+with `SetConsoleWindowInfo`. The window can never be larger than the
+screen. So the window first shrinks to fit both sizes, then the screen
+takes the new size, and then the window grows to fill it. The console
+then puts a `WINDOW_BUFFER_SIZE_EVENT` in its input, as it does when a
+person resizes the window. In the recording, such a step has a size line
+after its heading, as in a transcript, and its screen has the new number
+of rows. conhost reflows the rows of the screen when the width changes.
+`TestRecordScreensResizesTheConsole` checks the change on cmd.exe.
+
 The Windows 11 VM has no Go and no C compiler, so everything is built on
 Linux. From the root of the repository:
 
@@ -393,9 +406,14 @@ GOOS=windows GOARCH=amd64 go test -c -o .build/capture.test.exe ./internal/captu
 ```
 
 Copy the three programs from `.build` to one folder on the VM, such as
-`C:\rline2`. Then run these in pwsh in that folder. Each one writes its
-output to a file, and `$LASTEXITCODE` is its exit status. Put each flag
-that holds a dot in quotes, with its value after `=`. pwsh 7 splits a bare
+`C:\rline2`. Copy `example.exe.commit` beside `example.exe` too.
+`tools/build-demo.sh` writes it, and it holds the commit of isocline that
+the demo was built from. With `-update`, the test refuses a demo that has no
+such file or names another commit than the pinned one (D160).
+
+Then run these in pwsh in that folder. Each one writes its output to a
+file, and `$LASTEXITCODE` is its exit status. Put each flag that holds a
+dot in quotes, with its value after `=`. pwsh 7 splits a bare
 `-test.run` into `-test` and `.run`, and the test binary then stops with
 "flag provided but not defined: -test":
 

@@ -25,8 +25,15 @@ type Terminal struct {
 	Engine string
 
 	// Args returns the command line that opens this terminal at cols by rows
-	// running cmd. The terminal is expected to exit when cmd does.
+	// running cmd. The terminal is expected to exit when cmd does. cmd runs
+	// the program through /bin/sh.
 	Args func(cols, rows int, cmd []string) []string
+
+	// Launch, when set, is used in place of Args. It returns the command
+	// line that opens this terminal at cols by rows, with a shell that sets
+	// the title of the window, the directory and the environment of p, and
+	// then runs p. It is for Windows, which has no /bin/sh.
+	Launch func(cols, rows int, p Program) ([]string, error)
 
 	// GetText, when set, returns the visible screen as text. Only a few
 	// terminals can answer this. It is a bonus rather than the mechanism:
@@ -49,6 +56,19 @@ type Terminal struct {
 	// It is outside the matrix of D60 and is kept for one job, such as foot
 	// for the README GIF.
 	ByNameOnly bool
+}
+
+// A Program is the program that a terminal runs for a session.
+type Program struct {
+	// Dir is the directory that the program starts in.
+	Dir string
+
+	// Env holds the variables of the environment of the program, each as
+	// NAME=value.
+	Env []string
+
+	// Argv is the command line of the program.
+	Argv []string
 }
 
 // found reports whether this terminal is installed.

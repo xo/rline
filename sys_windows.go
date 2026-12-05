@@ -16,6 +16,7 @@ import (
 	"fmt"
 	"io/fs"
 	"os"
+	"runtime"
 	"sync"
 	"sync/atomic"
 	"time"
@@ -196,9 +197,14 @@ func (ty *tty) wake() bool {
 	return ty.woken != 0 && windows.SetEvent(ty.woken) == nil
 }
 
-// waitConsole waits up to ms milliseconds for a console event or a wake. It
-// reports whether an event is there to read.
-func (ty *tty) waitConsole(ms uint32) bool {
+// waitConsoleEvent waits up to timeout for a console event or a wake, and
+// reports whether an event is there to read. A negative timeout waits for as
+// long as it takes.
+func (ty *tty) waitConsoleEvent(timeout time.Duration) bool {
+	ms := uint32(windows.INFINITE)
+	if timeout >= 0 {
+		ms = uint32(timeout / time.Millisecond)
+	}
 	if ty.woken == 0 {
 		res, err := windows.WaitForSingleObject(ty.handle, ms)
 		return err == nil && res == windows.WAIT_OBJECT_0
@@ -243,7 +249,7 @@ func (ty *tty) readByte(timeout time.Duration) (byte, bool) {
 	if b, ok := ty.takePending(); ok {
 		return b, true
 	}
-	ty.waitForKey(timeout)
+	waitConsoleKey(ty, timeout)
 	return ty.takePending()
 }
 
@@ -267,52 +273,27 @@ func (ty *tty) push(s string) {
 	}
 }
 
-// waitForKey reads console events until one turns into something to read, or
-// until the wait runs out. A negative timeout waits for as long as it takes.
-func (ty *tty) waitForKey(timeout time.Duration) {
-	for len(ty.pending) == 0 {
-		if timeout >= 0 && !ty.inputWaiting(&timeout) {
-			return
-		}
-		if timeout < 0 {
-			// The wait watches for a wake too, which returns with no key
-			// (D87).
-			if count, err := pendingConsoleEvents(ty.handle); err == nil && count == 0 && !ty.waitConsole(windows.INFINITE) {
-				return
-			}
-		}
-		var record inputRecord
-		var read uint32
-		if err := readConsoleInput(ty.handle, &record, 1, &read); err != nil || read != 1 {
-			return
-		}
-		ty.handleEvent(&record)
-	}
+// hasBytes reports whether bytes built from an event wait to be read.
+func (ty *tty) hasBytes() bool {
+	return len(ty.pending) > 0
 }
 
-// inputWaiting reports whether an event is there to be read, waiting up to
-// timeout for one and taking what it waited off the timeout.
-func (ty *tty) inputWaiting(timeout *time.Duration) bool {
-	count, err := pendingConsoleEvents(ty.handle)
-	if err != nil {
-		return false
+// consoleEvents returns how many events wait in the input of the console.
+func (ty *tty) consoleEvents() (uint32, error) {
+	return pendingConsoleEvents(ty.handle)
+}
+
+// readConsoleEvent reads one event of the console and turns it into bytes to
+// read, if it is a key. It reports whether it read an event, and whether the
+// event was a change of size.
+func (ty *tty) readConsoleEvent() (ok, resized bool) {
+	var record inputRecord
+	var read uint32
+	if err := readConsoleInput(ty.handle, &record, 1, &read); err != nil || read != 1 {
+		return false, false
 	}
-	if count > 0 {
-		return true
-	}
-	if *timeout == 0 {
-		return false
-	}
-	start := time.Now()
-	ms := uint32(*timeout / time.Millisecond)
-	if !ty.waitConsole(ms) {
-		return false
-	}
-	*timeout -= time.Since(start)
-	if *timeout < 0 {
-		*timeout = 0
-	}
-	return true
+	ty.handleEvent(&record)
+	return true, record.eventType == windowBufferSizeEvent
 }
 
 // handleEvent turns one console event into bytes to be read, if it is a key
@@ -713,29 +694,101 @@ func (s fileSizer) size() (int, int, bool) {
 // canLock says that this system has a lock.
 const canLock = true
 
-// tryLock tries once to take the lock of LockFileEx on the first byte of f,
-// and reports whether it did. It does not wait. The lock belongs to the
+// lockFile takes the lock of LockFileEx on the first byte of the file path,
+// made with mode when it is not there, and waits up to wait for it (D161).
+// It returns the function that lets the lock go. The lock belongs to the
 // handle, so two Sessions of one process lock each other out.
-func tryLock(f *os.File) (bool, error) {
-	var ol windows.Overlapped
-	err := windows.LockFileEx(windows.Handle(f.Fd()),
-		windows.LOCKFILE_EXCLUSIVE_LOCK|windows.LOCKFILE_FAIL_IMMEDIATELY, 0, 1, 0, &ol)
-	switch {
-	case err == nil:
-		return true, nil
-	case errors.Is(err, windows.ERROR_LOCK_VIOLATION):
-		return false, nil
+//
+// The handle is opened for overlapped I/O. So LockFileEx without
+// LOCKFILE_FAIL_IMMEDIATELY does not block: it puts the request in the queue
+// of the system and returns ERROR_IO_PENDING. The system grants the lock to
+// the request when the holder lets it go, and sets the event of the request.
+// When wait runs out first, CancelIoEx takes the request out of the queue,
+// and lockFile waits until the cancel is done, so that no lock comes after
+// it returns.
+func lockFile(path string, mode fs.FileMode, wait time.Duration) (func(), error) {
+	name, err := windows.UTF16PtrFromString(path)
+	if err != nil {
+		return nil, fmt.Errorf("opening the lock file %s: %w", path, err)
 	}
-	return false, fmt.Errorf("LockFileEx: %w", err)
+	// The attributes that os.OpenFile gives a new file of mode.
+	attrs := uint32(windows.FILE_ATTRIBUTE_NORMAL)
+	if mode&0o200 == 0 {
+		attrs = windows.FILE_ATTRIBUTE_READONLY
+	}
+	h, err := windows.CreateFile(name, windows.GENERIC_READ|windows.GENERIC_WRITE,
+		windows.FILE_SHARE_READ|windows.FILE_SHARE_WRITE|windows.FILE_SHARE_DELETE, nil,
+		windows.OPEN_ALWAYS, attrs|windows.FILE_FLAG_OVERLAPPED, 0)
+	if err != nil {
+		// CreateFile gives a bare Errno. The error is an *fs.PathError,
+		// as os.OpenFile gives on every system, so that a caller can read
+		// the path and the reason.
+		return nil, fmt.Errorf("opening the lock file: %w", &fs.PathError{Op: "open", Path: path, Err: err})
+	}
+	if err := lockHandle(h, wait); err != nil {
+		_ = windows.CloseHandle(h)
+		if errors.Is(err, ErrHistoryLocked) {
+			return nil, fmt.Errorf("waiting %v for the lock file %s: %w", wait, path, err)
+		}
+		return nil, fmt.Errorf("locking the lock file %s: %w", path, err)
+	}
+	return func() {
+		// The close of the handle lets the lock go too, when UnlockFileEx
+		// fails.
+		var ol windows.Overlapped
+		_ = windows.UnlockFileEx(h, 0, 1, 0, &ol)
+		_ = windows.CloseHandle(h)
+	}, nil
 }
 
-// unlockFile lets the lock of tryLock go.
-func unlockFile(f *os.File) error {
-	var ol windows.Overlapped
-	if err := windows.UnlockFileEx(windows.Handle(f.Fd()), 0, 1, 0, &ol); err != nil {
-		return fmt.Errorf("UnlockFileEx: %w", err)
+// lockHandle takes the lock of LockFileEx on the first byte of h, which is
+// open for overlapped I/O, and waits up to wait for it. When the lock does
+// not come, it returns ErrHistoryLocked.
+func lockHandle(h windows.Handle, wait time.Duration) error {
+	ev, err := windows.CreateEvent(nil, 1, 0, nil)
+	if err != nil {
+		return fmt.Errorf("CreateEvent: %w", err)
 	}
-	return nil
+	defer func() { _ = windows.CloseHandle(ev) }()
+	// The system writes into the request until it is done. The Pinner
+	// puts it on the heap, where it does not move, and keeps it alive
+	// until lockHandle returns, after the request is done.
+	ol := &windows.Overlapped{HEvent: ev}
+	var pin runtime.Pinner
+	pin.Pin(ol)
+	defer pin.Unpin()
+	err = windows.LockFileEx(h, windows.LOCKFILE_EXCLUSIVE_LOCK, 0, 1, 0, ol)
+	switch {
+	case err == nil:
+		return nil
+	case !errors.Is(err, windows.ERROR_IO_PENDING):
+		return fmt.Errorf("LockFileEx: %w", err)
+	}
+	var n uint32
+	ms := uint32(min(wait.Milliseconds(), int64(windows.INFINITE-1)))
+	switch r, err := windows.WaitForSingleObject(ol.HEvent, ms); {
+	case err != nil:
+		// The request must not outlive ol. The close of h cancels it too.
+		_ = windows.CancelIoEx(h, ol)
+		_ = windows.GetOverlappedResult(h, ol, &n, true)
+		return fmt.Errorf("WaitForSingleObject: %w", err)
+	case r == windows.WAIT_OBJECT_0:
+		if err := windows.GetOverlappedResult(h, ol, &n, false); err != nil {
+			return fmt.Errorf("LockFileEx: %w", err)
+		}
+		return nil
+	}
+	// The time ran out. CancelIoEx fails when the lock came meanwhile, and
+	// GetOverlappedResult then gives the lock, which lockFile keeps.
+	_ = windows.CancelIoEx(h, ol)
+	switch err := windows.GetOverlappedResult(h, ol, &n, true); {
+	case err == nil:
+		return nil
+	case errors.Is(err, windows.ERROR_OPERATION_ABORTED):
+		return ErrHistoryLocked
+	default:
+		return fmt.Errorf("LockFileEx: %w", err)
+	}
 }
 
 // protectFile gives the file name the access control list of privateSDDL

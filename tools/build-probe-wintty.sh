@@ -14,9 +14,10 @@ out="$root/.build"
 
 if [ ! -f "$src/src/isocline.c" ]; then
   echo "no isocline source at $src" >&2
-  echo "clone https://github.com/daanx/isocline into $src" >&2
+  echo "clone https://github.com/daanx/isocline into $src, and check out the commit in internal/pin/isocline.commit" >&2
   exit 1
 fi
+. "$root/tools/pin.sh"
 
 mkdir -p "$out"
 # No -Wall. The unity build reports every unused static function, which is
@@ -26,4 +27,5 @@ ${CC:-gcc} -std=c99 -O2 \
   -o "$out/probe-wintty" \
   "$root/tools/probe-wintty.c"
 
+pin_stamp "$out/probe-wintty"
 echo "built $out/probe-wintty"

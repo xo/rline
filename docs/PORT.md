@@ -178,7 +178,10 @@ The test corpus comes from recorded bytes instead.
 `tools/build-demo.sh` builds the isocline demo into `.build/`. It never writes
 inside `isocline/`, because `isocline/` is a separate git repository that this
 project does not change. `isocline/src/isocline.c` includes every other source
-file, so one `gcc` command builds the whole library.
+file, so one `gcc` command builds the whole library. `isocline/` is a git
+clone at the commit in `internal/pin/isocline.commit`, and the script writes
+that commit beside the demo, so that `-update` can refuse a demo built from
+another commit (D160).
 
 `internal/capture` records a session. It opens a pseudo-terminal, starts the
 demo on it, sends the input of the session, and returns every byte that the
@@ -286,6 +289,12 @@ session `resize` of `internal/capture` records the C, and
 `TestExampleFollowsTheCOnAResize` compares rline's example with it. The
 screen after each change of size departs, and the screen after the next key
 is the same as the C's. The edit loop in `prompt.go` carries the comment.
+On Windows the console puts the change of size in its input as an event.
+The C reads the event, notes it, and waits on for a key, so it draws at the
+next key there too. rline ends the wait at the event and draws at once, as
+it does on Unix. Ken chose this on 2026-12-05, in his words: "Draw at
+once". `waitConsoleKey` in `decoder.go` carries the comment. So the
+departure of the session `resize` names Linux, macOS and Windows.
 
 A resize while the question before a list waits draws the line again over
 the question, as bash 5.3 does (D136). After y, bash writes the list from
@@ -308,8 +317,9 @@ the C adds the widths of the code points. On Windows the C raises the width
 of each code point to 1, so in step 1 of the session `hangul-jamo` it puts
 the cursor 4 columns after the syllable U+1100 U+1161 U+11A8, and rline
 puts it 2 columns after. `exampleDepartures` in
-`internal/capture/screen_test.go` lists the step. That was not run on
-Windows. `ClusterEnd` in `internal/text/text.go` carries the comment.
+`internal/capture/screen_test.go` lists the step. hail-win11 ran
+`TestExampleMatchesTheC` on 2026-12-05, and the step departs as it says:
+the C puts the cursor in column 14, and rline in column 12. `ClusterEnd` in `internal/text/text.go` carries the comment.
 
 A byte that is not part of a code point of UTF-8 is a character of one
 column, as bash 5.3 counts it (D156, backlog item 178). The C counts the
@@ -592,8 +602,9 @@ nothing to show it. Since D157 and D159, rline sets a protected list of
 its own with `SetNamedSecurityInfo` when the mode gives nothing to the
 group and to others, as 0600 does: the user, SYSTEM and Administrators. It
 sets the list on a new file and on each temporary file, before the first
-write. A wider mode keeps the list of the folder. The test that reads the
-list back has not run on Windows yet (backlog item 183).
+write. A wider mode keeps the list of the folder.
+`TestAPrivateHistoryFileGetsItsOwnList` reads the list back. It passed on
+hail-win11 as the user `user` on 2026-12-05.
 
 Case-insensitive comparison compares C `char` values, and the result depends on
 whether `char` is signed. Any byte above 0x7f sorts before every ASCII

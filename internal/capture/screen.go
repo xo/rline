@@ -38,6 +38,12 @@ type Screens struct {
 // ScreenStep is one chunk of input and the screen after it, once the screen
 // stopped changing.
 type ScreenStep struct {
+	// Cols and Rows are the size that the step changed the console to, or
+	// zero when the step did not change it. The console takes the new size
+	// before the keys of Send are typed.
+	Cols int
+	Rows int
+
 	// Send holds the bytes of the session for this step. The recorder types
 	// them as the keys they stand for.
 	Send []byte
@@ -108,7 +114,10 @@ func rowAt(rows []string, i int) string {
 //
 // Each row of a screen is written after a bar, so that an empty row is not
 // an empty line, and a blank line can end a block as in a transcript. The
-// colors of a row are written only when they are not all the default.
+// colors of a row are written only when they are not all the default. A
+// step that changed the size of the console says so in a size line after
+// its heading, as in a transcript, and its screen has the new number of
+// rows.
 func (r *Screens) Encode() string {
 	var sb strings.Builder
 	fmt.Fprintf(&sb, "# rline capture screens v%d\n", screensVersion)
@@ -120,6 +129,9 @@ func (r *Screens) Encode() string {
 	fmt.Fprintf(&sb, "default: %02x\n", r.Default)
 	for i, step := range r.Steps {
 		fmt.Fprintf(&sb, "\n## step %d\n", i)
+		if step.Cols != 0 || step.Rows != 0 {
+			fmt.Fprintf(&sb, "size: %dx%d\n", step.Cols, step.Rows)
+		}
 		writeBlock(&sb, "send", step.Send)
 		sb.WriteString("screen:\n")
 		for _, row := range step.Screen.Text {
@@ -251,6 +263,7 @@ func (p *screenParser) parse() (*Screens, error) {
 		return nil, fmt.Errorf("reading the default attribute %q: %w", def, ErrBadRecording)
 	}
 	r.Default = uint16(n)
+	rows := r.Rows
 	for {
 		line, ok := p.next()
 		if !ok || line == "" && p.at == len(p.lines) {
@@ -259,19 +272,32 @@ func (p *screenParser) parse() (*Screens, error) {
 		if line != "" {
 			return nil, fmt.Errorf("want a blank line before a step, have %q: %w", line, ErrBadRecording)
 		}
-		step, err := p.step(len(r.Steps), r.Rows)
+		step, err := p.step(len(r.Steps), rows)
 		if err != nil {
 			return nil, err
+		}
+		if step.Rows != 0 {
+			rows = step.Rows
 		}
 		r.Steps = append(r.Steps, step)
 	}
 }
 
 // step reads one step, which has the number i, on a screen of rows rows.
+// A step that changed the size of the console has the rows of its size line.
 func (p *screenParser) step(i, rows int) (ScreenStep, error) {
 	var step ScreenStep
 	if line, _ := p.next(); line != fmt.Sprintf("## step %d", i) {
 		return step, fmt.Errorf("want step %d, have %q: %w", i, line, ErrBadRecording)
+	}
+	if p.peek("size:") {
+		var err error
+		if step.Cols, step.Rows, err = p.size(); err != nil {
+			return step, err
+		}
+		if step.Rows != 0 {
+			rows = step.Rows
+		}
 	}
 	b, err := p.block("send")
 	if err != nil {

@@ -17,6 +17,7 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/xo/rline/internal/text"
@@ -665,12 +666,9 @@ func privateSDDL(user string) string {
 	return "D:P(A;;FA;;;" + user + ")(A;;FA;;;SY)(A;;FA;;;BA)"
 }
 
-// lockWait is how long a write waits for the lock of the history file, and
-// lockPoll how long it sleeps between two tries (D157).
-const (
-	lockWait = time.Second
-	lockPoll = 10 * time.Millisecond
-)
+// lockWait is how long a write waits for the lock of the history file
+// (D157).
+const lockWait = time.Second
 
 // lockName returns the name of the lock file of the history file name:
 // .NAME.lock beside it (D157). The lock is not on the history file itself,
@@ -689,36 +687,123 @@ func lockName(name string) string {
 // makes no lock file (D157).
 //
 // The lock is that of flock on Unix, of fcntl on AIX, and of LockFileEx on
-// Windows. Two Sessions of one process on one file each open the lock file,
-// and so lock each other out, except on AIX, where a lock of fcntl belongs
-// to the process.
+// Windows. Each waits in the queue of the system, so that a waiter gets the
+// lock when the holder lets it go, and a session that writes without a
+// pause cannot keep another one out (D161). Two Sessions of one process on
+// one file each open the lock file, and so lock each other out, except on
+// AIX, where a lock of fcntl belongs to the process.
 func lockHistory(name string, mode fs.FileMode) (func(), error) {
 	if !canLock {
 		return func() {}, nil
 	}
-	path := lockName(name)
-	f, err := os.OpenFile(path, os.O_RDWR|os.O_CREATE, mode.Perm())
-	if err != nil {
-		return nil, fmt.Errorf("opening the lock file %s: %w", path, err)
-	}
-	deadline := time.Now().Add(lockWait)
-	for {
-		ok, err := tryLock(f)
-		switch {
-		case err != nil:
-			_ = f.Close()
-			return nil, fmt.Errorf("locking the lock file %s: %w", path, err)
-		case ok:
-			return func() {
-				_ = unlockFile(f)
-				_ = f.Close()
-			}, nil
-		case !time.Now().Before(deadline):
-			_ = f.Close()
-			return nil, fmt.Errorf("waiting %v for the lock file %s: %w", lockWait, path, ErrHistoryLocked)
+	return lockFile(lockName(name), mode, lockWait)
+}
+
+// A lockWaiter waits for the lock of a lock file on Unix and AIX, in the
+// call of the system that blocks, on a descriptor and a goroutine of its own
+// (D161). Nothing can stop that call: a signal restarts it, and a close of
+// the descriptor does not end it. So when its caller gives up, the waiter
+// stays in the queue of the system until the call returns. It then lets the
+// lock go at once, unless a later call of this process on the same file took
+// it over.
+type lockWaiter struct {
+	path string
+	f    *os.File
+
+	// got gets the result of the call, when a caller wants it.
+	got chan error
+
+	// wanted says that a caller waits on got. lockWaiters guards it.
+	wanted bool
+
+	// done is closed when the goroutine ends, after it let the lock go
+	// and closed f. Only tests wait on it.
+	done chan struct{}
+}
+
+// lockWaiters holds, for each lock file, a waiter whose caller gave up and
+// whose call still waits. The next call on that file takes the waiter over
+// and keeps its place in the queue. So a lock that never comes costs one
+// goroutine and one descriptor for each lock file, and not one for each
+// line.
+var lockWaiters = struct {
+	sync.Mutex
+	idle map[string]*lockWaiter
+}{idle: map[string]*lockWaiter{}}
+
+// lockInTurn takes the lock of the file path, made with mode when it is not
+// there, and waits up to wait for it. lock blocks until it has the lock of
+// a file, and unlock lets it go. It returns the function that lets the lock
+// go. lockFile calls it on Unix and AIX. It has no build tag, so that every
+// system tests it (D161).
+func lockInTurn(path string, mode fs.FileMode, wait time.Duration, lock, unlock func(*os.File) error) (func(), error) {
+	lockWaiters.Lock()
+	w := lockWaiters.idle[path]
+	if w != nil {
+		delete(lockWaiters.idle, path)
+	} else {
+		f, err := os.OpenFile(path, os.O_RDWR|os.O_CREATE, mode.Perm())
+		if err != nil {
+			lockWaiters.Unlock()
+			return nil, fmt.Errorf("opening the lock file %s: %w", path, err)
 		}
-		time.Sleep(lockPoll)
+		w = &lockWaiter{path: path, f: f, got: make(chan error, 1), done: make(chan struct{})}
+		go w.wait(lock, unlock)
 	}
+	w.wanted = true
+	lockWaiters.Unlock()
+	timer := time.NewTimer(wait)
+	defer timer.Stop()
+	var err error
+	select {
+	case err = <-w.got:
+	case <-timer.C:
+		lockWaiters.Lock()
+		select {
+		case err = <-w.got:
+			// The lock came as the time ran out.
+		default:
+			w.wanted = false
+			if lockWaiters.idle[path] == nil {
+				lockWaiters.idle[path] = w
+			}
+			lockWaiters.Unlock()
+			return nil, fmt.Errorf("waiting %v for the lock file %s: %w", wait, path, ErrHistoryLocked)
+		}
+		lockWaiters.Unlock()
+	}
+	if err != nil {
+		_ = w.f.Close()
+		close(w.done)
+		return nil, fmt.Errorf("locking the lock file %s: %w", path, err)
+	}
+	return func() {
+		_ = unlock(w.f)
+		_ = w.f.Close()
+		close(w.done)
+	}, nil
+}
+
+// wait runs lock on the file of w, and gives the result to the caller that
+// wants it. When no caller wants it, wait lets the lock go and closes the
+// file.
+func (w *lockWaiter) wait(lock, unlock func(*os.File) error) {
+	err := lock(w.f)
+	lockWaiters.Lock()
+	if w.wanted {
+		w.got <- err
+		lockWaiters.Unlock()
+		return
+	}
+	if lockWaiters.idle[w.path] == w {
+		delete(lockWaiters.idle, w.path)
+	}
+	lockWaiters.Unlock()
+	if err == nil {
+		_ = unlock(w.f)
+	}
+	_ = w.f.Close()
+	close(w.done)
 }
 
 // leftoverAge is how old a temporary file of write must be before

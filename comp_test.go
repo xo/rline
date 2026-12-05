@@ -16,6 +16,7 @@ import (
 	"testing"
 
 	"github.com/xo/rline/internal/editor"
+	"github.com/xo/rline/internal/pin"
 	"github.com/xo/rline/internal/text"
 )
 
@@ -344,6 +345,9 @@ func regenerateCompletions(t *testing.T) {
 	t.Helper()
 	if _, err := os.Stat(completionsProbePath); err != nil {
 		t.Fatalf("no probe at %s: run tools/build-probe-completions.sh", completionsProbePath)
+	}
+	if err := pin.Check(completionsProbePath); err != nil {
+		t.Fatal(err)
 	}
 	out, err := exec.Command(completionsProbePath).Output()
 	if err != nil {
@@ -988,6 +992,9 @@ func generateRegenerate(t *testing.T) {
 	}
 	if _, err := os.Stat(generateProbePath); err != nil {
 		t.Fatalf("no probe at %s: run tools/build-probe-generate-completions.sh", generateProbePath)
+	}
+	if err := pin.Check(generateProbePath); err != nil {
+		t.Fatal(err)
 	}
 	out, err := exec.Command(generateProbePath).Output()
 	if err != nil {

@@ -1917,8 +1917,9 @@ func (ev *env) runEditLoop(e *editor.Editor) key.Code {
 			return key.EventStop
 		}
 		// A change of size ends the wait for a key with no key, and the line
-		// is drawn again at once, as bash 5.3 draws it on SIGWINCH. The C
-		// only notes the change, because its read starts again after the
+		// is drawn again at once, as bash 5.3 draws it on SIGWINCH. On
+		// Windows the event of the console for a new size ends the wait. The
+		// C only notes the change, because its read starts again after the
 		// signal, and draws at the next key (docs/PORT.md).
 		if ev.keys.resizeEvent() {
 			ev.resize(e)

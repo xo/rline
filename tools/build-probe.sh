@@ -16,6 +16,7 @@ if [ ! -f "$src/src/isocline.c" ]; then
   echo "no isocline source at $src" >&2
   exit 1
 fi
+. "$root/tools/pin.sh"
 
 mkdir -p "$out"
 # No -Wall. The unity build reports every unused static function, which is
@@ -25,4 +26,5 @@ ${CC:-gcc} -std=c99 -O2 \
   -o "$out/probe-common" \
   "$root/tools/probe-common.c"
 
+pin_stamp "$out/probe-common"
 echo "built $out/probe-common"

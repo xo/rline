@@ -28,6 +28,7 @@ func main() {
 		video    = flag.Bool("video", false, "record the run to out/session.mp4")
 		vnc      = flag.Bool("vnc", false, "serve the private compositor over VNC on 127.0.0.1:5900 and wait 10s for you to connect")
 		font     = flag.Int("font-size", 0, "ask the terminal for this point size, for a capture with more pixels in it; zero means the terminal's own default")
+		progDir  = flag.String("programs", "", "take rline-demo and rline-bash from this directory, built on another machine, and do not build them with go; on Windows their names end in .exe")
 	)
 	flag.Parse()
 	setFontSize(*font)
@@ -36,7 +37,7 @@ func main() {
 		listTerminals()
 		return
 	}
-	if err := run(*termName, *sessName, *outDir, *update, *keep, *visible, *video, *vnc); err != nil {
+	if err := run(*progDir, *termName, *sessName, *outDir, *update, *keep, *visible, *video, *vnc); err != nil {
 		fmt.Fprintf(os.Stderr, "uitest: %v\n", err)
 		os.Exit(1)
 	}
@@ -67,12 +68,19 @@ func listTerminals() {
 	}
 }
 
-// run builds the demo and drives every selected terminal and session.
-func run(termName, sessName, outDir string, update, keep, visible, video, vnc bool) error {
+// run builds the demo, or takes it from progDir, and drives every selected
+// terminal and session.
+func run(progDir, termName, sessName, outDir string, update, keep, visible, video, vnc bool) error {
 	if err := platformReady(); err != nil {
 		return err
 	}
-	bins, err := buildDemo()
+	var bins programs
+	var err error
+	if progDir != "" {
+		bins, err = takePrograms(progDir)
+	} else {
+		bins, err = buildDemo()
+	}
 	if bins.dir != "" {
 		defer func() { _ = os.RemoveAll(bins.dir) }()
 	}
@@ -117,6 +125,14 @@ func run(termName, sessName, outDir string, update, keep, visible, video, vnc bo
 				continue
 			}
 			fmt.Printf("== %s / %s\n", t.Name, s.Name)
+			// GNU bash runs under script(1), and Windows has none. The
+			// session of rline in the pair still runs.
+			if s.Program == progBash {
+				if _, err := scriptArgs("", "bash"); err != nil {
+					fmt.Printf("   skipped, so nothing was compared with GNU bash: %v\n", err)
+					continue
+				}
+			}
 			res, err := runOne(bins, t, s, outDir, keep)
 			if err != nil {
 				fmt.Printf("   failed: %v\n", err)
@@ -153,10 +169,35 @@ type result struct {
 }
 
 // programs are the paths of the example programs that the sessions type
-// into, built for this run, and the directory that holds them.
+// into, and the directory that holds them when it was made for this run.
 type programs struct {
 	sql, bash string
 	dir       string
+}
+
+// exampleProgram is an example program that the sessions type into: where
+// programs keeps its path, the name of its file, and its package.
+type exampleProgram struct {
+	path *string
+	name string
+	pkg  string
+}
+
+// examples returns the example programs, with their paths in p.
+func (p *programs) examples() []exampleProgram {
+	return []exampleProgram{
+		{&p.sql, "rline-demo", "./_examples/sql"},
+		{&p.bash, "rline-bash", "./_examples/bash"},
+	}
+}
+
+// programFile returns the path of the program called name in dir.
+func programFile(dir, name string) string {
+	bin := filepath.Join(dir, name)
+	if isWindows {
+		bin += ".exe"
+	}
+	return bin
 }
 
 // buildDemo builds the example programs, which are what gets driven. They
@@ -169,24 +210,32 @@ func buildDemo() (programs, error) {
 		return p, fmt.Errorf("making a directory for the demo: %w", err)
 	}
 	p.dir = dir
-	for _, b := range []struct {
-		path *string
-		name string
-		pkg  string
-	}{
-		{&p.sql, "rline-demo", "./_examples/sql"},
-		{&p.bash, "rline-bash", "./_examples/bash"},
-	} {
-		bin := filepath.Join(dir, b.name)
-		if isWindows {
-			bin += ".exe"
-		}
-		cmd := exec.Command("go", "build", "-o", bin, b.pkg)
+	for _, e := range p.examples() {
+		bin := programFile(dir, e.name)
+		cmd := exec.Command("go", "build", "-o", bin, e.pkg)
 		cmd.Stderr = os.Stderr
 		if err := cmd.Run(); err != nil {
-			return p, fmt.Errorf("building %s: %w", b.pkg, err)
+			return p, fmt.Errorf("building %s: %w", e.pkg, err)
 		}
-		*b.path = bin
+		*e.path = bin
+	}
+	return p, nil
+}
+
+// takePrograms returns the example programs in dir, which were built on
+// another machine. A Windows host with no Go gets them this way, built on
+// Linux with GOOS=windows. The run leaves dir as it is.
+func takePrograms(dir string) (programs, error) {
+	var p programs
+	for _, e := range p.examples() {
+		bin, err := filepath.Abs(programFile(dir, e.name))
+		if err != nil {
+			return p, fmt.Errorf("finding the program built from %s: %w", e.pkg, err)
+		}
+		if _, err := os.Stat(bin); err != nil {
+			return p, fmt.Errorf("finding the program built from %s: %w", e.pkg, err)
+		}
+		*e.path = bin
 	}
 	return p, nil
 }
@@ -237,7 +286,7 @@ func runOne(bins programs, t Terminal, s Session, outDir string, keep bool) (res
 		cols, rows = Cols, Rows
 	}
 	winCols, winRows = cols, rows
-	prog, err := programArgs(bins, s, absLog, home)
+	env, prog, err := programArgs(bins, s, absLog, home)
 	if err != nil {
 		return res, err
 	}
@@ -245,9 +294,26 @@ func runOne(bins programs, t Terminal, s Session, outDir string, keep bool) (res
 	// working directory of its child itself. kitty gave the directory that
 	// uitest ran in, so the SQL example kept its history file in the root
 	// of the repository, and the next run read it back.
-	inner := []string{"/bin/sh", "-c",
-		fmt.Sprintf("printf '\033]0;%s\007'; cd %s && exec %s", appID, shellJoinWords([]string{home}), shellJoinWords(prog))}
-	argv := t.Args(cols, rows, inner)
+	var argv []string
+	if t.Launch != nil {
+		// The shell of the terminal sets the title, the directory and the
+		// whole environment of the program, because Windows has no
+		// /bin/sh, and Windows Terminal starts the program from a process
+		// of its own and not from wt.exe.
+		argv, err = t.Launch(cols, rows, Program{
+			Dir:  home,
+			Env:  append([]string{"HOME=" + home, "TERM=xterm-256color"}, env...),
+			Argv: prog,
+		})
+		if err != nil {
+			return res, fmt.Errorf("making the command line of %s: %w", t.Name, err)
+		}
+	} else {
+		cmdline := append(append([]string{"env"}, env...), prog...)
+		inner := []string{"/bin/sh", "-c",
+			fmt.Sprintf("printf '\033]0;%s\007'; cd %s && exec %s", appID, shellJoinWords([]string{home}), shellJoinWords(cmdline))}
+		argv = t.Args(cols, rows, inner)
+	}
 	cmd := exec.Command(argv[0], argv[1:]...)
 	// Copied rather than appended to. current.env is shared by every run,
 	// and append would write into its backing array when it has room, so the
@@ -454,6 +520,12 @@ func stepName(s Step) string {
 		}
 		return "type-" + strings.Map(func(r rune) rune {
 			if r == ' ' || r == '/' || r == '\\' {
+				return '_'
+			}
+			// Windows allows none of these in the name of a file. The
+			// pictures of the steps that typed "(*" and "> 9" were not
+			// saved on hail-win11.
+			if isWindows && strings.ContainsRune(`*?"<>|:`, r) {
 				return '_'
 			}
 			return r
