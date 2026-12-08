@@ -69,7 +69,7 @@ func (l *Line) readKey(c key.Code) {
 		r.done(text)
 	case c == key.Bell:
 		l.stopReading()
-		l.ding()
+		l.Ding()
 	case c == key.Rubout || c == key.Backspace:
 		if len(l.buf) == 0 {
 			l.stopReading()
@@ -97,7 +97,7 @@ func (l *Line) readKey(c key.Code) {
 // such as an arrow, which is no character, rings the bell.
 func (l *Line) readInsert(c key.Code) {
 	if c&key.ModMask != 0 || c > key.UnicodeMax {
-		l.ding()
+		l.Ding()
 		return
 	}
 	l.buf = rtext.AppendRune(l.buf, rune(c))
@@ -137,7 +137,7 @@ func (l *Line) completeCommandName() {
 		shared = shared[:n]
 	}
 	if !found || shared == typed {
-		l.ding()
+		l.Ding()
 		return
 	}
 	l.buf = []byte(shared)
@@ -152,7 +152,7 @@ func executeNamedCommand(l *Line, c call) {
 		switch {
 		case name == "":
 		case !slices.Contains(l.commandNames(), name):
-			l.ding()
+			l.Ding()
 		default:
 			l.arg = arg
 			l.run(name, 0)
@@ -169,7 +169,7 @@ func nonIncrementalSearch(l *Line, prompt string, dir int) {
 			text = l.readSearch
 		}
 		if text == "" {
-			l.ding()
+			l.Ding()
 			return
 		}
 		l.readSearch = text
@@ -181,7 +181,7 @@ func nonIncrementalSearch(l *Line, prompt string, dir int) {
 // non-incremental search, in the direction dir.
 func (l *Line) searchAgain(dir int) {
 	if l.readSearch == "" {
-		l.ding()
+		l.Ding()
 		return
 	}
 	l.searchHistory(l.readSearch, dir)
@@ -190,8 +190,10 @@ func (l *Line) searchAgain(dir int) {
 // searchHistory moves to the first history line in the direction dir that
 // holds text anywhere. emacs puts the cursor where the text starts and the
 // mark where it ends, and makes that the active region (D107). vi puts the
-// cursor at the start of the line and the mark at its end. When no line
-// holds it, the line stays and the bell rings.
+// cursor at the start of the line and the mark at its end, and so does emacs
+// with enable-active-region off. bash 5.3.20 did so on 2026-12-06 with the
+// variable off, and on a dumb terminal, where readline turns it off (backlog
+// item 196). When no line holds it, the line stays and the bell rings.
 func (l *Line) searchHistory(text string, dir int) {
 	h := l.history
 	for pos := h.pos + dir; pos >= 0 && pos < len(h.entries); pos += dir {
@@ -200,7 +202,7 @@ func (l *Line) searchHistory(text string, dir int) {
 			continue
 		}
 		l.moveTo(pos)
-		if l.mode != modeEmacs {
+		if l.mode != modeEmacs || !l.vars.activeRegion {
 			l.point, l.mark = 0, len(l.buf)
 			return
 		}
@@ -208,7 +210,7 @@ func (l *Line) searchHistory(text string, dir int) {
 		l.activateRegion(false)
 		return
 	}
-	l.ding()
+	l.Ding()
 }
 
 // The commands of this file.

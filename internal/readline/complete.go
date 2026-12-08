@@ -108,7 +108,7 @@ func complete(l *Line, c call) {
 	switch {
 	case len(cands) == 0:
 		l.compFailed = true
-		l.ding()
+		l.Ding()
 	case listNow:
 		l.list(cands)
 	case len(cands) == 1:
@@ -128,7 +128,7 @@ func complete(l *Line, c call) {
 			// The bell rings when what went in leaves several
 			// completions, as bash 5.3 rang it for "ls f/al", which put
 			// in p from alpha and alps (D119).
-			l.ding()
+			l.Ding()
 		}
 	}
 }
@@ -137,7 +137,7 @@ func complete(l *Line, c call) {
 func possibleCompletions(l *Line, _ call) {
 	cands := l.candidates()
 	if len(cands) == 0 {
-		l.ding()
+		l.Ding()
 		return
 	}
 	l.list(cands)
@@ -148,7 +148,7 @@ func possibleCompletions(l *Line, _ call) {
 func insertCompletions(l *Line, _ call) {
 	cands := l.candidates()
 	if len(cands) == 0 {
-		l.ding()
+		l.Ding()
 		return
 	}
 	var sb strings.Builder
@@ -180,7 +180,7 @@ func menuComplete(l *Line, dir int, old bool) {
 	cands := l.candidates()
 	switch {
 	case len(cands) == 0:
-		l.ding()
+		l.Ding()
 		return
 	case len(cands) == 1 && !old:
 		l.insertCandidate(cands[0], cands[0].Text, true)
@@ -283,7 +283,7 @@ func (l *Line) list(cands []Candidate) {
 			l.listing = cands
 		case 'n', 'N', key.Rubout, key.Bell:
 		default:
-			l.ding()
+			l.Ding()
 			l.readNext = answer
 			return
 		}

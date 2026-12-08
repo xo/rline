@@ -69,17 +69,13 @@ func init() {
 		"capitalize-word": func(l *Line, c call) { l.caseWords(c.count, (*Line).capitalize) },
 
 		// The numeric argument.
-		"digit-argument": func(l *Line, c call) {
-			l.arg = c.arg
-			l.arg.add(c.key)
-			l.this, l.thisKill = l.last, l.lastKill
-		},
+		"digit-argument": digitArgument,
 
 		// Undo.
 		"undo": func(l *Line, c call) {
 			for i := 0; i < max(c.count, 1); i++ {
 				if !l.undoOne() {
-					l.ding()
+					l.Ding()
 					return
 				}
 			}
@@ -89,7 +85,7 @@ func init() {
 			// 2026-12-03, on the first line and on the line after PS2
 			// (D143).
 			if !l.undoOne() {
-				l.ding()
+				l.Ding()
 				return
 			}
 			for l.undoOne() {
@@ -134,7 +130,7 @@ func init() {
 		},
 
 		// Commands that act on keys rather than text.
-		"abort": func(l *Line, _ call) { l.ding() },
+		"abort": func(l *Line, _ call) { l.Ding() },
 		// readline runs what the key in lower case is bound to after the
 		// same prefix, so M-C runs M-c (D112). The probe recorded it.
 		"do-lowercase-version": func(l *Line, c call) {
@@ -201,14 +197,14 @@ func (l *Line) Paste(text string) {
 func (l *Line) moveChars(n int) {
 	for ; n > 0; n-- {
 		if l.point >= len(l.buf) {
-			l.ding()
+			l.Ding()
 			return
 		}
 		l.point = l.nextChar(l.point)
 	}
 	for ; n < 0; n++ {
 		if l.point <= 0 {
-			l.ding()
+			l.Ding()
 			return
 		}
 		l.point = l.prevChar(l.point)
@@ -276,7 +272,7 @@ func deleteChar(l *Line, c call) {
 		return
 	}
 	if l.point >= len(l.buf) {
-		l.ding()
+		l.Ding()
 		return
 	}
 	end := l.point
@@ -298,7 +294,7 @@ func backwardDeleteChar(l *Line, c call) {
 		return
 	}
 	if l.point <= 0 {
-		l.ding()
+		l.Ding()
 		return
 	}
 	start := l.point
@@ -349,7 +345,7 @@ func unixWordRubout(l *Line, c call) {
 		start = l.blankWordStart(start)
 	}
 	if start == l.point {
-		l.ding()
+		l.Ding()
 		return
 	}
 	l.kill(start, l.point)
@@ -360,7 +356,7 @@ func unixWordRubout(l *Line, c call) {
 // rings the bell, as bash 5.3 rang it.
 func killToStart(l *Line, _ call) {
 	if l.point == 0 {
-		l.ding()
+		l.Ding()
 		return
 	}
 	l.kill(0, l.point)
@@ -384,7 +380,7 @@ func deleteHorizontalSpace(l *Line, _ call) {
 func yank(l *Line, _ call) {
 	text, ok := l.kills.current()
 	if !ok {
-		l.ding()
+		l.Ding()
 		return
 	}
 	l.mark = l.point
@@ -396,7 +392,7 @@ func yank(l *Line, _ call) {
 // does nothing unless the command before it was a yank.
 func yankPop(l *Line, _ call) {
 	if l.last != "yank" && l.last != "yank-pop" {
-		l.ding()
+		l.Ding()
 		return
 	}
 	start := min(l.mark, l.point)
@@ -431,7 +427,7 @@ func yankLastArg(l *Line, c call) {
 		n = wordIndex(l.lastArgWord, len(ws))
 	}
 	if !ok || n < 0 || n >= len(ws) {
-		l.ding()
+		l.Ding()
 		return
 	}
 	start := l.point
@@ -448,13 +444,30 @@ func yankNthArg(l *Line, c call) {
 	ws, ok := l.previousWords(1)
 	n := wordIndex(c.count, len(ws))
 	if !ok || n < 0 || n >= len(ws) {
-		l.ding()
+		l.Ding()
 		return
 	}
 	start := l.point
 	l.insert(start, []byte(ws[n]))
 	l.point = start + len(ws[n])
 	l.mark = start
+}
+
+// digitArgument puts the digit, or the leading minus, of the key into the
+// numeric argument. readline's loop of the argument shows the argument as it
+// stands first, which is "(arg: 1) " for a new one (D164). A minus after
+// digits adds nothing: it ends the loop, and runs as a key of its own with
+// the argument. bash 5.3.20 typed two minus signs for M-2 M-- on 2026-12-06,
+// as for M-2 and a plain minus.
+func digitArgument(l *Line, c call) {
+	l.arg = c.arg
+	l.arg.hidden = false
+	l.this, l.thisKill = l.last, l.lastKill
+	l.showArg()
+	if !l.arg.add(c.key) {
+		l.endArgLoop()
+		l.dispatch(c.key)
+	}
 }
 
 // wordIndex turns the argument of yank-nth-arg into the index of a word of
@@ -479,14 +492,14 @@ func transposeChars(l *Line, c call) {
 	}
 	if l.point >= len(l.buf) {
 		if l.point == 0 || l.prevChar(l.point) == 0 {
-			l.ding()
+			l.Ding()
 			return
 		}
 		l.point = l.prevChar(l.point)
 		n = 1
 	}
 	if l.point == 0 {
-		l.ding()
+		l.Ding()
 		return
 	}
 	// A negative count takes the character out and puts it back where it
@@ -511,7 +524,7 @@ func transposeWords(l *Line, _ call) {
 	w1Start := l.wordStart(w2Start)
 	w1End := l.wordEnd(w1Start)
 	if w1Start == w2Start || w2Start == w2End || w1End > w2Start {
-		l.ding()
+		l.Ding()
 		return
 	}
 	w1 := append([]byte(nil), l.buf[w1Start:w1End]...)
@@ -623,7 +636,7 @@ func (l *Line) walkHistory(n int) {
 	if !l.moveTo(l.history.pos + n) {
 		target := min(max(l.history.pos+n, 0), len(l.history.entries))
 		if !l.moveTo(target) {
-			l.ding()
+			l.Ding()
 		}
 	}
 }
@@ -631,6 +644,6 @@ func (l *Line) walkHistory(n int) {
 // historyTo moves to the history line at pos.
 func (l *Line) historyTo(pos int) {
 	if !l.moveTo(pos) {
-		l.ding()
+		l.Ding()
 	}
 }

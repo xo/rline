@@ -79,7 +79,7 @@ that holds it.
 | [D43](#d43-key-bindings-arrive-in-seven-phases-from-a-command-table-to-vi-modes-decided-amended-by-d44-and-d46) | Key bindings arrive in seven phases, from a command table to vi modes | Decided. Amended by D44 and D46 |
 | [D44](#d44-key-handling-follows-gnu-readline-only-and-isoclines-key-behaviour-waits-decided-amends-d43-amended-by-d45) | Key handling follows GNU readline only, and isocline's key behaviour waits | Decided. Amends D43, amended by D45 |
 | [D45](#d45-readlines-keys-commands-completion-and-search-are-checked-against-gnu-readline-and-rlines-renderer-and-features-stay-decided-amends-d13-and-d44-amended-by-d51) | readline's keys, commands, completion and search are checked against GNU readline, and rline's renderer and features stay | Decided. Amends D13 and D44, amended by D51 |
-| [D46](#d46-the-readline-work-records-against-readline-83-treats-esc-as-a-prefix-and-starts-with-the-whole-emacs-command-set-decided-amends-d43-amended-by-d143-and-d159) | The readline work records against readline 8.3, treats Esc as a prefix, and starts with the whole emacs command set | Decided. Amends D43, amended by D143 and D159 |
+| [D46](#d46-the-readline-work-records-against-readline-83-treats-esc-as-a-prefix-and-starts-with-the-whole-emacs-command-set-decided-amends-d43-amended-by-d143-d159-and-d165) | The readline work records against readline 8.3, treats Esc as a prefix, and starts with the whole emacs command set | Decided. Amends D43, amended by D143, D159 and D165 |
 | [D47](#d47-the-readline-commands-are-written-from-readlines-manual-and-recordings-never-from-its-c-decided) | The readline commands are written from readline's manual and recordings, never from its C | Decided |
 | [D48](#d48-a-session-gives-the-terminal-to-another-program-with-release-and-watches-the-stop-signals-only-in-raw-mode-decided) | A Session gives the terminal to another program with Release, and watches the stop signals only in raw mode | Decided |
 | [D49](#d49-the-style-names-start-with-rline--and-not-with-ic--decided) | The style names start with rline- and not with ic- | Decided |
@@ -158,7 +158,7 @@ that holds it.
 | [D122](#d122-ctrl-c-leaves-the-line-on-the-screen-as-bash-does-decided-amends-d52-d119-and-d121-amended-by-d134) | Ctrl-C leaves the line on the screen as bash does | Decided. Amends D52, D119 and D121, amended by D134 |
 | [D123](#d123-rline-edits-with-escape-sequences-when-terminfo-has-no-entry-for-term-decided-amends-d119-amended-by-d124) | rline edits with escape sequences when terminfo has no entry for TERM | Decided. Amends D119, amended by D124 |
 | [D124](#d124-rline-edits-with-escape-sequences-when-the-terminfo-entry-cannot-move-the-cursor-up-decided-amends-d123) | rline edits with escape sequences when the terminfo entry cannot move the cursor up | Decided. Amends D123 |
-| [D125](#d125-rline-draws-once-when-no-keys-wait-where-bash-draws-after-some-steps-decided-amends-d67-amended-by-d147) | rline draws once when no keys wait, where bash draws after some steps | Decided. Amends D67, amended by D147 |
+| [D125](#d125-rline-draws-once-when-no-keys-wait-where-bash-draws-after-some-steps-decided-amends-d67-amended-by-d147-and-d164) | rline draws once when no keys wait, where bash draws after some steps | Decided. Amends D67, amended by D147 and D164 |
 | [D126](#d126-horizontal-scroll-mode-draws-the-line-in-one-row-that-scrolls-sideways-with-escape-sequences-decided-amended-by-d131-d132-d138-and-d139) | horizontal-scroll-mode draws the line in one row that scrolls sideways, with escape sequences | Decided. Amended by D131, D132, D138 and D139 |
 | [D127](#d127-a-completer-says-that-a-completion-names-a-directory-and-rline-marks-it-as-readline-does-decided-amended-by-d130) | A completer says that a completion names a directory, and rline marks it as readline does | Decided. Amended by D130 |
 | [D128](#d128-a-highlighter-can-ask-how-the-line-changed-since-it-was-last-called-decided) | A highlighter can ask how the line changed since it was last called | Decided |
@@ -172,7 +172,7 @@ that holds it.
 | [D136](#d136-a-resize-while-the-question-before-a-list-waits-draws-the-line-over-the-question-as-bash-does-decided-amends-d134) | A resize while the question before a list waits draws the line over the question, as bash does | Decided. Amends D134 |
 | [D137](#d137-after-a-raw-byte-above-0x7f-the-cursor-moves-right-by-writing-the-text-again-as-readline-does-decided) | After a raw byte above 0x7f, the cursor moves right by writing the text again, as readline does | Decided |
 | [D138](#d138-in-a-locale-of-single-bytes-the-row-of-horizontal-scroll-mode-and-the-prompt-are-written-again-to-move-right-as-bash-does-decided-amends-d126) | In a locale of single bytes, the row of horizontal-scroll-mode and the prompt are written again to move right, as bash does | Decided. Amends D126 |
-| [D139](#d139-in-one-row-a-line-that-goes-on-starts-a-row-of-its-own-as-bash-starts-ps2-decided-amends-d119-and-d126-amended-by-d143-and-d146) | In one row, a line that goes on starts a row of its own, as bash starts PS2 | Decided. Amends D119 and D126, amended by D143 and D146 |
+| [D139](#d139-in-one-row-a-line-that-goes-on-starts-a-row-of-its-own-as-bash-starts-ps2-decided-amends-d119-and-d126-amended-by-d143-d146-and-d162) | In one row, a line that goes on starts a row of its own, as bash starts PS2 | Decided. Amends D119 and D126, amended by D143, D146 and D162 |
 | [D140](#d140-sessionpalette-gives-the-colors-that-rline-writes-and-ansipalettemono-when-color-is-off-decided-amended-by-d150) | Session.Palette gives the colors that rline writes, and ansi.PaletteMono when color is off | Decided. Amended by D150 |
 | [D141](#d141-sessionset-changes-the-history-the-prompt-the-completer-and-the-highlighter-after-new-with-the-options-of-new-decided-amended-by-d145) | Session.Set changes the history, the prompt, the completer and the highlighter after New, with the options of New | Decided. Amended by D145 |
 | [D142](#d142-without-horizontal-scroll-mode-rline-keeps-its-cursor-on-the-text-after-a-byte-above-0x7f-where-bash-does-not-decided) | Without horizontal-scroll-mode, rline keeps its cursor on the text after a byte above 0x7f, where bash does not | Decided |
@@ -180,7 +180,7 @@ that holds it.
 | [D144](#d144-configstylesspeclanguage-gives-the-spec-of-a-capture-in-a-language-from-transitstyles-v080-decided) | config.Styles.SpecLanguage gives the spec of a capture in a language, from transit/styles v0.8.0 | Decided |
 | [D145](#d145-confighistoryoptions-always-gives-the-options-of-historysize-historyfile_size-and-historyignore-decided-amends-d101-and-d141-amended-by-d159) | config.HistoryOptions always gives the options of history.size, history.file_size and history.ignore | Decided. Amends D101 and D141, amended by D159 |
 | [D146](#d146-with-withcontinue-the-function-of-the-program-decides-whether-a-line-continuation-character-goes-on-and-withmultilineeol-sets-the-character-decided-amends-d139) | With WithContinue, the function of the program decides whether a line continuation character goes on, and WithMultilineEOL sets the character | Decided. Amends D139 |
-| [D147](#d147-in-one-row-rline-draws-the-keys-that-came-at-once-before-each-key-that-does-not-type-a-character-as-bash-does-decided-amends-d119-and-d125) | In one row, rline draws the keys that came at once before each key that does not type a character, as bash does | Decided. Amends D119 and D125 |
+| [D147](#d147-in-one-row-rline-draws-the-keys-that-came-at-once-before-each-key-that-does-not-type-a-character-as-bash-does-decided-amends-d119-and-d125-amended-by-d164) | In one row, rline draws the keys that came at once before each key that does not type a character, as bash does | Decided. Amends D119 and D125, amended by D164 |
 | [D148](#d148-rline-keeps-only-finished-lines-in-its-history-where-bash-also-keeps-the-rows-of-a-line-that-goes-on-decided) | rline keeps only finished lines in its history, where bash also keeps the rows of a line that goes on | Decided |
 | [D149](#d149-ansispecsgr-gives-the-escape-sequences-that-rline-writes-for-a-style-spec-and-the-words-of-a-spec-are-read-in-package-ansi-decided-amended-by-d150) | ansi.SpecSGR gives the escape sequences that rline writes for a style spec, and the words of a spec are read in package ansi | Decided. Amended by D150 |
 | [D150](#d150-on-palettemono-ansispecsgr-writes-bold-italic-underline-and-reverse-and-no-color-decided-amends-d140-and-d149) | On PaletteMono, ansi.SpecSGR writes bold, italic, underline and reverse, and no color | Decided. Amends D140 and D149 |
@@ -192,9 +192,13 @@ that holds it.
 | [D156](#d156-rline-measures-each-grapheme-cluster-with-go-runewidth-as-tblfmt-does-decided) | rline measures each grapheme cluster with go-runewidth, as tblfmt does | Decided |
 | [D157](#d157-rline-appends-to-the-history-file-under-a-lock-as-bash-appends-and-can-hint-from-the-history-as-fish-does-decided) | rline appends to the history file under a lock, as bash appends, and can hint from the history, as fish does | Decided |
 | [D158](#d158-a-character-is-a-grapheme-cluster-and-a-terminal-can-say-that-it-adds-the-widths-of-the-code-points-decided-amends-d7-d79-and-d113) | A character is a grapheme cluster, and a Terminal can say that it adds the widths of the code points | Decided. Amends D7, D79 and D113 |
-| [D159](#d159-rline-appends-each-line-to-the-history-file-under-a-lock-and-shows-a-hint-from-the-history-or-from-the-program-decided-amends-d46-d72-d99-and-d145-amended-by-d161) | rline appends each line to the history file under a lock, and shows a hint from the history or from the program | Decided. Amends D46, D72, D99 and D145, amended by D161 |
+| [D159](#d159-rline-appends-each-line-to-the-history-file-under-a-lock-and-shows-a-hint-from-the-history-or-from-the-program-decided-amends-d46-d72-d99-and-d145-amended-by-d161-and-d163) | rline appends each line to the history file under a lock, and shows a hint from the history or from the program | Decided. Amends D46, D72, D99 and D145, amended by D161 and D163 |
 | [D160](#d160-isocline-is-cloned-at-commit-8d6dc1e-and-a-corpus-of-the-c-is-recorded-only-with-a-program-built-from-that-commit-decided) | isocline is cloned at commit 8d6dc1e, and a corpus of the C is recorded only with a program built from that commit | Decided |
 | [D161](#d161-a-write-waits-for-the-lock-of-the-history-file-in-the-queue-of-the-system-decided-amends-d159) | A write waits for the lock of the history file in the queue of the system | Decided. Amends D159 |
+| [D162](#d162-in-vi-command-mode-enter-on-a-line-that-goes-on-puts-the-newline-at-the-end-of-the-line-decided-amends-d139) | In vi command mode, Enter on a line that goes on puts the newline at the end of the line | Decided. Amends D139 |
+| [D163](#d163-the-hint-of-a-hinter-shows-after-any-key-that-leaves-the-cursor-at-the-end-of-the-line-as-fish-shows-its-suggestion-decided-amends-d159) | The hint of a hinter shows after any key that leaves the cursor at the end of the line, as fish shows its suggestion | Decided. Amends D159 |
+| [D164](#d164-rline-draws-each-step-of-a-numeric-argument-as-bash-does-decided-amends-d125-and-d147) | rline draws each step of a numeric argument, as bash does | Decided. Amends D125 and D147 |
+| [D165](#d165-on-a-terminal-that-draws-rows-the-prompt-of-a-non-incremental-search-goes-after-the-prompt-of-the-row-of-the-cursor-decided-amends-d46) | On a terminal that draws rows, the prompt of a non-incremental search goes after the prompt of the row of the cursor | Decided. Amends D46 |
 
 ## Purpose
 
@@ -1047,7 +1051,7 @@ Ken settled on 2026-10-14 how far D44 reaches:
 7. readline's conventions cover keys, commands, completion and search. rline's
    renderer stays.
 
-### D46. The readline work records against readline 8.3, treats Esc as a prefix, and starts with the whole emacs command set. Decided. Amends D43, amended by D143 and D159.
+### D46. The readline work records against readline 8.3, treats Esc as a prefix, and starts with the whole emacs command set. Decided. Amends D43, amended by D143, D159 and D165.
 
 Ken accepted these points on 2026-10-14, before the implementation began:
 
@@ -3270,7 +3274,7 @@ there (backlog item 125). This is a departure from bash (D113).
 `TestATerminalThatCannotMoveUpEditsWithEscapeSequences` holds it with TERM
 set to `glasstty` and `lpr`.
 
-### D125. rline draws once when no keys wait, where bash draws after some steps. Decided. Amends D67, amended by D147.
+### D125. rline draws once when no keys wait, where bash draws after some steps. Decided. Amends D67, amended by D147 and D164.
 
 Point 4 of D67 says that rline draws the line only when no more keys wait,
 as readline skips its redisplay while keys are typed ahead. bash 5.3 skips
@@ -4098,7 +4102,7 @@ holds the screens of bash for a prompt with é without the mode.
 `TestOtherPromptsAreWrittenAgainToMovePastThem` and two cases of
 `TestHorizontalScrollModeShowsWhatRlineAdds` hold what bash does not have.
 
-### D139. In one row, a line that goes on starts a row of its own, as bash starts PS2. Decided. Amends D119 and D126, amended by D143 and D146.
+### D139. In one row, a line that goes on starts a row of its own, as bash starts PS2. Decided. Amends D119 and D126, amended by D143, D146 and D162.
 
 hail found on 2026-12-03 that rline v0.16.0 wrote no continuation prompt on
 a dumb terminal (backlog item 156). hail reads with `WithContinue`,
@@ -4602,7 +4606,7 @@ editor. `tools/mutate.sh` broke `command`, `AtMultilineEOL`,
 `AtMultilineEOL` look for a zero character, and no test failed, because the
 buffer of the line never holds a zero byte.
 
-### D147. In one row, rline draws the keys that came at once before each key that does not type a character, as bash does. Decided. Amends D119 and D125.
+### D147. In one row, rline draws the keys that came at once before each key that does not type a character, as bash does. Decided. Amends D119 and D125, amended by D164.
 
 hail found on 2026-12-03 that rline did not draw the keys that came in the
 same read as a later key on a dumb terminal (backlog item 164). hail ran a
@@ -5470,7 +5474,7 @@ hail-win11 ran `TestExampleMatchesTheC` on 2026-12-05 (backlog item 179).
 Step 1 of `hangul-jamo` departs as the list says: the C puts the cursor in
 column 14, and rline puts it in column 12, 2 columns after the prompt.
 
-### D159. rline appends each line to the history file under a lock, and shows a hint from the history or from the program. Decided. Amends D46, D72, D99 and D145, amended by D161.
+### D159. rline appends each line to the history file under a lock, and shows a hint from the history or from the program. Decided. Amends D46, D72, D99 and D145, amended by D161 and D163.
 
 This decision builds D157. Ken chose every recommendation of D157 on
 2026-12-04: option B for the file, an access control list of rline's own on
@@ -5862,6 +5866,379 @@ binary of the root package (backlog item 183):
    now wraps it in an `*fs.PathError`, and both tests passed. The other
    history tests passed, and four skipped, each saying that Windows keeps no
    mode of Unix or that the test runs only as a child.
+
+### D162. In vi command mode, Enter on a line that goes on puts the newline at the end of the line. Decided. Amends D139.
+
+Point 5 of what rline does in D139 says that Enter in the middle of a line
+that goes on breaks the line at the cursor. In vi command mode the cursor
+is on a character, so the newline went in before that character. `if true`,
+Esc and Enter made the rows `if tru` and `e` (backlog item 160). bash
+finishes the whole line at Enter, wherever the cursor is. Ken decided on
+2026-12-06, in his words: "Newline at the end".
+
+bash 5.3.20 was run as `bash --norc --noprofile -i` under a pseudo-terminal
+on Linux amd64 on 2026-12-06, with LANG=C.UTF-8, PS1='$ ', PS2='> ' and a
+terminal of 20 columns. TERM was dumb, or xterm, or xterm with
+horizontal-scroll-mode on, and the inputrc file held
+`set editing-mode vi`. None of it was read from readline's C (D47).
+
+1. After `if true`, Esc, b and Enter, bash wrote the newline and PS2 where
+   the cursor was. The row above kept `if true`.
+2. After `echo a\`, Esc and Enter, bash did the same, and the backslash
+   stayed on the screen.
+3. The next key, x, went into the next line on all three terminals, so
+   bash read the next line in vi insert mode.
+
+What rline does:
+
+1. In vi command mode, when the function of `WithContinue` says that the
+   line goes on, Enter puts the newline at the end of the line, wherever
+   the cursor is. No word is split.
+2. Without `WithContinue`, the rule of the line continuation character
+   (D146) looks at the end of the line in vi command mode, where the cursor
+   is on the last character and not after it. So `echo a\`, Esc and Enter
+   put the newline in place of the backslash. Before, the line was
+   finished there.
+3. After the newline, the line goes on in vi insert mode, as bash read the
+   next line in insert mode. In one row, D143 did so already. On a
+   terminal that draws rows, the line stayed in command mode before. Vi
+   command mode cannot keep the cursor after the last character, so text
+   typed after i went in before the newline. Ken's words do not say which
+   mode follows, and this point follows bash, as D113 says. Ken accepted
+   this point on 2026-12-06.
+4. In emacs mode and in vi insert mode, the newline still goes at the
+   cursor, as point 5 of what rline does in D139 says.
+5. In one row, rline moves the cursor to the end of the row before it
+   writes the newline. bash wrote the newline where the cursor was. The
+   screen is the same.
+
+This amends point 5 of what rline does in D139, in vi command mode.
+
+`command` and `breakAtEnd` in `bind.go` carry the comments.
+`TestViCommandModePutsTheNewlineAtTheEnd` holds points 1 to 4 on a
+terminal that draws rows and in one row, and the screens of bash in one
+row. `tools/mutate.sh` broke `command` and `breakAtEnd` in six ways on
+2026-12-06, and a test failed each time.
+
+### D163. The hint of a hinter shows after any key that leaves the cursor at the end of the line, as fish shows its suggestion. Decided. Amends D159.
+
+Point 12 of D159 asks the hinter only after a typed character and after
+the wait of `WithHintDelay`. So Backspace, a walk of the history, or C-e
+after the cursor went back took the hint away, and no key brought it back
+until the next typed character (backlog item 184). Ken decided on
+2026-12-06, in his words: "Build it now". He asked that the hint also show
+after Backspace, after a walk of the history, and when the cursor comes
+back to the end of the line, as fish shows its suggestion.
+
+The manual of fish says when a suggestion shows only as "as you type".
+The release notes of fish 4.0.0 say that a suggestion that did not show
+after a line was recalled from the history was a bug, and that it was
+fixed. fish 4.9.3 was run as `fish -N -i` under a pseudo-terminal on Linux
+amd64 on 2026-12-06, with a history of three lines that start with `echo`:
+
+1. After `ec`, fish drew the suggestion `ho ` after the cursor.
+2. x took the suggestion away, because no entry starts with `ecx`.
+   Backspace drew `ho ` again.
+3. C-a moved the cursor to the start and left the suggestion on the
+   screen. C-e moved the cursor back to the end. C-u erased the line and
+   the suggestion.
+4. The walk of the history with Up wrote nothing that the test could read,
+   so the run does not show what fish draws after it.
+
+What rline does:
+
+1. rline asks the hinter after each key that changes the line or moves the
+   cursor and leaves the cursor at the end of the line. That covers a typed
+   character, Backspace, a kill, undo, a paste, a walk of the history, C-e
+   and Right after the cursor went back, and a key that took a hint. This
+   follows Ken's words, and the bug that fish fixed in 4.0.0.
+2. rline still shows a hint only with the cursor at the end of the line,
+   as point 12 of D159 says. fish left its suggestion on the screen when
+   the cursor moved back, but Right and C-f before the end move the cursor
+   in rline, and do not take the hint (point 13 of D159). A hint in the
+   middle of the line would show text that the keys there do not take.
+3. The completion hint still comes only after a typed character, as
+   before. After any other key, only the hinter gives a hint. Ken's words
+   name the hint of `WithHinter` and `WithHistoryHint`, and not the hint of
+   the completer, which `WithHints` turns on.
+4. rline does not ask the hinter while the prompt of a search or of a
+   command name shows, while a question such as whether to list many
+   completions waits, or while the keys of a sequence wait, such as the Esc
+   of M-f. After forward-word took a word of the hint, the rest of the hint
+   shows as before, and the hinter is not asked again.
+5. The hinter gets an empty line too, such as after Backspace erased the
+   last character. `HistoryHint` gives no hint for it, as point 10 of D159
+   says, and a hinter of the program can give one.
+6. The wait of `WithHintDelay` applies after these keys as it does after a
+   typed character.
+7. On a dumb terminal, rline asks no hinter. The row of a dumb terminal
+   draws no hint (D119). Before, rline asked the hinter there and did not
+   draw what it gave, but Right took it.
+
+This amends point 12 of D159.
+
+`refreshHint`, `programHint` and `runEditLoop` in `prompt.go`
+carry the comments, and the comment of `Hinter` in `prompt.go` says when a
+hinter is asked. `TestTheHinterHintsAfterEveryEdit` holds points 1, 2, 3,
+4 and 6. `TestTheHistoryHintIsDrawnAtTheEnd`,
+`TestTheKeysTakeTheHistoryHint` and `TestAProgramGivesItsOwnHint` now
+expect the hint after keys that are not typed.
+`TestAHistoryHintOfSeveralLinesIsDrawnInItsRows` holds point 7.
+`tools/mutate.sh` broke the new case of the loop, the flag that says a
+character was typed, and each guard of point 4, on 2026-12-06, and a test
+failed each time.
+
+usql and hail need no change. A program with `WithHistoryHint(true)` now
+sees the hint after more keys.
+
+Ken answered a question about point 2 of what rline does on 2026-12-06. He
+chose, in his words: "Keep it shown, as fish". The hint stays at the end of
+the line while the cursor moves back into the line. fish 4.9.3 was run
+again in the same way on 2026-12-06, with a history of `select a, b from t`,
+`echo one two` and `ls -l`, and each key was sent alone:
+
+5. C-a, C-b, C-e, C-f and Right moved the cursor and left the suggestion on
+   the screen. Before the end, C-f and Right moved the cursor one column
+   and took nothing.
+6. After `eo` and C-b, `ch` typed in the middle made the line `echo`, and
+   fish drew a suggestion after the line.
+7. After `ec` and C-a, x typed at the start made the line `xec`, and fish
+   took the suggestion away, because no entry starts with `xec`.
+8. A deletion in the middle drew no suggestion, also when an entry starts
+   with the line that was left. `eecho`, C-a and C-d made the line `echo`,
+   and so did `echxo`, C-b and Backspace. fish drew no suggestion after
+   either.
+9. M-d at the start of `ech` left the line empty, and took the suggestion
+   away.
+
+What rline does now, in place of point 2:
+
+8. With the cursor before the end of the line, the hint of the hinter
+   stays at the end of the line, and the cursor stays where it is. A key
+   that moves the cursor and leaves the text as it was keeps the hint, and
+   does not ask the hinter. This holds also when the key brings the cursor
+   back to the end, because the line did not change.
+9. The keys take the hint only with the cursor at the end of the line, as
+   point 13 of D159 says. Before the end, Right and C-f move the cursor one
+   character and take nothing, and End and C-e move it to the end. At the
+   end, Right, C-f, End, C-e and M-f take the hint as before.
+10. A character typed before the end asks the hinter, as fish drew a
+    suggestion then. The hinter gets the whole line, and its hint goes at
+    the end of the line.
+11. Any other change that leaves the cursor before the end, such as a
+    deletion in the middle, takes the hint away and does not ask the
+    hinter, as fish did. C-e or End then asks the hinter, as point 1 says.
+12. The completion hint of `WithHints` still shows at the cursor, where the
+    completion goes.
+13. Each step of a numeric argument (D164), a resize, and the row of
+    horizontal-scroll-mode draw the hint at the end of the line in the same
+    way. When the line ends, its last draw takes the hint away as before.
+
+`hintAt`, `hintIn` and `hintOut` in `prompt.go` put the hint at the end of
+the line, and the loop in `runEditLoop` keeps it after a move.
+`TestTheHistoryHintIsDrawnAtTheEnd` holds points 8 and 9, and the steps of
+a numeric argument of point 13. `TestTheHinterHintsAfterEveryEdit` holds
+points 10 and 11, and counts the times that the hinter was asked.
+`TestTheHintStaysAtTheEndInOneRow` and `TestAResizeKeepsTheHintAtTheEnd`
+hold the rest of point 13. `tools/mutate.sh` broke the case of the loop that
+keeps the hint, the flag that lets a typed character ask the hinter before
+the end, where `hintAt` puts the hint, where `hintOut` takes it out, and the
+flag that the steps of an argument set, on 2026-12-06, and a test failed
+each time.
+
+### D164. rline draws each step of a numeric argument, as bash does. Decided. Amends D125 and D147.
+
+Point 7 of what bash did in D147 found that bash draws a numeric argument
+in more steps than rline, also when each key comes alone. Point 4 of what
+rline does in D147 left those steps out, and backlog item 170 held them.
+Ken decided on 2026-12-06, in his words: "Do the larger change". In one row,
+rline must write the bytes of bash for each step of the argument.
+
+bash 5.3.20 was run as `bash --norc --noprofile -i` under a
+pseudo-terminal on Linux amd64 on 2026-12-06, with LANG=C.UTF-8,
+PS1='$ ', HISTFILE empty and a terminal of 20 and 40 columns. TERM was
+dumb, or xterm with `set horizontal-scroll-mode on`, or xterm alone. The
+inputrc file bound C-x u to universal-argument, and the vi cases set
+`editing-mode vi`. Each key, or each step of keys, was sent in one write,
+400 ms after the one before. None of it was read from readline's C (D47).
+
+What bash did, the same on all three terminals:
+
+1. An M-digit or M-- that starts an argument drew `(arg: 1)` first, and
+   then the argument with the digit or the minus: M-3 drew `(arg: 1)` and
+   `(arg: 3)`, and M-- drew `(arg: 1)` and `(arg: -1)`. A digit in vi
+   command mode did the same.
+2. A plain digit while the argument shows drew only the new argument.
+3. Any other key ended the argument, and bash drew the line with PS1
+   before the key ran. That held for C-b, x, C-g, C-r and Enter. It held
+   for the first key of a key sequence too: an Esc or a C-x that came alone
+   drew the line with PS1 before the rest of the sequence came.
+4. So an M-digit while the argument shows drew the line with PS1 at the
+   Esc, then the argument as it was, then the argument with the digit. M-2
+   and M-4 drew `(arg: 2)`, the line, `(arg: 2)` and `(arg: 24)`.
+5. M-- after a digit added nothing to the argument. It ended it and typed
+   the minus with it: M-2 and M-- drew `(arg: 2)`, the line, `(arg: 2)`,
+   the line, and then typed `--`. A plain minus after M-2 typed `--` too.
+6. universal-argument drew `(arg: 4)` at once, and again drew the line
+   with PS1 and then `(arg: 16)`.
+7. With all the keys in one write, bash drew the same steps.
+
+What rline does:
+
+1. The readline line hands each step to the edit loop as it comes, through
+   the new method `SetArgSteps` of the line. digit-argument and vi-arg-digit
+   give the argument as it stands before they add to it, which is
+   `(arg: 1)` for a new one. A key that does not add to the argument gives
+   the program's prompt before the key runs. What the key leaves is drawn
+   after it, as before.
+2. An Esc that comes alone waits in the decoder for the rest of its key
+   sequence (D98). The edit loop tells the line, with the new method
+   `EndArgAt`, when the decoder starts that wait, so that the line with PS1
+   is drawn then, as point 3 says.
+3. In one row, on a dumb terminal and with horizontal-scroll-mode, rline
+   draws each step, also while keys wait, as bash does. It draws none while
+   a Ctrl-C waits, as D147 says. So rline writes the bytes of bash for
+   points 1 to 7. This amends point 4 of what rline does in D147.
+4. On a terminal that draws rows, rline first drew a step only when no
+   key waited, and kept D125 while keys waited. bash drew each step there
+   as well, with TERM=xterm, also with all the keys in one write. Ken
+   decided on 2026-12-06, in his words: "Draw them too". So rline now draws
+   each step of the argument on rows as it draws them in one row, also
+   while keys wait, and none while a Ctrl-C waits. The line with PS1 that
+   bash drew at the first byte of M-2 or C-x u is drawn when the rest of
+   the key came with that byte too. This makes an exception to D125 on
+   rows, for the steps of an argument only. The other keys that come at
+   once are still drawn once, when no key waits. So rows do not show the
+   keys typed before the argument, or the Esc of vi, on their own, where
+   bash drew them. rline cannot write the bytes of bash on rows, because it
+   draws a row in another way: it writes each row that changed again and
+   moves from the left edge, where bash puts in and takes out characters.
+   The test of rows compares the screen after each draw.
+5. M-- after a digit ends the argument and types the minus with it, as
+   point 5 says. Before, rline kept the argument and typed nothing. A new
+   case of the readline probe, `arg-minus-after-digits`, records it.
+6. universal-argument shows the argument at once, as point 6 says. Before,
+   rline showed nothing until a digit or a minus came, as the corpus of
+   readline recorded. The probe reads its keys through readline's callback
+   interface, which recorded no prompt after universal-argument, and which
+   kept `(arg: 2)` after M-- ended the argument. `callbackPrompt` in
+   `internal/readline/readline_test.go` names both places where the replay
+   of the corpus expects what bash drew. This is a departure from the
+   corpus of readline, and not from the C.
+7. A hint of the hinter stays on the screen in each step, as it stays while
+   the argument is typed.
+8. With all the keys in one write, rline did not write the bytes of bash
+   in one row, as point 3 said. bash wrote the same bytes as with each key
+   alone, on a dumb terminal and with horizontal-scroll-mode, in all 16
+   cases of the test. rline drew the argument that a key left before the
+   next key. An Esc after it drew the line with PS1 first, because the
+   decoder asks how long to wait after an Esc before it hands the Esc over,
+   also when the next byte came with it, and that ends the loop of the
+   argument through `EndArgAt`. A character after universal-argument or
+   M-- drew nothing, because the command before the argument typed a
+   character too. So the edit loop now draws the line after each key that
+   leaves the argument on the screen while keys wait, in one row and on
+   rows. The new method `ShowsArg` of the line says when it does.
+
+`SetArgSteps`, `EndArgAt`, `endArgLoop`, `ShowsArg` and `digitArgument` in
+`internal/readline`, and `runEditLoop` and `drawsArgStep` in `prompt.go`,
+carry the comments. `TestArgStepsAsBash` holds the steps that the line
+gives for each key. `TestOneRowDrawsEachStepOfAnArgument` holds the bytes
+of bash for 16 cases, with each key alone and with all the keys in one
+write, on a dumb terminal and with horizontal-scroll-mode. The three cases
+with an argument in `TestOneRowDrawsBeforeAKeyThatDoesNotInsert` now
+compare the bytes, and `TestOneRowDrawsBeforeTheKeyThatEndsTheLine` holds
+Enter and Ctrl-C after an argument. `TestAnArgumentDrawsItsStepsInRows`
+holds point 4 with the same 16 cases, both ways: for each write of keys,
+rline must show each screen of bash that is a step of the argument, in
+order, and then the screen of bash at the end of the write.
+`TestAnArgumentIsNotDrawnInRowsBeforeCtrlC` holds a Ctrl-C on rows.
+`tools/mutate.sh` broke each step of the line, `EndArgAt`, the minus after
+a digit, universal-argument, and each guard of the edit loop, in 9 ways on
+2026-12-06, and a test failed each time. It broke the guards of the steps
+on rows, `drawsArgStep` and `ShowsArg` in 11 more ways on the same day, and
+a test failed each time but one. When `ShowsArg` says that an argument
+shows while the loop of the argument has ended and the argument waits for
+its command, the line is drawn once more after a prefix such as C-x, and
+that draw changes nothing on the screen.
+
+Backlog item 199 came from these runs. On a dumb terminal, bash 5.3.20
+wrote the text of the region again when exchange-point-and-mark made it
+active, with no standout, because the entry of dumb has none, and wrote it
+again when the next key ended the region. rline wrote neither. Ken decided
+on 2026-12-06 to follow bash. bash was run as above, with TERM=dumb and an
+empty inputrc file, with TERM=xterm and `set horizontal-scroll-mode on`,
+and with TERM=xterm alone. It wrote the columns of the region from its
+first column to the end of the row on a dumb terminal, and the region
+between ESC [7m and ESC [27m in the other two, also with
+`set enable-active-region off`. rline did all of that already except on a
+dumb terminal. There it now keeps the region when its colors are empty,
+and the row writes the columns of the region again as the region starts
+and ends. `regionOf` in `prompt.go` and `dumbCells` in `dumb.go` carry the
+comments. `TestOneRowWritesTheRegionAgain` holds the bytes of bash for five
+cases in both ways of drawing in one row, step 3 of the case "a prefix
+after an argument" of `TestOneRowDrawsEachStepOfAnArgument` compares the
+bytes again, and `TestTheActiveRegionIsDrawnAsReadline` already held the
+region on rows. `tools/mutate.sh` broke `regionOf` and `dumbCells` in three
+ways, and a test failed each time.
+
+### D165. On a terminal that draws rows, the prompt of a non-incremental search goes after the prompt of the row of the cursor. Decided. Amends D46.
+
+Backlog item 161 put the prompt of a non-incremental search, the `:` of
+M-p and the `!` of M-x, after the program's prompt, as bash writes it after
+PS1. On a terminal that draws rows, the rows of a line that goes on are one
+line for the keys (point 8 of D46), and the search showed its text in place
+of the whole line, after PS1. bash reads the line after PS2 on its own, and
+wrote `> :` there (backlog item 197). Ken decided on 2026-12-06, in his
+words: "Prompt after PS2".
+
+bash 5.3.20 was run as `bash --norc --noprofile -i` under a
+pseudo-terminal on Linux amd64 on 2026-12-06, with TERM=xterm,
+LANG=C.UTF-8, INPUTRC=/dev/null, PS1='$ ', PS2='> ', a terminal of 20 and
+40 columns, and a history file that held `echo one` and `echo two`. The
+keys were `if true` and Enter, `ab`, and then the keys of each case, each
+step in one write, 400 ms after the one before. None of it was read from
+readline's C (D47).
+
+1. M-p wrote `:` after the `> ` of PS2, in place of `ab`, and the row
+   `$ if true` above stayed. The text typed went after the `:`.
+2. C-g rang the bell and wrote `ab` after `> ` again. Rubout on no text did
+   the same without the bell. M-x wrote `!` in the same place.
+3. Ctrl-C wrote the text of the search after `> `, without the `:`, and
+   then `^C`.
+4. Enter found `echo one`, and put it in place of `ab` after `> `.
+
+What rline does:
+
+1. On a terminal that draws rows, when a non-incremental search or
+   execute-named-command starts with the cursor on a row after the first,
+   the editor holds the rows above that row, the prompt of the search and
+   its text. So the `:` goes after the prompt of the row, as bash writes it
+   after PS2, and the rows above stay where they were. The rows from the
+   row of the cursor on do not show while the search reads its text, and
+   come back when it ends. With the cursor on the first row, the prompt
+   goes after PS1 as before.
+2. The search still works on the whole line, as point 8 of D46 says. An
+   entry that it finds takes the place of all the rows, where bash put it
+   in place of the line after PS2 only. Ken's words keep that.
+3. The prompt of the search is drawn in the style of the prompt, and the
+   highlighter does not color it as text.
+4. Ctrl-C draws the text of the search without its prompt, as point 3 says.
+5. In one row, the row is the readline line already (D143), and nothing
+   changes there.
+
+This amends point 8 of D46 for the prompt of a non-incremental search on a
+terminal that draws rows.
+
+`searchRow` and `showLine` in `bind.go`, and `refresh` and `runEditLoop` in
+`prompt.go`, carry the comments. Three cases of
+`TestASearchPromptGoesAfterThePromptAsBash` hold the screens of bash for
+points 1 to 3, and `TestASearchPromptAfterPS2IsDrawnAsAPrompt` holds point
+3 of what rline does. `TestASearchPromptOnTheFirstRowGoesAfterPS1` holds a
+search that starts on the first row. `tools/mutate.sh` broke `searchRow`
+and the row that it finds, the prompt of the first row, the style of the
+prompt and the draw at Ctrl-C in six ways on 2026-12-06, and a test failed
+each time.
 
 ## Open questions for Ken
 

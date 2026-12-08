@@ -80,6 +80,17 @@ type history struct {
 	// (D159).
 	unsaved int
 
+	// fileCount is how many entries the file held at the last read or
+	// write of this Session, and fileInfo what the file was then. A nil
+	// fileInfo says that the count is not known. While the file is still
+	// the same file of the same size and time, no other session wrote to
+	// it, and cut takes the count in place of a read (backlog item 186).
+	// fileReads counts the reads of the whole file that cut makes, for the
+	// tests.
+	fileCount int
+	fileInfo  fs.FileInfo
+	fileReads int
+
 	// err is what went wrong the last time the file was read or written,
 	// and nil when that worked.
 	err error
@@ -322,6 +333,7 @@ func (h *history) loadFrom(name string, maxEntries int) error {
 	h.clear()
 	h.name = name
 	h.err = nil
+	h.fileInfo = nil
 	if maxEntries == 0 {
 		h.max = 0
 		return nil
@@ -343,7 +355,7 @@ func (h *history) load() error {
 	if h.name == "" {
 		return nil
 	}
-	f, err := os.Open(h.name)
+	f, err := openHistoryFile(h.name)
 	if err != nil {
 		// A history file that is not there yet is the ordinary state of a
 		// program on its first run, and is not a failure. Anything else is.
@@ -445,20 +457,66 @@ func (h *history) sync() error {
 }
 
 // appendNew does the work of sync.
+//
+// The count of the entries in the file goes on from the last read or write
+// when the file is the one that this Session left: the same file, of the
+// same size, with the same time. Another session that appends makes the
+// file longer, and one that writes it again renames a new file over it. The
+// count can only be too high, never too low, because an entry that reads
+// back as no entry still counts. So a cut that the count calls for reads
+// the file first, and a cut is never left out.
 func (h *history) appendNew() error {
 	mode := h.fileMode()
 	unlock, lockErr := lockHistory(h.name, mode)
 	if lockErr == nil {
 		defer unlock()
 	}
-	if err := appendEntries(h.name, mode, h.entries[len(h.entries)-h.unsaved:]); err != nil {
+	known := lockErr == nil && h.fileUnchanged()
+	added := h.entries[len(h.entries)-h.unsaved:]
+	if err := appendEntries(h.name, mode, added); err != nil {
+		h.fileInfo = nil
 		return err
 	}
 	h.unsaved = 0
 	if lockErr != nil {
+		// Without the lock another session can write at the same time, so
+		// the count is not known.
+		h.fileInfo = nil
 		return fmt.Errorf("appending to the history file %s: %w", h.name, lockErr)
 	}
+	if known {
+		h.noteFile(h.fileCount + len(added))
+	} else {
+		h.fileInfo = nil
+	}
 	return h.cut()
+}
+
+// fileUnchanged reports whether the file is the file of the same size and
+// time that this Session last read or wrote, so that fileCount holds.
+func (h *history) fileUnchanged() bool {
+	if h.fileInfo == nil {
+		return false
+	}
+	fi, err := os.Stat(h.name)
+	return err == nil && os.SameFile(fi, h.fileInfo) && fi.Size() == h.fileInfo.Size() &&
+		fi.ModTime().Equal(h.fileInfo.ModTime())
+}
+
+// noteFile keeps count as the number of entries in the file, with what the
+// file is now. When the file cannot be read, the count is not known.
+func (h *history) noteFile(count int) {
+	fi, err := os.Stat(h.name)
+	if err != nil {
+		h.fileInfo = nil
+		return
+	}
+	// On Windows, os.Stat leaves out which file it read, and SameFile
+	// opens the file by its name to find out at the first compare. So the
+	// compare is made now, while the name is still this file. Otherwise a
+	// later compare would read the file that is there then.
+	_ = os.SameFile(fi, fi)
+	h.fileCount, h.fileInfo = count, fi
 }
 
 // appendEntries appends entries to the file name, and makes the file with
@@ -497,18 +555,27 @@ func appendEntries(name string, mode fs.FileMode, entries []string) error {
 // every session stay, as bash keeps the newest lines of the file. The lock
 // must be held, so that no append comes between the read and the rename.
 // bash takes no lock, and lost lines there (docs/PORT.md).
+//
+// When appendNew kept the count of the entries in the file, and the file
+// holds no more than its limit, cut does not read it.
 func (h *history) cut() error {
 	limit := h.fileLimit()
 	if limit == NoHistoryLimit {
 		return nil
 	}
+	if h.fileInfo != nil && h.fileCount <= limit {
+		return nil
+	}
 	// The file is closed before the rename, because Windows does not
 	// rename a file over one that is open.
+	h.fileReads++
 	entries, err := readEntries(h.name)
 	if err != nil {
+		h.fileInfo = nil
 		return fmt.Errorf("cutting the history file %s: %w", h.name, err)
 	}
 	if len(entries) <= limit {
+		h.noteFile(len(entries))
 		return nil
 	}
 	return h.writeFile(entries[len(entries)-limit:])
@@ -517,7 +584,7 @@ func (h *history) cut() error {
 // readEntries returns every entry of the file name, oldest first, with
 // every copy of a line.
 func readEntries(name string) ([]string, error) {
-	f, err := os.Open(name)
+	f, err := openHistoryFile(name)
 	if err != nil {
 		return nil, fmt.Errorf("opening the file: %w", err)
 	}
@@ -638,13 +705,17 @@ func (h *history) writeFile(entries []string) error {
 		return fmt.Errorf("writing the history file %s: %w", h.name, err)
 	}
 	// The close has to happen before the rename, because Windows will not
-	// rename a file that is still open.
+	// rename a file that is still open. Another Session can have the
+	// history file open to read it, and replaceFile renames over it on
+	// Windows too.
 	if err := f.Close(); err != nil {
 		return fmt.Errorf("closing the history file %s: %w", h.name, err)
 	}
-	if err := os.Rename(tmp, h.name); err != nil {
+	if err := replaceFile(tmp, h.name); err != nil {
+		h.fileInfo = nil
 		return fmt.Errorf("replacing the history file %s: %w", h.name, err)
 	}
+	h.noteFile(len(entries))
 	return nil
 }
 

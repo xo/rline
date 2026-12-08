@@ -60,7 +60,7 @@ type binding struct {
 func bindKeymap(bindings []binding) *Keymap {
 	km := NewKeymap()
 	for _, b := range bindings {
-		km.BindSeq(b.seq, keysOf(b.seq), b.name)
+		km.BindSeq(b.seq, textKeys(b.seq), b.name)
 	}
 	return km
 }
@@ -96,11 +96,6 @@ func defaultBindings(t *testing.T, name string) []binding {
 		t.Fatalf("%s binds nothing in the keymap %s", bindsPath, name)
 	}
 	return out
-}
-
-// keysOf turns text into the keys that typing it gives, as textKeys does.
-func keysOf(text string) []key.Code {
-	return textKeys(text)
 }
 
 // step is one key of a recorded case, and the state readline was in after
@@ -215,6 +210,26 @@ func readCorpus(t *testing.T, path string) []recordedCase {
 	return cases
 }
 
+// callbackPrompt reports whether the prompt p, which rline shows after the
+// step st of the case name, is the prompt that bash 5.3.20 drew on a
+// terminal on 2026-12-06, where the probe recorded another one. The probe
+// reads its keys through readline's callback interface, which keeps another
+// prompt in two places (D164). After universal-argument it recorded none,
+// where bash drew (arg: 4) and (arg: 16). After M-2 M--, which ends the
+// argument and types two minus signs with it, it kept recording (arg: 2),
+// where bash drew its own prompt again. This is a departure from the corpus
+// of readline, and TestOneRowDrawsBeforeAKeyThatDoesNotInsert holds the
+// bytes of bash for both.
+func callbackPrompt(name string, st step, p string) bool {
+	switch {
+	case string(st.keys) == "\x18u" && st.prompt == "" && strings.HasPrefix(name, "universal-argument"):
+		return strings.HasPrefix(p, "(arg: ")
+	case name == "arg-minus-after-digits" && st.prompt != "" && string(st.keys) != "\x1b2":
+		return p == ""
+	}
+	return false
+}
+
 // TestEmacsCommandsMatchReadline replays every recorded case on a line with
 // readline's default emacs keymap, and checks that each key leaves the line,
 // the cursor, the mark and whether the line was handed back as readline
@@ -294,7 +309,7 @@ func TestEmacsCommandsMatchReadline(t *testing.T) {
 				for _, c := range listing {
 					listed = append(listed, c.Text)
 				}
-				if p := l.Prompt(); p != st.prompt && !st.done {
+				if p := l.Prompt(); p != st.prompt && !st.done && !callbackPrompt(rc.name, st, p) {
 					t.Fatalf("step %d, key %x: the prompt is %q, and readline showed %q", i, st.keys, p, st.prompt)
 				}
 				if !slices.Equal(listed, st.list) {
@@ -355,10 +370,10 @@ func (h *inputrcHandler) Bind(keymap, seq, action string, macro bool) error {
 		h.t.Fatalf("the case binds in the keymap %s, which this test does not read", keymap)
 	}
 	if macro {
-		km.BindMacroSeq(seq, keysOf(seq), action, keysOf(action))
+		km.BindMacroSeq(seq, textKeys(seq), action, textKeys(action))
 		return nil
 	}
-	km.BindSeq(seq, keysOf(seq), action)
+	km.BindSeq(seq, textKeys(seq), action)
 	return nil
 }
 
@@ -692,7 +707,7 @@ func TestActiveRegionAsBash(t *testing.T) {
 			l.Configure(vars)
 			typed := ""
 			for _, st := range tc.steps {
-				for _, k := range keysOf(st.keys) {
+				for _, k := range textKeys(st.keys) {
 					l.Key(k)
 				}
 				if _, ok := l.PendingWait(); ok {
@@ -706,6 +721,106 @@ func TestActiveRegionAsBash(t *testing.T) {
 				if start != st.start || end != st.end {
 					t.Errorf("after %q the region is %d to %d, want %d to %d (-1 is none), in %q", typed, start, end, st.start, st.end, l.Text())
 				}
+			}
+		})
+	}
+}
+
+// TestASearchWithoutTheRegionGoesToTheStart checks where a non-incremental
+// search of the history puts the cursor and the mark in emacs mode (backlog
+// item 196). bash 5.3.20 ran as bash --norc --noprofile -i under a
+// pseudo-terminal on 2026-12-06, with LANG=C.UTF-8 and TERM=xterm, and its
+// history held echo hello, echo yellow and true. An inputrc file bound C-x a
+// to non-incremental-reverse-search-history-again, and some runs also held
+// set enable-active-region off. After M-p, ll and Enter, the X that came
+// next went where the cursor was, and C-x C-x then Y put Y where the mark
+// was. With the variable on, X went in front of ll, and Y after it. With
+// the variable off, X went at the start of the line and Y at its end, and
+// the search again also put the cursor at the start. TERM=dumb did the same
+// as the variable off, with no inputrc file too.
+func TestASearchWithoutTheRegionGoesToTheStart(t *testing.T) {
+	t.Parallel()
+	emacs := defaultBindings(t, "emacs")
+	again := `"\C-xa": non-incremental-reverse-search-history-again`
+	for _, tc := range []struct {
+		name        string
+		rc          []string
+		keys        string
+		point, mark int
+	}{
+		{"with the region", []string{again}, "\x1bpll\r", 7, 9},
+		{"with the region, again", []string{again}, "\x1bpll\r\x18a", 7, 9},
+		{"without the region", []string{again, "set enable-active-region off"}, "\x1bpll\r", 0, 11},
+		{"without the region, again", []string{again, "set enable-active-region off"}, "\x1bpll\r\x18a", 0, 10},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			h := &History{}
+			for _, e := range []string{"echo hello", "echo yellow", "true"} {
+				h.Add(e)
+			}
+			km := bindKeymap(emacs)
+			vars := readInputrc(t, map[string]*Keymap{"emacs": km, "vi-insert": NewKeymap(), "vi-command": NewKeymap()}, tc.rc)
+			l := New(km, h)
+			l.Configure(vars)
+			for _, k := range textKeys(tc.keys) {
+				l.Key(k)
+			}
+			if _, ok := l.PendingWait(); ok {
+				l.Timeout()
+			}
+			if l.Point() != tc.point || l.Mark() != tc.mark {
+				t.Errorf("after %q the cursor is at %d and the mark at %d in %q, want %d and %d",
+					tc.keys, l.Point(), l.Mark(), l.Text(), tc.point, tc.mark)
+			}
+		})
+	}
+}
+
+// TestBackspaceInASearchTakesACluster checks that Backspace in an
+// incremental search takes the last grapheme cluster of the text searched
+// for (D158, backlog item 180). bash 5.3.20 ran as bash --norc --noprofile -i
+// under a pseudo-terminal on 2026-12-06, with LANG=C.UTF-8, TERM=xterm and
+// no inputrc file. Its history held echo e1, echo cafe and U+0301 2, a line
+// with the ZWJ family and true. After C-r, cafe and U+0301, Backspace left
+// caf, and the cursor at the start of caf. After C-r, e and U+0301, Backspace
+// left no text, rang the bell and showed the failed search, as it does after
+// C-r, e and Backspace. The cursor stayed where the match was. bash took the
+// family one wide code point at a time, and its first Backspace left the man,
+// a joiner, the woman and a joiner. rline takes the whole family, as D158
+// says it steps over the family in the line.
+func TestBackspaceInASearchTakesACluster(t *testing.T) {
+	t.Parallel()
+	const family = "\U0001f468\u200d\U0001f469\u200d\U0001f467"
+	emacs := defaultBindings(t, "emacs")
+	for _, tc := range []struct {
+		name   string
+		keys   string
+		prompt string
+		line   string
+		point  int
+	}{
+		{"a letter and a mark after a letter", "\x12cafe\u0301\x7f", "(reverse-i-search)`caf': ", "echo cafe\u0301 2", 5},
+		{"a letter and a mark alone", "\x12e\u0301\x7f", "(failed reverse-i-search)`': ", "echo cafe\u0301 2", 8},
+		{"a letter alone", "\x12e\x7f", "(failed reverse-i-search)`': ", "true", 3},
+		{"the ZWJ family", "\x12" + family + "\x7f", "(failed reverse-i-search)`': ", "echo " + family + " 3", 5},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			h := &History{}
+			for _, e := range []string{"echo e1", "echo cafe\u0301 2", "echo " + family + " 3", "true"} {
+				h.Add(e)
+			}
+			l := New(bindKeymap(emacs), h)
+			for _, k := range textKeys(tc.keys) {
+				l.Key(k)
+			}
+			if got := l.Prompt(); got != tc.prompt {
+				t.Errorf("after %+q the prompt is %+q, want %+q", tc.keys, got, tc.prompt)
+			}
+			if l.Text() != tc.line || l.Point() != tc.point {
+				t.Errorf("after %+q the line is %+q with the cursor at %d, want %+q at %d",
+					tc.keys, l.Text(), l.Point(), tc.line, tc.point)
 			}
 		})
 	}
@@ -758,7 +873,7 @@ func TestSetHistoryAsBash(t *testing.T) {
 				h.Add(e)
 			}
 			l := New(km, h)
-			for _, k := range keysOf(tc.before) {
+			for _, k := range textKeys(tc.before) {
 				l.Key(k)
 			}
 			entries := tc.entries
@@ -766,7 +881,7 @@ func TestSetHistoryAsBash(t *testing.T) {
 				entries = added
 			}
 			l.SetHistory(entries)
-			for _, k := range keysOf(tc.after) {
+			for _, k := range textKeys(tc.after) {
 				l.Key(k)
 			}
 			if got := l.Text(); got != tc.want || l.bell != tc.bells {
@@ -915,7 +1030,7 @@ func TestRestartStartsTheNextLine(t *testing.T) {
 			l.SetKeymaps(emacs, viIns, viCmd)
 			l.Configure(map[string]any{"keyseq-timeout": 0})
 			l.SetEditingMode(tc.vi)
-			for _, k := range keysOf(tc.before) {
+			for _, k := range textKeys(tc.before) {
 				l.Key(k)
 			}
 			if tc.vi {
@@ -931,12 +1046,72 @@ func TestRestartStartsTheNextLine(t *testing.T) {
 			if tc.mark && (l.Point() != 0 || l.Mark() != 0) {
 				t.Errorf("the cursor is at %d and the mark at %d, want both at 0", l.Point(), l.Mark())
 			}
-			for _, k := range keysOf(tc.after) {
+			for _, k := range textKeys(tc.after) {
 				l.Key(k)
 			}
 			if got := l.Text(); got != tc.want || l.Point() != tc.point || l.Bells()-bells != tc.bells || l.Mode() != tc.mode {
 				t.Errorf("the line is %q at %d with %d bells in %s, want %q at %d with %d in %s",
 					got, l.Point(), l.Bells()-bells, l.Mode(), tc.want, tc.point, tc.bells, tc.mode)
+			}
+		})
+	}
+}
+
+// TestViNextWordRingsAtTheEnd checks w and W in vi command mode at the end of
+// the line (backlog item 162). Each want is what bash 5.3.20 did on
+// 2026-12-06, run as bash --norc --noprofile -i under a pseudo-terminal on
+// Linux amd64, with LANG=C.UTF-8, TERM=xterm and an inputrc file that held
+// set editing-mode vi. w and W rang the bell when the cursor was on the last
+// character of the line, with a count or without one, and on an empty line.
+// Before the last character they moved to it at most, and rang none. dw on
+// the last character deleted it, and rang none.
+func TestViNextWordRingsAtTheEnd(t *testing.T) {
+	t.Parallel()
+	emacs := bindKeymap(defaultBindings(t, "emacs"))
+	viIns := bindKeymap(defaultBindings(t, "vi-insert"))
+	viCmd := bindKeymap(defaultBindings(t, "vi-command"))
+	for _, tc := range []struct {
+		name string
+		// text is typed in insert mode, and Esc and keys follow it.
+		text, keys   string
+		want         string
+		point, bells int
+	}{
+		{name: "w from the last word", text: "echo foo bar", keys: "bw", want: "echo foo bar", point: 11},
+		{name: "w on the last character", text: "echo foo bar", keys: "bww", want: "echo foo bar", point: 11, bells: 1},
+		{name: "w and W after Esc", text: "echo foo bar", keys: "wW", want: "echo foo bar", point: 11, bells: 2},
+		{name: "W to the last character", text: "echo foo bar", keys: "0WWW", want: "echo foo bar", point: 11},
+		{name: "W on the last character", text: "echo foo bar", keys: "0WWWW", want: "echo foo bar", point: 11, bells: 1},
+		{name: "w to a blank at the end", text: "echo foo bar  ", keys: "bw", want: "echo foo bar  ", point: 13},
+		{name: "W on a blank at the end", text: "echo foo bar  ", keys: "bwW", want: "echo foo bar  ", point: 13, bells: 1},
+		{name: "a line of one character", text: "a", keys: "wW", want: "a", bells: 2},
+		{name: "an empty line", keys: "wW", bells: 2},
+		{name: "a count from the last word", text: "echo foo bar", keys: "b5w", want: "echo foo bar", point: 11},
+		{name: "a count on the last character", text: "echo foo bar", keys: "b5w2w", want: "echo foo bar", point: 11, bells: 1},
+		{name: "a count from the start", text: "echo foo bar", keys: "09w", want: "echo foo bar", point: 11},
+		{name: "dw on the last character", text: "echo foo bar", keys: "dw", want: "echo foo ba", point: 10},
+		{name: "w past punctuation", text: "echo a.b", keys: "0www", want: "echo a.b", point: 7},
+		{name: "W after punctuation", text: "echo a.b", keys: "0wwwW", want: "echo a.b", point: 7, bells: 1},
+		{name: "w from a word to blanks at the end", text: "x  ", keys: "0w", want: "x  ", point: 2},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			l := New(emacs, &History{})
+			l.SetKeymaps(emacs, viIns, viCmd)
+			l.Configure(map[string]any{"keyseq-timeout": 0})
+			l.SetEditingMode(true)
+			for _, k := range textKeys(tc.text + "\x1b") {
+				l.Key(k)
+			}
+			// Esc waits for the rest of a sequence until a key that does
+			// not go on with it, or a timeout.
+			l.Timeout()
+			for _, k := range textKeys(tc.keys) {
+				l.Key(k)
+			}
+			if got := l.Text(); got != tc.want || l.Point() != tc.point || l.Bells() != tc.bells {
+				t.Errorf("the line is %q at %d with %d bells, want %q at %d with %d",
+					got, l.Point(), l.Bells(), tc.want, tc.point, tc.bells)
 			}
 		})
 	}
@@ -991,14 +1166,14 @@ func TestInsertsTellsASelfInsert(t *testing.T) {
 			km := emacs
 			if tc.macro {
 				km = bindKeymap(defaultBindings(t, "emacs"))
-				km.BindMacro([]key.Code{'q'}, keysOf("ab"))
+				km.BindMacro([]key.Code{'q'}, textKeys("ab"))
 				km.Bind([]key.Code{'é', 'x'}, "beginning-of-line")
 			}
 			l := New(km, &History{})
 			l.SetKeymaps(km, viIns, viCmd)
 			l.Configure(map[string]any{"keyseq-timeout": 0, "convert-meta": tc.convertMeta})
 			l.SetEditingMode(tc.vi)
-			for _, k := range keysOf(tc.before) {
+			for _, k := range textKeys(tc.before) {
 				l.Key(k)
 				if k == key.Esc && tc.vi {
 					// Esc waits for the rest of a sequence until a timeout.
@@ -1053,7 +1228,7 @@ func TestAnEmojiSequenceIsOneCharacter(t *testing.T) {
 				t.Parallel()
 				l := New(emacs, &History{})
 				l.Configure(map[string]any{"keyseq-timeout": 0})
-				for _, k := range keysOf(line + tc.keys) {
+				for _, k := range textKeys(line + tc.keys) {
 					l.Key(k)
 				}
 				if got := l.Text(); got != tc.want || l.Point() != tc.point {
@@ -1061,5 +1236,119 @@ func TestAnEmojiSequenceIsOneCharacter(t *testing.T) {
 				}
 			})
 		}
+	}
+}
+
+// TestArgStepsAsBash checks the prompts that the loop of a numeric argument
+// hands to the function of SetArgSteps for each key, and the prompt after
+// the key (D164). They are the steps that bash 5.3.20 drew under a
+// pseudo-terminal on Linux amd64 on 2026-12-06, on a dumb terminal, with
+// horizontal-scroll-mode and on xterm, with each key in a write of its own.
+// An empty step is the program's prompt. A key of esc is an Esc that came
+// alone, while the reader waits for the rest of its sequence, as EndArgAt
+// gets it.
+func TestArgStepsAsBash(t *testing.T) {
+	t.Parallel()
+	const esc = "esc"
+	type press struct {
+		keys   string
+		steps  []string
+		prompt string
+	}
+	emacs := append(defaultBindings(t, "emacs"), binding{seq: "\x18u", name: "universal-argument"})
+	for _, tc := range []struct {
+		name    string
+		vi      bool
+		presses []press
+		line    string
+	}{
+		{"M-digit and a move", false, []press{
+			{"abc", nil, ""},
+			{"\x1b2", []string{"(arg: 1) "}, "(arg: 2) "},
+			{"\x02", []string{""}, ""},
+		}, "abc"},
+		{"M-- and a digit", false, []press{
+			{"\x1b-", []string{"(arg: 1) "}, "(arg: -1) "},
+			{"3", nil, "(arg: -3) "},
+		}, ""},
+		{"an M-digit while an argument shows", false, []press{
+			{"\x1b1", []string{"(arg: 1) "}, "(arg: 1) "},
+			{"\x1b2", []string{"", "(arg: 1) "}, "(arg: 12) "},
+			{"x", []string{""}, ""},
+		}, "xxxxxxxxxxxx"},
+		{"a plain digit", false, []press{
+			{"\x1b1", []string{"(arg: 1) "}, "(arg: 1) "},
+			{"2", nil, "(arg: 12) "},
+		}, ""},
+		{"an Esc that waits", false, []press{
+			{"ab", nil, ""},
+			{"\x1b2", []string{"(arg: 1) "}, "(arg: 2) "},
+			{esc, []string{""}, ""},
+			{"\x1bb", nil, ""},
+		}, "ab"},
+		{"an Esc that waits, and a digit", false, []press{
+			{"\x1b2", []string{"(arg: 1) "}, "(arg: 2) "},
+			{esc, []string{""}, ""},
+			{"\x1b4", []string{"(arg: 2) "}, "(arg: 24) "},
+		}, ""},
+		{"M-- after a digit", false, []press{
+			{"\x1b2", []string{"(arg: 1) "}, "(arg: 2) "},
+			{"\x1b-", []string{"", "(arg: 2) ", ""}, ""},
+		}, "--"},
+		{"a plain minus after a digit", false, []press{
+			{"\x1b2", []string{"(arg: 1) "}, "(arg: 2) "},
+			{"-", []string{""}, ""},
+		}, "--"},
+		{"universal-argument", false, []press{
+			{"\x18u", nil, "(arg: 4) "},
+			{"\x18u", []string{""}, "(arg: 16) "},
+			{"x", []string{""}, ""},
+		}, "xxxxxxxxxxxxxxxx"},
+		{"universal-argument and a minus", false, []press{
+			{"\x18u", nil, "(arg: 4) "},
+			{"-", nil, "(arg: -1) "},
+			{"2", nil, "(arg: -2) "},
+		}, ""},
+		{"a prefix", false, []press{
+			{"\x1b2", []string{"(arg: 1) "}, "(arg: 2) "},
+			{"\x18", []string{""}, ""},
+		}, ""},
+		{"vi command mode", true, []press{
+			{"abcdef\x1b", nil, ""},
+			{"2", []string{"(arg: 1) "}, "(arg: 2) "},
+			{"h", []string{""}, ""},
+		}, "abcdef"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			km := bindKeymap(emacs)
+			l := New(km, &History{})
+			l.SetKeymaps(km, bindKeymap(defaultBindings(t, "vi-insert")), bindKeymap(defaultBindings(t, "vi-command")))
+			l.SetEditingMode(tc.vi)
+			var steps []string
+			l.SetArgSteps(func(p string) { steps = append(steps, p) })
+			for _, p := range tc.presses {
+				steps = nil
+				if p.keys == esc {
+					l.EndArgAt(key.Esc)
+				} else {
+					for _, k := range textKeys(p.keys) {
+						l.Key(k)
+					}
+					if _, ok := l.PendingWait(); ok {
+						l.Timeout()
+					}
+				}
+				if !slices.Equal(steps, p.steps) {
+					t.Fatalf("%+q showed the steps %+q, want %+q", p.keys, steps, p.steps)
+				}
+				if got := l.Prompt(); got != p.prompt {
+					t.Fatalf("after %+q the prompt is %+q, want %+q", p.keys, got, p.prompt)
+				}
+			}
+			if l.Text() != tc.line {
+				t.Errorf("the line is %+q, want %+q", l.Text(), tc.line)
+			}
+		})
 	}
 }

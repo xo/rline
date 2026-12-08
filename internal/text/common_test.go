@@ -13,6 +13,7 @@ import (
 	"strconv"
 	"strings"
 	"testing"
+	"unicode/utf8"
 
 	"github.com/xo/rline/internal/pin"
 )
@@ -101,6 +102,13 @@ func checkLine(t *testing.T, line string) (string, string) {
 	switch f[0] {
 	case "decode":
 		in, count, want := mustHex(t, f[1]), mustInt(t, f[2]), mustUint(t, f[3])
+		if r, n := utf8.DecodeRune(in); r >= 0xD000 && r <= 0xD03F {
+			// The C refuses ED 80, which encodes U+D000 to U+D03F, and
+			// rline reads the three bytes as the character, as bash 5.3
+			// and unicode/utf8 do (backlog item 182). This departure is
+			// in "Known departures from the C code" in docs/PORT.md.
+			count, want = n, uint32(r)
+		}
 		got, n := DecodeRune(in)
 		if uint32(got) != want || n != count {
 			return f[0], fmt.Sprintf("decodeRune gave %08x count %d, want %08x count %d",

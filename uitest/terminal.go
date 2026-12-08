@@ -56,6 +56,12 @@ type Terminal struct {
 	// It is outside the matrix of D60 and is kept for one job, such as foot
 	// for the README GIF.
 	ByNameOnly bool
+
+	// MinResizeCols is the fewest columns that a resize of the window
+	// reaches, or zero when the harness knows of no such limit. A session
+	// that resizes the window to fewer columns cannot reach its size, so
+	// it is skipped, and the run says so.
+	MinResizeCols int
 }
 
 // A Program is the program that a terminal runs for a session.
@@ -81,13 +87,9 @@ func (t Terminal) found() bool {
 	return true
 }
 
-// terminals returns every terminal the current platform knows, installed or
-// not. Callers filter with found.
-func terminals() []Terminal { return platformTerminals() }
-
 // lookup returns the named terminal.
 func lookup(name string) (Terminal, bool) {
-	for _, t := range terminals() {
+	for _, t := range platformTerminals() {
 		if t.Name == name {
 			return t, true
 		}

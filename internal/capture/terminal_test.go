@@ -40,6 +40,14 @@ func TestTerminalReadsAndReflows(t *testing.T) {
 			want:   []string{"abc  q", "", ""}, row: 1, col: 0,
 		},
 		{
+			// ESC [ P deletes characters at the cursor, and ESC [ @
+			// inserts blanks there. The rest of the row moves, and what
+			// goes past the last column is lost.
+			name: "a delete and an insert of characters", cols: 6, rows: 2,
+			before: "abcdef\r\x1b[C\x1b[2Px\r\nabcde\r\x1b[C\x1b[2@",
+			want:   []string{"axef", "a  bcd"}, row: 1, col: 1,
+		},
+		{
 			name: "an erase below takes the rows below away", cols: 5, rows: 3,
 			before: "a\r\nb\r\nc\x1b[2A\x1b[J", want: []string{"a", "", ""}, row: 0, col: 1,
 		},

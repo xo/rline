@@ -139,17 +139,61 @@ func (ev *env) historyChanged() {
 func (ev *env) showLine(e *editor.Editor, l *readline.Line) bool {
 	changed := false
 	s := e.Input.String()
-	floor := min(ev.rowFloor, len(s))
-	if text := s[:floor] + l.Text(); text != s {
+	head := s[:min(ev.rowFloor, len(s))]
+	if h, ok := ev.searchRow(e, l); ok {
+		head = h
+	}
+	if text := head + l.Text(); text != s {
 		e.Input.Replace(text)
 		e.Modified = true
 		changed = true
 	}
-	if pos := floor + l.Point(); e.Pos != pos {
+	if pos := len(head) + l.Point(); e.Pos != pos {
 		e.Pos = pos
 		changed = true
 	}
 	return changed
+}
+
+// searchRow returns the text that goes before the text of a non-incremental
+// search, while one reads its text on a terminal that draws rows, with the
+// cursor on a row after the first. bash 5.3.20 wrote the : of M-p and the !
+// of M-x after the PS2 of the line that it read, on 2026-12-06, and the
+// lines above stayed. Ken decided to follow it (D165). So the editor holds
+// the rows above the row of the cursor, the prompt of the search and its
+// text, and the rows from the row of the cursor on do not show while the
+// search reads. The search still finds a whole statement, as point 8 of D46
+// says. It reports false when no such search reads, and in one row, where
+// the row of the line is the readline line already (D143).
+func (ev *env) searchRow(e *editor.Editor, l *readline.Line) (string, bool) {
+	if ev.oneRow || !l.PromptFollows() {
+		ev.searchHead, ev.searching = "", false
+		return "", false
+	}
+	if !ev.searching {
+		// The search starts. The editor still holds the line and the
+		// cursor from before the key.
+		s := e.Input.String()
+		ev.searchHead = s[:strings.LastIndexByte(s[:min(e.Pos, len(s))], '\n')+1]
+		ev.searching = true
+	}
+	if ev.searchHead == "" {
+		return "", false
+	}
+	return ev.searchHead + l.Prompt(), true
+}
+
+// breakAtEnd starts the row after the newline that Enter put in. After a
+// newline at the end of the line in vi command mode, the cursor is after the
+// last character, where command mode cannot keep it, so the line goes on in
+// vi insert mode, as bash 5.3.20 read the next line in insert mode on
+// 2026-12-06 (D162). In one row, breakRow starts insert mode as it starts
+// the row (D143).
+func (ev *env) breakAtEnd(e *editor.Editor, l *readline.Line, atEnd bool) {
+	if atEnd {
+		l.SetEditingMode(true)
+	}
+	ev.breakRow(e, l)
 }
 
 // handLine hands the line and the cursor in e back to l, after a command of
@@ -205,19 +249,34 @@ func (ev *env) command(e *editor.Editor, l *readline.Line, name string, c key.Co
 		// finishing the line. With one, the text keeps the character, and
 		// only the function decides, because only the program knows
 		// whether the character is escaped (D146).
+		//
+		// In vi command mode the cursor is on a character, and the newline
+		// goes at the end of the line, so that no word is split, as Ken
+		// decided (D162). bash finishes the whole line at Enter wherever
+		// the cursor is. In emacs mode and in vi insert mode the newline
+		// goes at the cursor (D139).
+		atEnd := l.Mode() == "vi-command"
 		if ev.cont == nil {
+			pos := e.Pos
+			if atEnd {
+				e.Pos = e.Input.Length()
+			}
 			if e.AtMultilineEOL() && ev.posIsAtRowEnd(e) {
 				e.MultilineEOL()
-				ev.breakRow(e, l)
+				ev.breakAtEnd(e, l, atEnd)
 				return true
 			}
+			e.Pos = pos
 			return false
 		}
 		// The caller may say the line is not finished, which starts another
 		// row instead of handing it back.
 		if ev.cont(e.Input.String()) {
+			if atEnd {
+				e.Pos = e.Input.Length()
+			}
 			e.InsertChar('\n')
-			ev.breakRow(e, l)
+			ev.breakAtEnd(e, l, atEnd)
 			return true
 		}
 		return false

@@ -747,8 +747,8 @@ func TestRunAtPromptWakesTheTerminal(t *testing.T) {
 	if err != nil {
 		t.Skipf("no pseudo-terminal available, so the wake was not checked: %v", err)
 	}
-	defer func() { _ = leader.Close() }()
-	defer func() { _ = follower.Close() }()
+	defer leader.Close()
+	defer follower.Close()
 	s, err := New(WithStdin(follower), WithStdout(follower))
 	if err != nil {
 		t.Fatal(err)
@@ -792,8 +792,8 @@ func TestResizeWhileTheLineWaits(t *testing.T) {
 	if err != nil {
 		t.Skipf("no pseudo-terminal available, so a resize was not checked: %v", err)
 	}
-	defer func() { _ = leader.Close() }()
-	defer func() { _ = follower.Close() }()
+	defer leader.Close()
+	defer follower.Close()
 	resize := func(cols uint16) {
 		t.Helper()
 		if err := unix.IoctlSetWinsize(int(leader.Fd()), unix.TIOCSWINSZ, &unix.Winsize{Col: cols, Row: 24}); err != nil {
@@ -876,8 +876,8 @@ func TestRawModeKeepsAChangeOfSettings(t *testing.T) {
 	if err != nil {
 		t.Skipf("no pseudo-terminal available, so the settings were not checked: %v", err)
 	}
-	defer func() { _ = leader.Close() }()
-	defer func() { _ = follower.Close() }()
+	defer leader.Close()
+	defer follower.Close()
 	s, err := New(WithStdin(follower), WithStdout(follower))
 	if err != nil {
 		t.Fatal(err)

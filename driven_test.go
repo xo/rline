@@ -800,11 +800,23 @@ func TestTheCursorFollowsTheTerminalAfterARawByte(t *testing.T) {
 // past it with ESC [ n C, and counted a column for each byte, so the text
 // started one column too far right.
 //
+// A prompt that fills a row of its own has its last row written again, as
+// bash wrote it with PS1 set to 0123456789abcdefghij and café> on 2026-12-06
+// (backlog item 152). bash wrote a carriage return and café> , the bytes
+// after the first 20, to move past the prompt, and wrote the whole prompt
+// first as 0123456789abcdefghijc, a carriage return and café> . The steps
+// keep the line on the row of café> , because bash counts the bytes of the
+// row and wraps the line where the screen has one more column (point 7 of
+// D138), where rline ends the row with a line break (D91).
+//
 // rline draws the row again for each key, where bash writes what changed, so
 // the screens are compared and not the bytes.
 func TestThePromptIsWrittenAgainToMovePastIt(t *testing.T) {
 	t.Parallel()
-	const cafe = "caf\xc3\xa9> "
+	const (
+		cafe = "caf\xc3\xa9> "
+		row  = "0123456789abcdefghij"
+	)
 	short := []rowStep{
 		{"ab", "ab"},
 		{kCtrlB, "\b"},
@@ -817,21 +829,27 @@ func TestThePromptIsWrittenAgainToMovePastIt(t *testing.T) {
 		{kCtrlA, "\b\b"},
 		{kCtrlF, "c"},
 	}
+	back := []rowStep{
+		{"0123456789", "0123456789"},
+		{kCtrlA, "\r" + cafe},
+		{kCtrlE, "0123456789"},
+		{kAltB, "\r" + cafe},
+		{kCtrlF, "0"},
+	}
 	for _, tc := range []struct {
 		name    string
 		inputrc []string
-		steps   []rowStep
+		// prompt is the prompt, cafe when it is empty, and start what
+		// bash wrote for it.
+		prompt, start string
+		steps         []rowStep
 	}{
-		{"with the meta variables", metaInputrc, short},
+		{"with the meta variables", metaInputrc, "", "", short},
 		// The prompt is written as it is with output-meta off too (D112).
-		{"with output-meta off", nil, short},
-		{"back past the prompt", metaInputrc, []rowStep{
-			{"0123456789", "0123456789"},
-			{kCtrlA, "\r" + cafe},
-			{kCtrlE, "0123456789"},
-			{kAltB, "\r" + cafe},
-			{kCtrlF, "0"},
-		}},
+		{"with output-meta off", nil, "", "", short},
+		{"back past the prompt", metaInputrc, "", "", back},
+		{"a prompt of two rows", metaInputrc, row + cafe, row + "c\r" + cafe, short},
+		{"back past a prompt of two rows", metaInputrc, row + cafe, row + "c\r" + cafe, back},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
@@ -848,12 +866,16 @@ func TestThePromptIsWrittenAgainToMovePastIt(t *testing.T) {
 			isUTF8, cLocale := ev.keys.isUTF8, ev.keys.cLocale
 			ev.keys = newDecoder(keys)
 			ev.keys.isUTF8, ev.keys.cLocale = isUTF8, cLocale
-			_, _, _ = ev.editLine(cafe)
+			prompt, start := cafe, cafe
+			if tc.prompt != "" {
+				prompt, start = tc.prompt, tc.start
+			}
+			_, _, _ = ev.editLine(prompt)
 			out := sink.String()
 			if len(keys.marks) != len(tc.steps)+1 {
 				t.Fatalf("the line waited %d times for keys, want %d\n%q", len(keys.marks), len(tc.steps)+1, out)
 			}
-			got, bash := out[:keys.marks[0]], cafe
+			got, bash := out[:keys.marks[0]], start
 			for i, s := range tc.steps {
 				step := out[keys.marks[i]:keys.marks[i+1]]
 				got += step
@@ -943,14 +965,14 @@ func TestOtherPromptsAreWrittenAgainToMovePastThem(t *testing.T) {
 			want: []string{"$ " + strings.Repeat("a", 38), "aaaaaaa"}, row: 1, col: 6,
 		},
 		{
-			// A marker wider than the terminal fills a row of its own, and
-			// is not written again on the row of the text, which would take
-			// the cursor down a row. Its bytes are still counted as
-			// columns, so only the row is checked.
+			// A marker wider than the terminal fills a row of its own.
+			// Only its last row is written again on the row of the text,
+			// as bash writes the last row of PS1 (backlog item 152).
+			// Writing the whole marker would take the cursor down a row.
 			name:  "a marker that fills a row",
 			setup: func(ev *env) { ev.cpromptMarker = strings.Repeat("x", 40) + "\xc3\xa9> " },
 			keys:  twoRows,
-			want:  []string{"$ ab", strings.Repeat("x", 40), "é> cd"}, row: 2, col: -1,
+			want:  []string{"$ ab", strings.Repeat("x", 40), "é> cd"}, row: 2, col: 4,
 		},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
@@ -2274,6 +2296,18 @@ func TestAResizeAtTheQuestionDrawsTheLineAsBash(t *testing.T) {
 			steps: append(slices.Clone(short), rowStep{"z", "\a"}, rowStep{"y", list + "test$ ls f/"}),
 		},
 		{
+			// The keys and both Tabs come in one write, so the line is
+			// not drawn before the Tab that asks. The question draws it,
+			// and after that nothing is drawn over the question until the
+			// answer (D134, backlog item 147).
+			name: "one row, the keys and the question at once, a key that answers nothing, n", width: 80,
+			steps: []rowStep{{"ls f/\t\t", "ls f/\a" + ask}, {"z", "\a"}, {"n", "\r\ntest$ ls f/"}},
+		},
+		{
+			name: "one row, the keys and the question at once, y", width: 80,
+			steps: []rowStep{{"ls f/\t\t", "ls f/\a" + ask}, {"y", list + "test$ ls f/"}},
+		},
+		{
 			// Only a change that happened draws the line again.
 			name: "one row, a change reported with no change, y", width: 80, always: true,
 			steps: append(slices.Clone(short), rowStep{"y", list + "test$ ls f/"}),
@@ -2434,6 +2468,680 @@ func TestAResizeAtTheQuestionDrawsTheLineAsBash(t *testing.T) {
 			}
 		})
 	}
+}
+
+// TestAChangeOfTheRowsDrawsTheLineAsBash checks that a change of the rows of
+// the terminal alone draws the line again, as a change of the width draws it
+// (backlog item 146). Each case is what bash 5.3.20 wrote, run as
+// bash --norc --noprofile -i under a pseudo-terminal on Linux amd64 on
+// 2026-12-06, with TERM=xterm, LANG=C.UTF-8, PS1='test$ ', INPUTRC=/dev/null
+// and a terminal of 20 columns and 24 rows. The keys of each step were sent
+// in one write, and bash wrote all it would before the next step. The kernel
+// sent bash SIGWINCH for each change of size.
+//
+// bash cleared the row of the cursor and each row of the line above it, and
+// drew the prompt and the line from the first row, with the cursor where it
+// was in the line. The screen does not change, so each step must also draw
+// the prompt and the whole line, as bash drew them.
+func TestAChangeOfTheRowsDrawsTheLineAsBash(t *testing.T) {
+	t.Parallel()
+	const (
+		up    = "\x1b[A"
+		right = "\x1b[C"
+	)
+	long := "ls f/ " + strings.Repeat("x", 20)
+	for _, tc := range []struct {
+		name  string
+		steps []rowStep
+		// heights are the steps that change the rows of the terminal to
+		// the rows they give, with no keys.
+		heights map[int]int
+	}{
+		{
+			name: "one row",
+			steps: []rowStep{
+				{"ls f/", "ls f/"},
+				{"", "\r\x1b[K\rtest$ ls f/"},
+				{"\x02\x02", "\b\b"},
+				{"", "\r\x1b[K\rtest$ ls f/\b\b"},
+			},
+			heights: map[int]int{1: 10, 3: 30},
+		},
+		{
+			name: "two rows",
+			steps: []rowStep{
+				{long, long},
+				{"", "\r\x1b[K\r" + up + "\x1b[K\rtest$ " + long},
+				{"", "\r\x1b[K\r" + up + "\x1b[K\rtest$ " + long},
+			},
+			heights: map[int]int{1: 10, 2: 12},
+		},
+		{
+			name: "two rows, the cursor on the first",
+			steps: []rowStep{
+				{long, long},
+				{"", "\r\x1b[K\r" + up + "\x1b[K\rtest$ " + long},
+				{kCtrlA + strings.Repeat(kCtrlF, 5), up + strings.Repeat("\b", 6) + strings.Repeat(right, 5)},
+				{"", "\r\r\n\r\x1b[K\r" + up + "\x1b[K\rtest$ " + long + up + "\b"},
+			},
+			heights: map[int]int{1: 10, 3: 12},
+		},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			ev, sink := feedEnv(t, "", feedOpts{})
+			size := &resizableSize{cols: 20, rows: 24}
+			ev.term.sz = size
+			ev.term.updateDim()
+			ev.promptMarker, ev.cpromptMarker = bashDumbPrompt, ""
+			ev.multilineIndent = false
+			// bash marks no wrapped row.
+			ev.noWrapMark = true
+			keys := newStepKeys(tc.steps, func() int {
+				ev.term.flush()
+				return sink.Len()
+			})
+			ctrl := &resizingTerminal{pasteTerminal: pasteTerminal{feedKeys: keys.feedKeys, out: sink}}
+			keys.resize = func(step int) bool {
+				h, ok := tc.heights[step]
+				if ok {
+					size.rows = h
+					ctrl.resized = true
+				}
+				return ok
+			}
+			ev.keys = newDecoder(keys)
+			ev.keys.ctrl = ctrl
+			_, _, _ = ev.readLine("")
+			ev.term.flush()
+			out := sink.String()
+			if len(keys.marks) != len(tc.steps)+1 {
+				t.Fatalf("the line waited %d times for keys, want %d\n%q", len(keys.marks), len(tc.steps)+1, out)
+			}
+			// flat is what a draw writes, without escape sequences and
+			// row breaks.
+			flat := strings.NewReplacer("\r", "", "\n", "", "\b", "").Replace
+			for _, truncate := range []bool{true, false} {
+				got := capture.NewTerminal(20, 24)
+				bash := capture.NewTerminal(20, 24)
+				got.Truncate, bash.Truncate = truncate, truncate
+				_, _ = got.Write([]byte(onlcr(out[:keys.marks[0]])))
+				_, _ = bash.Write([]byte(pasteOn + "test$ "))
+				for i, s := range tc.steps {
+					h, resized := tc.heights[i]
+					if resized {
+						got.Resize(20, h)
+						bash.Resize(20, h)
+					}
+					step := onlcr(out[keys.marks[i]:keys.marks[i+1]])
+					_, _ = got.Write([]byte(step))
+					_, _ = bash.Write([]byte(s.wrote))
+					if diff := got.Screen().Diff(bash.Screen()); diff != "" {
+						t.Fatalf("after step %d, %q, with Truncate %v: %s\nrline shows\n%s\nbash showed\n%s\nrline wrote %q",
+							i, s.keys, truncate, diff, got.Screen(), bash.Screen(), step)
+					}
+					if resized && !strings.Contains(flat(stripEscapes(step)), flat(stripEscapes(s.wrote))) {
+						t.Fatalf("after the change of the rows at step %d, rline wrote %q, which does not draw the prompt "+
+							"and the line as bash drew them with %q", i, step, s.wrote)
+					}
+				}
+			}
+		})
+	}
+}
+
+// TestASearchPromptGoesAfterThePromptAsBash checks where the prompt of a
+// non-incremental search and of execute-named-command goes on a terminal that
+// draws rows (backlog item 161). Each case is what bash 5.3.20 wrote, run as
+// bash --norc --noprofile -i under a pseudo-terminal on Linux amd64 on
+// 2026-12-06, with TERM=xterm, LANG=C.UTF-8, INPUTRC=/dev/null or a file
+// with the lines of the case, the PS1 of the case and a terminal of 20
+// columns. The history held echo one and echo two. The keys of each step were
+// sent in one write, and bash wrote all it would before the next step.
+//
+// bash wrote the : of M-p and the ! of M-x after PS1, in place of the text of
+// the line, and drew the line again after PS1 when the search ended. With
+// show-mode-in-prompt on, it wrote PS1 and the : without the mode string, as
+// rline writes the prompt of an incremental search without it. The screen
+// that rline shows after each step must be the screen that bash showed.
+//
+// The cases with cont ran with PS2='> ' on 2026-12-06, and the history held
+// the same two lines. bash read if true and Enter as a line, and wrote the
+// : of M-p and the ! of M-x after the PS2 of the next line, and the line
+// above stayed (D165). rline reads the rows as one line, which the
+// function of WithContinue goes on. When the search finds an entry, rline
+// puts it in place of the whole line, as point 8 of D46 says, where bash
+// put it in place of the line after PS2, so no case ends a search with an
+// entry found.
+func TestASearchPromptGoesAfterThePromptAsBash(t *testing.T) {
+	t.Parallel()
+	const (
+		so = "\x1b[7m"
+		se = "\x1b[27m"
+	)
+	found := "\b\b\becho " + so + "on" + se + "e\b\b\b"
+	for _, tc := range []struct {
+		name string
+		// prompt is the text in front of the prompt $, as PS1 had it.
+		prompt  string
+		inputrc []string
+		// cont goes on with a line that shIncomplete says goes on, after
+		// the continuation prompt "> ".
+		cont  bool
+		start string
+		steps []rowStep
+	}{
+		{
+			name:  "M-p, a key rubbed out, and Enter",
+			start: "$ ",
+			steps: []rowStep{
+				{"ab", "ab"},
+				{"\x1bp", "\b\b\x1b[1P:"},
+				{"on", "on"},
+				{"\x7f", "\b\x1b[K"},
+				{"n", "n"},
+				{"\r", found},
+			},
+		},
+		{
+			name:  "M-p given up with C-g",
+			start: "$ ",
+			steps: []rowStep{
+				{"ab", "ab"},
+				{"\x1bp", "\b\b\x1b[1P:"},
+				{"tw", "tw"},
+				{"\x07", "\a\b\b\b\x1b[1Pab"},
+			},
+		},
+		{
+			name:  "M-x given up with Rubout",
+			start: "$ ",
+			steps: []rowStep{
+				{"ab", "ab"},
+				{"\x1bx", "\b\b\x1b[1P!"},
+				{"ki", "ki"},
+				{"\x7f", "\b\x1b[K"},
+				{"\x7f", "\b\x1b[K"},
+				{"\x7f", "\bab"},
+			},
+		},
+		{
+			name:   "a prompt of two lines",
+			prompt: "top\n",
+			start:  "top\r\n$ ",
+			steps: []rowStep{
+				{"ab", "ab"},
+				{"\x1bp", "\b\b\x1b[1P:"},
+				{"on", "on"},
+				{"\r", found},
+			},
+		},
+		{
+			name:  "M-p after PS2, given up with C-g",
+			cont:  true,
+			start: "$ ",
+			steps: []rowStep{
+				{"if true\r", "if true\r\n\x1b[?2004l\r\x1b[?2004h> "},
+				{"ab", "ab"},
+				{"\x1bp", "\b\b\x1b[1P:"},
+				{"on", "on"},
+				{"\x7f", "\b\x1b[K"},
+				{"n", "n"},
+				{"\x07", "\a\b\b\b\x1b[1Pab"},
+			},
+		},
+		{
+			name:  "M-x after PS2, given up with Rubout",
+			cont:  true,
+			start: "$ ",
+			steps: []rowStep{
+				{"if true\r", "if true\r\n\x1b[?2004l\r\x1b[?2004h> "},
+				{"ab", "ab"},
+				{"\x1bx", "\b\b\x1b[1P!"},
+				{"ki", "ki"},
+				{"\x7f", "\b\x1b[K"},
+				{"\x7f", "\b\x1b[K"},
+				{"\x7f", "\bab"},
+			},
+		},
+		{
+			// bash drew the text of the search without its prompt, and
+			// then ^C (D122).
+			name:  "M-p after PS2, given up with Ctrl-C",
+			cont:  true,
+			start: "$ ",
+			steps: []rowStep{
+				{"if true\r", "if true\r\n\x1b[?2004l\r\x1b[?2004h> "},
+				{"ab", "ab"},
+				{"\x1bp", "\b\b\x1b[1P:"},
+				{"o", "o"},
+				{"\x03", "\b\b\x1b[1Po^C\x1b[?2004l\r\x1b[?2004h\x1b[?2004l\r\r\n"},
+			},
+		},
+		{
+			name:    "show-mode-in-prompt",
+			inputrc: []string{"set show-mode-in-prompt on"},
+			start:   "@$ ",
+			steps: []rowStep{
+				{"ab", "ab"},
+				{"\x1bp", "\r\x1b[2P$ :"},
+				{"on", "on"},
+				{"\r", "\r@$ echo " + so + "on" + se + "e\b\b\b"},
+			},
+		},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			ev, sink := feedEnv(t, "", feedOpts{Inputrc: tc.inputrc})
+			ev.term.sz = &resizableSize{cols: 20, rows: 24}
+			ev.term.updateDim()
+			ev.promptMarker, ev.cpromptMarker = "$ ", ""
+			ev.multilineIndent = false
+			ev.noWrapMark = true
+			if tc.cont {
+				ev.cont, ev.cpromptMarker = shIncomplete, "> "
+			}
+			ev.history.add("echo one")
+			ev.history.add("echo two")
+			keys := newStepKeys(tc.steps, func() int {
+				ev.term.flush()
+				return sink.Len()
+			})
+			ev.keys = newDecoder(keys)
+			_, _, _ = ev.readLine(tc.prompt)
+			ev.term.flush()
+			out := sink.String()
+			if len(keys.marks) != len(tc.steps)+1 && len(keys.marks) != len(tc.steps) {
+				t.Fatalf("the line waited %d times for keys, want %d\n%q", len(keys.marks), len(tc.steps)+1, out)
+			}
+			marks := append(slices.Clone(keys.marks), len(out))
+			got := capture.NewTerminal(20, 24)
+			bash := capture.NewTerminal(20, 24)
+			_, _ = got.Write([]byte(onlcr(out[:marks[0]])))
+			_, _ = bash.Write([]byte(tc.start))
+			if diff := got.Screen().Diff(bash.Screen()); diff != "" {
+				t.Fatalf("before the first key: %s\nrline shows\n%s\nbash showed\n%s", diff, got.Screen(), bash.Screen())
+			}
+			for i, s := range tc.steps {
+				step := onlcr(out[marks[i]:marks[i+1]])
+				_, _ = got.Write([]byte(step))
+				_, _ = bash.Write([]byte(s.wrote))
+				if diff := got.Screen().Diff(bash.Screen()); diff != "" {
+					t.Fatalf("after step %d, %q: %s\nrline shows\n%s\nbash showed\n%s\nrline wrote %q",
+						i, s.keys, diff, got.Screen(), bash.Screen(), step)
+				}
+			}
+		})
+	}
+}
+
+// TestASearchPromptAfterPS2IsDrawnAsAPrompt checks that the : of M-p after
+// the prompt of a row after the first, on a terminal that draws rows, is
+// drawn in the style of the prompt, and that the highlighter does not color
+// it as text (D165). The highlighter here colors all of the text red.
+func TestASearchPromptAfterPS2IsDrawnAsAPrompt(t *testing.T) {
+	t.Parallel()
+	red := HighlighterFunc(func(l *LineStyle) { l.Style(0, len(l.Text()), "ansi-red") })
+	ev, sink := feedEnv(t, "if true\rab\x1bpo", feedOpts{Highlighter: red})
+	ev.term.color = true
+	ev.promptMarker, ev.cpromptMarker = "$ ", "> "
+	ev.cont = shIncomplete
+	ev.bb.styleDef("rline-prompt", "ansi-green")
+	_, _, _ = ev.readLine("")
+	out, _, _ := strings.Cut(sink.String(), "^C")
+	const (
+		green = "\x1b[32m"
+		bred  = "\x1b[91m"
+	)
+	if !strings.Contains(out, "> \x1b[39m"+green+":"+bred+"o") {
+		t.Errorf("rline did not draw > :o with the : in the style of the prompt:\n%q", out)
+	}
+	if strings.Contains(out, bred+":") {
+		t.Errorf("rline drew the : of the search as text of the line:\n%q", out)
+	}
+}
+
+// TestASearchPromptOnTheFirstRowGoesAfterPS1 checks a non-incremental search
+// that starts with the cursor on the first row of a line of two rows, on a
+// terminal that draws rows. bash never shows such a row, because it reads
+// the line after PS2 on its own. The first row has PS1, so the : goes after
+// PS1, and the search shows its text in place of the whole line, as before
+// D165. C-a takes the cursor to the start of the whole line (point 8 of
+// D46).
+func TestASearchPromptOnTheFirstRowGoesAfterPS1(t *testing.T) {
+	t.Parallel()
+	ev, sink := feedEnv(t, "", feedOpts{})
+	ev.term.sz = &resizableSize{cols: 20, rows: 24}
+	ev.term.updateDim()
+	ev.promptMarker, ev.cpromptMarker = "$ ", "> "
+	ev.multilineIndent = false
+	ev.cont = shIncomplete
+	keys := newStepKeys([]rowStep{{"if true\rab\x01", ""}, {"\x1bpo", ""}}, func() int {
+		ev.term.flush()
+		return sink.Len()
+	})
+	ev.keys = newDecoder(keys)
+	_, _, _ = ev.readLine("")
+	if len(keys.marks) < 3 {
+		t.Fatalf("the line waited %d times for keys, want 3", len(keys.marks))
+	}
+	out := sink.String()
+	rows, row, col := screenSized(onlcr(out[:keys.marks[2]]), 20, 0, false)
+	if strings.TrimRight(strings.Join(rows, "|"), "|") != "$ :o" || row != 0 || col != 4 {
+		t.Errorf("the screen shows %q with the cursor at %d,%d, want $ :o alone and the cursor at 0,4\n%q", rows, row, col, out)
+	}
+}
+
+// TestAnArgumentDrawsItsStepsInRows checks the steps of a numeric argument
+// on a terminal that draws rows (D164). Each case is what bash 5.3.20 wrote,
+// run as bash --norc --noprofile -i under a pseudo-terminal on Linux amd64 on
+// 2026-12-06, with TERM=xterm, LANG=C.UTF-8, PS1='$ ', HISTFILE in a folder
+// of its own and a terminal of 20 columns. The inputrc file bound C-x u to
+// universal-argument, and in the case of vi set editing-mode vi and
+// keyseq-timeout 100. Each step was sent in one write, 400 ms after the step
+// before. With all the keys of a case in one write, bash wrote the same
+// bytes. None of it was read from readline's C (D47).
+//
+// draws holds what bash wrote for each step, cut where each draw ends, with
+// the cursor where the line has it. The bytes of rline cannot be the bytes
+// of bash, because the two draw rows in different ways: bash puts in and
+// takes out characters with ESC [ n @ and ESC [ n P and moves right with
+// ESC [ C, where rline writes each row that changed again, wipes the rest of
+// it with ESC [ K, and moves from the left edge. So the test compares the
+// screen after each draw. rline writes each draw to the terminal in one
+// write, and a draw that changes nothing on the screen does not count.
+//
+// bash drew each step of the argument: (arg: 1) before the digit of an
+// M-digit that starts an argument, the argument after each key that adds to
+// it, and the line with PS1 before a key that ends the argument, at the Esc
+// or C-x of a key sequence too. Ken chose on 2026-12-06 that rline draws
+// them on rows too, also while keys wait. A key that is not part of the
+// argument is still drawn once, when no key waits (D125), such as the Esc
+// of vi that comes with a digit. So for each write of keys, rline must show
+// the screens of bash that are steps of the argument, in order, and then the
+// screen that bash showed at the end of the write. A step of the argument is
+// a draw that shows the argument, or the draw after one. The region of the
+// last case is drawn in standout, which the screen does not show, so the
+// bytes of rline must hold it.
+func TestAnArgumentDrawsItsStepsInRows(t *testing.T) {
+	t.Parallel()
+	type rowsStep struct {
+		keys  string
+		draws []string
+	}
+	for _, tc := range []struct {
+		name string
+		// vi edits in vi mode, and binds no C-x u.
+		vi bool
+		// region is what rline must write in the last step, the active
+		// region between the standout sequences of xterm (backlog item
+		// 199). The screen shows no colors.
+		region string
+		steps  []rowsStep
+	}{
+		{name: "M-2 and a move", steps: []rowsStep{
+			{"abc", []string{"abc"}},
+			{"\x1b2", []string{"\r\x1b[7@(arg: 1)\x1b[C\x1b[C\x1b[C\x1b[C", "\b\b\b\b\b\b2\x1b[C\x1b[C\x1b[C\x1b[C\x1b[C"}},
+			{"\x02", []string{"\r\x1b[7P$\x1b[C\x1b[C\x1b[C\x1b[C", "\b\b"}},
+		}},
+		{name: "M-3 and a character", steps: []rowsStep{
+			{"\x1b3", []string{"\r(arg: 1) ", "\b\b\b3\x1b[C\x1b[C"}},
+			{"x", []string{"\r$ \x1b[K", "xxx"}},
+		}},
+		{name: "M-- and a character", steps: []rowsStep{
+			{"abc", []string{"abc"}},
+			{"\x1b-", []string{"\r\x1b[7@(arg: 1)\x1b[C\x1b[C\x1b[C\x1b[C", "\b\b\b\b\b\b\x1b[1@-\x1b[C\x1b[C\x1b[C\x1b[C\x1b[C\x1b[C"}},
+			{"x", []string{"\r\x1b[8P$\x1b[C\x1b[C\x1b[C\x1b[C"}},
+		}},
+		{name: "an M-digit while an argument shows", steps: []rowsStep{
+			{"\x1b1", []string{"\r(arg: 1) "}},
+			{"\x1b2", []string{"\r$ \x1b[K", "\r(arg: 1) ", "\b\b2) "}},
+			{"x", []string{"\r$ \x1b[K", "xxxxxxxxxxxx"}},
+		}},
+		{name: "a plain digit", steps: []rowsStep{
+			{"\x1b1", []string{"\r(arg: 1) "}},
+			{"2", []string{"\b\b2) "}},
+			{"x", []string{"\r$ \x1b[K", "xxxxxxxxxxxx"}},
+		}},
+		{name: "M-- and a digit", steps: []rowsStep{
+			{"abc", []string{"abc"}},
+			{"\x1b-", []string{"\r\x1b[7@(arg: 1)\x1b[C\x1b[C\x1b[C\x1b[C", "\b\b\b\b\b\b\x1b[1@-\x1b[C\x1b[C\x1b[C\x1b[C\x1b[C\x1b[C"}},
+			{"3", []string{"\b\b\b\b\b\b3\x1b[C\x1b[C\x1b[C\x1b[C\x1b[C"}},
+			{"\x06", []string{"\r\x1b[8P$\x1b[C\x1b[C\x1b[C\x1b[C", "\b\b\b"}},
+		}},
+		{name: "Esc after an argument", steps: []rowsStep{
+			{"ab", []string{"ab"}},
+			{"\x1b2", []string{"\r\x1b[7@(arg: 1)\x1b[C\x1b[C\x1b[C", "\b\b\b\b\b2\x1b[C\x1b[C\x1b[C\x1b[C"}},
+			{"\x1b", []string{"\r\x1b[7P$\x1b[C\x1b[C\x1b[C"}},
+			{"b", []string{"\b\b"}},
+		}},
+		{name: "Esc and a digit after an argument", steps: []rowsStep{
+			{"abc", []string{"abc"}},
+			{"\x1b2", []string{"\r\x1b[7@(arg: 1)\x1b[C\x1b[C\x1b[C\x1b[C", "\b\b\b\b\b\b2\x1b[C\x1b[C\x1b[C\x1b[C\x1b[C"}},
+			{"\x1b", []string{"\r\x1b[7P$\x1b[C\x1b[C\x1b[C\x1b[C"}},
+			{"4", []string{"\r\x1b[7@(arg: 2)\x1b[C\x1b[C\x1b[C\x1b[C", "\b\b\b\b\b\x1b[1@4\x1b[C\x1b[C\x1b[C\x1b[C\x1b[C"}},
+			{"\x05", []string{"\r\x1b[8P$\x1b[C\x1b[C\x1b[C\x1b[C"}},
+		}},
+		{name: "M-- after a digit", steps: []rowsStep{
+			{"\x1b2", []string{"\r(arg: 1) ", "\b\b\b2\x1b[C\x1b[C"}},
+			{"\x1b-", []string{"\r$ \x1b[K", "\r(arg: 2) ", "\r$ \x1b[K", "--"}},
+			{"x", []string{"x"}},
+		}},
+		{name: "C-g", steps: []rowsStep{
+			{"ab", []string{"ab"}},
+			{"\x1b2", []string{"\r\x1b[7@(arg: 1)\x1b[C\x1b[C\x1b[C", "\b\b\b\b\b2\x1b[C\x1b[C\x1b[C\x1b[C"}},
+			{"\a", []string{"\r\x1b[7P$\x1b[C\x1b[C\x1b[C", "\a"}},
+		}},
+		{name: "an incremental search", steps: []rowsStep{
+			{"abc", []string{"abc"}},
+			{"\x1b3", []string{"\r\x1b[7@(arg: 1)\x1b[C\x1b[C\x1b[C\x1b[C", "\b\b\b\b\b\b3\x1b[C\x1b[C\x1b[C\x1b[C\x1b[C"}},
+			{"\x12", []string{"\r\x1b[7P$\x1b[C\x1b[C\x1b[C\x1b[C", "\r(reverse-i-search)`': abc"}},
+			{"\a", []string{"\x1b[A\r$ abc\x1b[K\r\x0a\r\x1b[K\x1b[A\x1b[C\x1b[C\x1b[C\x1b[C\x1b[C"}},
+		}},
+		{name: "universal-argument twice", steps: []rowsStep{
+			{"ab", []string{"ab"}},
+			{"\x18u", []string{"\r\x1b[7@(arg: 4)\x1b[C\x1b[C\x1b[C"}},
+			{"\x18u", []string{"\r\x1b[7P$\x1b[C\x1b[C\x1b[C", "\r\x1b[8@(arg: 16)\x1b[C\x1b[C\x1b[C"}},
+			{"x", []string{"\r\x1b[8P$\x1b[C\x1b[C\x1b[C", "xxxxxxxxxxxxxxxx \r"}},
+		}},
+		{name: "universal-argument and a minus", steps: []rowsStep{
+			{"ab", []string{"ab"}},
+			{"\x18u", []string{"\r\x1b[7@(arg: 4)\x1b[C\x1b[C\x1b[C"}},
+			{"-", []string{"\b\b\b\b\b\x1b[1@-1\x1b[C\x1b[C\x1b[C\x1b[C"}},
+			{"2", []string{"\b\b\b\b\b2\x1b[C\x1b[C\x1b[C\x1b[C"}},
+			{"\x06", []string{"\r\x1b[8P$\x1b[C\x1b[C\x1b[C", "\b\b"}},
+		}},
+		{name: "universal-argument and a digit", steps: []rowsStep{
+			{"\x18u", []string{"\r(arg: 4) "}},
+			{"3", []string{"\b\b\b3\x1b[C\x1b[C"}},
+			{"x", []string{"\r$ \x1b[K", "xxx"}},
+		}},
+		{name: "a prefix after an argument", region: "\x1b[7mab\x1b[27m", steps: []rowsStep{
+			{"ab", []string{"ab"}},
+			{"\x1b2", []string{"\r\x1b[7@(arg: 1)\x1b[C\x1b[C\x1b[C", "\b\b\b\b\b2\x1b[C\x1b[C\x1b[C\x1b[C"}},
+			{"\x18", []string{"\r\x1b[7P$\x1b[C\x1b[C\x1b[C"}},
+			{"\x18", []string{"\b\b\x1b[7mab\x1b[27m\b\b"}},
+		}},
+		{name: "vi command mode", vi: true, steps: []rowsStep{
+			{"abcdef", []string{"abcdef"}},
+			{"\x1b2", []string{"\b", "\r\x1b[7@(arg: 1)\x1b[C\x1b[C\x1b[C\x1b[C\x1b[C\x1b[C", "\r\x1b[C\x1b[C\x1b[C\x1b[C\x1b[C\x1b[C2\x1b[C\x1b[C\x1b[C\x1b[C\x1b[C\x1b[C\x1b[C"}},
+			{"h", []string{"\r\x1b[7P$\x1b[C\x1b[C\x1b[C\x1b[C\x1b[C\x1b[C", "\b\b"}},
+			{"1", []string{"\r\x1b[7@(arg: 1)\x1b[C\x1b[C\x1b[C\x1b[C"}},
+			{"2", []string{"\b\b\b\b\b\x1b[1@2\x1b[C\x1b[C\x1b[C\x1b[C\x1b[C"}},
+			{"h", []string{"\r\x1b[8P$\x1b[C\x1b[C\x1b[C\x1b[C", "\a\b\b\b"}},
+		}},
+	} {
+		inputrc := []string{`"\C-xu": universal-argument`}
+		if tc.vi {
+			inputrc = []string{"set editing-mode vi", "set keyseq-timeout 100"}
+		}
+		for _, atOnce := range []bool{false, true} {
+			name := tc.name
+			steps := make([]rowStep, 0, len(tc.steps))
+			for _, s := range tc.steps {
+				steps = append(steps, rowStep{s.keys, strings.Join(s.draws, "")})
+			}
+			if atOnce {
+				name += ", in one write"
+				var keys strings.Builder
+				for _, s := range tc.steps {
+					keys.WriteString(s.keys)
+				}
+				steps = []rowStep{{keys.String(), ""}}
+			}
+			t.Run(name, func(t *testing.T) {
+				t.Parallel()
+				draws := &drawLog{}
+				ev, sink := feedEnv(t, "", feedOpts{Inputrc: inputrc, Out: draws})
+				ev.term.sz = &resizableSize{cols: 20, rows: 24}
+				ev.term.updateDim()
+				ev.promptMarker, ev.cpromptMarker = "$ ", ""
+				ev.multilineIndent = false
+				ev.noWrapMark = true
+				ev.termVars = map[string]any{
+					"active-region-start-color": "\x1b[7m",
+					"active-region-end-color":   "\x1b[27m",
+				}
+				// What the line drew reaches the terminal before the reader
+				// waits, without a flush of the test: the line with PS1 at
+				// an Esc that comes alone too, which the reader waits after.
+				keys := newStepKeys(steps, func() int { return sink.Len() })
+				ev.keys = newDecoder(keys)
+				_, _, _ = ev.readLine("")
+				ev.term.flush()
+				out := sink.String()
+				if len(keys.marks) != len(steps)+1 {
+					t.Fatalf("the line waited %d times for keys, want %d\n%q", len(keys.marks), len(steps)+1, out)
+				}
+
+				// The screens of bash that rline must show in each write of
+				// keys: those of the steps of the argument, and the screen
+				// at the end of the write.
+				bash := capture.NewTerminal(20, 24)
+				_, _ = bash.Write([]byte("$ "))
+				shownLast := bash.Screen()
+				var want [][]capture.Screen
+				var seen []capture.Screen
+				add := func(scr capture.Screen) {
+					if scr.Diff(shownLast) != "" {
+						seen = append(seen, scr)
+						shownLast = scr
+					}
+				}
+				shown := false
+				for i, s := range tc.steps {
+					for _, d := range s.draws {
+						_, _ = bash.Write([]byte(d))
+						scr := bash.Screen()
+						arg := strings.Contains(strings.Join(scr.Text, ""), "(arg:")
+						if arg || shown {
+							add(scr)
+						}
+						shown = arg
+					}
+					if !atOnce || i == len(tc.steps)-1 {
+						add(bash.Screen())
+						want = append(want, seen)
+						seen = nil
+					}
+				}
+
+				got := capture.NewTerminal(20, 24)
+				_, _ = got.Write([]byte(onlcr(out[:keys.marks[0]])))
+				last := got.Screen()
+				ends := draws.ends
+				for i, s := range steps {
+					var shows []capture.Screen
+					from := keys.marks[i]
+					for _, end := range ends {
+						if end <= from || end > keys.marks[i+1] {
+							continue
+						}
+						_, _ = got.Write([]byte(onlcr(out[from:end])))
+						from = end
+						if scr := got.Screen(); scr.Diff(last) != "" {
+							shows = append(shows, scr)
+							last = scr
+						}
+					}
+					step := out[keys.marks[i]:keys.marks[i+1]]
+					for j := range max(len(shows), len(want[i])) {
+						switch {
+						case j >= len(shows):
+							t.Fatalf("in step %d, %q, rline drew %d screens, bash drew %d, and next showed\n%s\nrline wrote %q",
+								i, s.keys, len(shows), len(want[i]), shortScreen(want[i][j]), step)
+						case j >= len(want[i]):
+							t.Fatalf("in step %d, %q, rline drew %d screens, bash drew %d, and rline next showed\n%s\nrline wrote %q",
+								i, s.keys, len(shows), len(want[i]), shortScreen(shows[j]), step)
+						}
+						if diff := shows[j].Diff(want[i][j]); diff != "" {
+							t.Fatalf("in step %d, %q, draw %d: %s\nrline shows\n%s\nbash showed\n%s\nrline wrote %q",
+								i, s.keys, j, diff, shortScreen(shows[j]), shortScreen(want[i][j]), step)
+						}
+					}
+				}
+				if tc.region != "" && !strings.Contains(out[keys.marks[len(steps)-1]:], tc.region) {
+					t.Errorf("rline did not write the region as %q in the last step\n%q", tc.region, out)
+				}
+			})
+		}
+	}
+}
+
+// TestAnArgumentIsNotDrawnInRowsBeforeCtrlC checks a numeric argument that
+// comes in one write with the keys before it and a Ctrl-C after it, on a
+// terminal that draws rows. bash 5.3.20 was run as for
+// TestAnArgumentDrawsItsStepsInRows, with an empty inputrc file, and was
+// sent abc, M-2, C-b and Ctrl-C in one write on 2026-12-06. The tty sent the
+// signal at once and threw away the keys before it, so bash wrote ^C after
+// the prompt and drew none of the keys (D122). The steps of the argument are
+// not drawn either (D164).
+func TestAnArgumentIsNotDrawnInRowsBeforeCtrlC(t *testing.T) {
+	t.Parallel()
+	ev, sink := feedEnv(t, "", feedOpts{})
+	ev.term.sz = &resizableSize{cols: 20, rows: 24}
+	ev.term.updateDim()
+	ev.promptMarker, ev.cpromptMarker = "$ ", ""
+	ev.multilineIndent = false
+	keys := newStepKeys([]rowStep{{"abc\x1b2\x02\x03", ""}}, func() int { return sink.Len() })
+	ev.keys = newDecoder(keys)
+	if _, _, err := ev.readLine(""); !errors.Is(err, ErrInterrupted) {
+		t.Fatalf("readLine gave %v, want ErrInterrupted", err)
+	}
+	ev.term.flush()
+	out := sink.String()
+	rows, row, col := screenSized(out, 20, 24, false)
+	if rows[0] != "$ ^C" || strings.Join(rows[1:], "") != "" || row != 1 || col != 0 {
+		t.Errorf("the screen shows %q with the cursor at %d,%d, want $ ^C alone and the cursor at 1,0\n%q", rows, row, col, out)
+	}
+}
+
+// shortScreen returns the rows of scr down to the last that shows text or
+// the cursor, and the cursor, for a message.
+func shortScreen(scr capture.Screen) string {
+	n := scr.Row + 1
+	for i, row := range scr.Text {
+		if row != "" {
+			n = max(n, i+1)
+		}
+	}
+	scr.Text = scr.Text[:min(n, len(scr.Text))]
+	return scr.String()
+}
+
+// drawLog notes where each write to the terminal ends, counted in bytes from
+// the first write. The edit loop writes each draw in one write, so a test
+// can look at the screen after each draw.
+type drawLog struct {
+	n    int
+	ends []int
+}
+
+// Write satisfies io.Writer.
+func (d *drawLog) Write(p []byte) (int, error) {
+	d.n += len(p)
+	d.ends = append(d.ends, d.n)
+	return len(p), nil
 }
 
 // TestInterruptClosesTheCompletionMenu checks that Ctrl-C with isocline's

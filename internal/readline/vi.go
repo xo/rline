@@ -359,7 +359,7 @@ func (l *Line) viOpKey(c key.Code) {
 			l.viLastSearch = viSearch{kind: byte(c), char: rune(r &^ key.ModMask)}
 			q, ok := l.viCharSearch(byte(c), l.viLastSearch.char, op.start, n)
 			if !ok {
-				l.ding()
+				l.Ding()
 				return
 			}
 			l.viApply(op, q, c == 'f' || c == 't')
@@ -379,7 +379,7 @@ func (l *Line) viOpKey(c key.Code) {
 	}
 	q, inclusive, ok := l.viMotion(name, c, op.start, n)
 	if !ok {
-		l.ding()
+		l.Ding()
 		return
 	}
 	l.viApply(op, q, inclusive)
@@ -460,7 +460,7 @@ func init() {
 	for name, cmd := range map[string]command{
 		"vi-movement-mode": func(l *Line, _ call) {
 			if l.mode != modeViInsert {
-				l.ding()
+				l.Ding()
 				return
 			}
 			if l.overwrite {
@@ -495,6 +495,19 @@ func init() {
 			l.startInsert()
 		},
 		"vi-next-word": func(l *Line, c call) {
+			// w and W rang the bell in bash 5.3.20 on 2026-12-03 and
+			// 2026-12-06 when the cursor could not move: on the last
+			// character of the line in vi command mode, with a count or
+			// without one, and on an empty line. Before the last character
+			// they moved to it at most, and rang none (backlog item 162).
+			last := len(l.buf)
+			if l.mode == modeViCommand && last > 0 {
+				last = l.prevChar(last)
+			}
+			if l.point >= last {
+				l.Ding()
+				return
+			}
 			l.point = l.viNextWord(l.point, c.count, c.key == 'W')
 		},
 		"vi-prev-word": func(l *Line, c call) {
@@ -503,7 +516,7 @@ func init() {
 			// after PS2. vi-backward-word and vi-backward-bigword rang
 			// none there, and they do not come here (D143).
 			if l.point == 0 {
-				l.ding()
+				l.Ding()
 				return
 			}
 			l.point = l.viPrevWord(l.point, c.count, c.key == 'B')
@@ -516,7 +529,7 @@ func init() {
 		"vi-match": func(l *Line, _ call) {
 			q, ok := l.viMatch(l.point)
 			if !ok {
-				l.ding()
+				l.Ding()
 				return
 			}
 			l.point = q
@@ -525,7 +538,7 @@ func init() {
 			search := func(kind byte, r rune) {
 				q, ok := l.viCharSearch(kind, r, l.point, c.count)
 				if !ok {
-					l.ding()
+					l.Ding()
 					return
 				}
 				l.point = q
@@ -534,7 +547,7 @@ func init() {
 			case ';', ',':
 				s := l.viLastSearch
 				if s.kind == 0 {
-					l.ding()
+					l.Ding()
 					return
 				}
 				kind := s.kind
@@ -551,7 +564,7 @@ func init() {
 		},
 		"vi-delete": func(l *Line, c call) {
 			if l.point >= len(l.buf) {
-				l.ding()
+				l.Ding()
 				return
 			}
 			end := l.point
@@ -563,7 +576,7 @@ func init() {
 		},
 		"vi-rubout": func(l *Line, c call) {
 			if l.point == 0 {
-				l.ding()
+				l.Ding()
 				return
 			}
 			start := l.point
@@ -579,7 +592,7 @@ func init() {
 		"vi-put": func(l *Line, c call) {
 			text, ok := l.kills.current()
 			if !ok {
-				l.ding()
+				l.Ding()
 				return
 			}
 			pos := l.point
@@ -601,7 +614,7 @@ func init() {
 				end := l.point
 				for i := 0; i < c.count; i++ {
 					if end >= len(l.buf) {
-						l.ding()
+						l.Ding()
 						return
 					}
 					end = l.nextChar(end)
@@ -659,7 +672,7 @@ func init() {
 		"vi-undo": func(l *Line, c call) {
 			for range max(c.count, 1) {
 				if !l.undoOne() {
-					l.ding()
+					l.Ding()
 					return
 				}
 			}
@@ -667,7 +680,7 @@ func init() {
 		"vi-redo": func(l *Line, _ call) {
 			keys := l.viRedo
 			if keys == nil {
-				l.ding()
+				l.Ding()
 				return
 			}
 			l.viReplaying = true
@@ -679,11 +692,7 @@ func init() {
 			// stays the one to repeat.
 			l.viChange = false
 		},
-		"vi-arg-digit": func(l *Line, c call) {
-			l.arg = c.arg
-			l.arg.add(c.key)
-			l.this, l.thisKill = l.last, l.lastKill
-		},
+		"vi-arg-digit": digitArgument,
 		"vi-unix-word-rubout": func(l *Line, c call) {
 			// As unix-word-rubout, but the mark stays where it was.
 			mark := l.mark
@@ -738,7 +747,7 @@ func viOverstrikeDelete(l *Line, _ call) {
 // the kill before it on the kill ring.
 func viYankPop(l *Line, _ call) {
 	if l.last != "vi-put" && l.last != "vi-yank-pop" {
-		l.ding()
+		l.Ding()
 		return
 	}
 	start := l.mark
@@ -769,7 +778,7 @@ func viFetchHistory(l *Line, c call) {
 		pos = c.count - 1
 	}
 	if len(h.entries) == 0 || pos < 0 || pos >= len(h.entries) {
-		l.ding()
+		l.Ding()
 		return
 	}
 	l.moveTo(pos)
@@ -786,7 +795,7 @@ func viYankArg(l *Line, c call) {
 		n = c.count
 	}
 	if !ok || n < 1 || n > len(ws) {
-		l.ding()
+		l.Ding()
 		return
 	}
 	pos := l.nextChar(l.point)
@@ -846,7 +855,7 @@ func init() {
 			l.readNext = func(r key.Code) {
 				i, ok := viMarkIndex(r)
 				if !ok {
-					l.ding()
+					l.Ding()
 					return
 				}
 				l.viMarks[i] = l.point
@@ -860,7 +869,7 @@ func init() {
 				case ok:
 					l.point = min(l.viMarks[i], len(l.buf))
 				default:
-					l.ding()
+					l.Ding()
 				}
 			}
 		},

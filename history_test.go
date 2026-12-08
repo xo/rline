@@ -721,6 +721,134 @@ func TestTheCutKeepsTheLinesOfOtherSessions(t *testing.T) {
 	}
 }
 
+// TestTheCountOfTheFileSkipsTheRead checks that an append with a file limit
+// reads the file only when the count of its entries is not known or is over
+// the limit (backlog item 186). The count goes on from the last read or
+// write while the file is the same file, of the same size and time. When
+// another session appended to the file, or wrote a new file over it, the
+// next append reads the file and cuts it to its newest entries, as before.
+func TestTheCountOfTheFileSkipsTheRead(t *testing.T) {
+	t.Parallel()
+	t.Run("one session", func(t *testing.T) {
+		t.Parallel()
+		name := filepath.Join(t.TempDir(), "history")
+		ty := newTypist(t, name, WithHistoryFileLimit(5))
+		for i, want := range []int{1, 1, 1, 1, 1, 2, 3} {
+			ty.line(t, fmt.Sprintf("x%d", i+1))
+			// The first append reads the file, which no read or write of
+			// the Session counted yet. An append over the limit reads it
+			// to cut it.
+			if got := ty.s.env.history.fileReads; got != want {
+				t.Errorf("after line %d the file was read %d times, want %d", i+1, got, want)
+			}
+		}
+		if got, want := fileLines(t, name), []string{"x3", "x4", "x5", "x6", "x7"}; !slices.Equal(got, want) {
+			t.Errorf("the file holds %q, want %q", got, want)
+		}
+	})
+	t.Run("another session appends", func(t *testing.T) {
+		t.Parallel()
+		name := filepath.Join(t.TempDir(), "history")
+		one := newTypist(t, name, WithHistoryFileLimit(5))
+		one.line(t, "a1")
+		one.line(t, "a2")
+		two := newTypist(t, name, WithHistoryFileLimit(5))
+		for _, line := range []string{"b1", "b2", "b3"} {
+			two.line(t, line)
+		}
+		one.line(t, "a3")
+		if got, want := fileLines(t, name), []string{"a2", "b1", "b2", "b3", "a3"}; !slices.Equal(got, want) {
+			t.Errorf("the file holds %q, want %q", got, want)
+		}
+		if got := one.s.env.history.fileReads; got != 2 {
+			t.Errorf("the first session read the file %d times, want 2", got)
+		}
+	})
+	t.Run("another session writes a new file of the same size and time", func(t *testing.T) {
+		t.Parallel()
+		dir := t.TempDir()
+		name := filepath.Join(dir, "history")
+		writeLines(t, name, 0o600, "abcde")
+		ty := newTypist(t, name, WithHistoryFileLimit(3))
+		ty.line(t, "x")
+		// The file is abcde and x, 8 bytes. A new file of 8 bytes with 4
+		// entries goes over it, as SaveHistory of another session renames
+		// its file over this one, with the time of the old file.
+		old, err := os.Stat(name)
+		if err != nil {
+			t.Fatal(err)
+		}
+		other := filepath.Join(dir, "other")
+		writeLines(t, other, 0o600, "a", "b", "c", "d")
+		if err := os.Chtimes(other, old.ModTime(), old.ModTime()); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.Rename(other, name); err != nil {
+			t.Fatal(err)
+		}
+		if now, err := os.Stat(name); err != nil || now.Size() != old.Size() || !now.ModTime().Equal(old.ModTime()) {
+			t.Fatalf("the new file is not of the same size and time: %v, %v", now, err)
+		}
+		ty.line(t, "y")
+		if got, want := fileLines(t, name), []string{"c", "d", "y"}; !slices.Equal(got, want) {
+			t.Errorf("the file holds %q, want %q", got, want)
+		}
+	})
+	// Each of the size and the time says on its own that the file changed.
+	// A program that appends and puts the old time back changes the size.
+	// One that writes the file again in place, with as many bytes,
+	// changes the time.
+	t.Run("an append with the old time", func(t *testing.T) {
+		t.Parallel()
+		name := filepath.Join(t.TempDir(), "history")
+		ty := newTypist(t, name, WithHistoryFileLimit(3))
+		ty.line(t, "x")
+		old, err := os.Stat(name)
+		if err != nil {
+			t.Fatal(err)
+		}
+		f, err := os.OpenFile(name, os.O_WRONLY|os.O_APPEND, 0)
+		if err != nil {
+			t.Fatal(err)
+		}
+		_, err = f.WriteString("a\nb\n")
+		if cerr := f.Close(); err != nil || cerr != nil {
+			t.Fatalf("appending: %v, %v", err, cerr)
+		}
+		if err := os.Chtimes(name, old.ModTime(), old.ModTime()); err != nil {
+			t.Fatal(err)
+		}
+		ty.line(t, "y")
+		if got, want := fileLines(t, name), []string{"a", "b", "y"}; !slices.Equal(got, want) {
+			t.Errorf("the file holds %q, want %q", got, want)
+		}
+	})
+	t.Run("a write in place of the same size", func(t *testing.T) {
+		t.Parallel()
+		name := filepath.Join(t.TempDir(), "history")
+		writeLines(t, name, 0o600, "abcde")
+		ty := newTypist(t, name, WithHistoryFileLimit(3))
+		ty.line(t, "x")
+		old, err := os.Stat(name)
+		if err != nil {
+			t.Fatal(err)
+		}
+		// os.WriteFile writes the file that is there, and keeps it the
+		// same file.
+		if err := os.WriteFile(name, []byte("a\nb\nc\nd\n"), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		later := old.ModTime().Add(time.Second)
+		if err := os.Chtimes(name, later, later); err != nil {
+			t.Fatal(err)
+		}
+		ty.line(t, "y")
+		if got, want := fileLines(t, name), []string{"c", "d", "y"}; !slices.Equal(got, want) {
+			t.Errorf("the file holds %q, want %q", got, want)
+		}
+	})
+}
+
 // writerChildEnv names the file, the tag, the number of lines and the file
 // limit of TestHistoryWriterChild, which runs in a process of its own.
 const writerChildEnv = "RLINE_HISTORY_WRITER"
@@ -904,6 +1032,46 @@ func TestSaveHistoryWritesTheListOverTheFile(t *testing.T) {
 	// The newest two entries of the list of the second Session: b and y1.
 	if got, want := fileLines(t, name), []string{"b", "y1"}; !slices.Equal(got, want) {
 		t.Errorf("after SaveHistory the file holds %q, want %q", got, want)
+	}
+}
+
+// TestAWriteReplacesAFileThatIsRead checks that a full write of the file
+// renames its new file over the file while another Session reads it. A
+// Session reads the file when it starts, without the lock. On Windows a
+// file that is open cannot be renamed over unless it was opened with
+// FILE_SHARE_DELETE, and os.Open does not give that. So on hail-win11 on
+// 2026-12-06, the first cut of TestTwoProcessesKeepEveryLine failed with
+// "Access is denied" in 2 of 6 runs, while the other process read the file
+// as it started (backlog item 198). The reader keeps the file that it
+// opened, as on Unix. os.Rename failed there too, with the file opened
+// with FILE_SHARE_DELETE, so the rename asks for the POSIX semantics of
+// Windows.
+func TestAWriteReplacesAFileThatIsRead(t *testing.T) {
+	t.Parallel()
+	name := filepath.Join(t.TempDir(), "history")
+	writeLines(t, name, 0o600, "a", "b")
+	// The file is open as a Session that starts opens it to read it.
+	f, err := openHistoryFile(name)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer f.Close()
+	ty := newTypist(t, name, WithHistoryFileLimit(2))
+	ty.line(t, "x1")
+	if err := ty.s.HistoryErr(); err != nil {
+		t.Fatalf("the cut after x1, while another Session reads the file: %v", err)
+	}
+	if got, want := fileLines(t, name), []string{"b", "x1"}; !slices.Equal(got, want) {
+		t.Errorf("the file holds %q, want %q", got, want)
+	}
+	b, err := io.ReadAll(f)
+	if err != nil {
+		t.Fatal(err)
+	}
+	// The append of x1 went to the file that the reader opened, and the
+	// cut then renamed a new file over it.
+	if got, want := string(b), "a\nb\nx1\n"; got != want {
+		t.Errorf("the reader read %q, want the file that it opened, %q", got, want)
 	}
 }
 

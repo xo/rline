@@ -897,6 +897,18 @@ arg-self-insert 6162 2 0 0 6162
 arg-self-insert 1b34 2 0 0 6162
 prompt arg-self-insert 286172673a20342920
 arg-self-insert 78 6 0 0 616278787878
+arg-minus-after-digits 6162 2 0 0 6162
+arg-minus-after-digits 1b32 2 0 0 6162
+prompt arg-minus-after-digits 286172673a20322920
+arg-minus-after-digits 1b2d 4 0 0 61622d2d
+prompt arg-minus-after-digits 286172673a20322920
+arg-minus-after-digits 78 5 0 0 61622d2d78
+prompt arg-minus-after-digits 286172673a20322920
+arg-plain-minus-after-digits 6162 2 0 0 6162
+arg-plain-minus-after-digits 1b32 2 0 0 6162
+prompt arg-plain-minus-after-digits 286172673a20322920
+arg-plain-minus-after-digits 2d 4 0 0 61622d2d
+arg-plain-minus-after-digits 78 5 0 0 61622d2d78
 arg-delete-char - 32 0 0 68656c6c6f20776f726c642c20666f6f2d626172202062617a5f717578203432
 arg-delete-char 01 0 0 0 68656c6c6f20776f726c642c20666f6f2d626172202062617a5f717578203432
 arg-delete-char 1b33 0 0 0 68656c6c6f20776f726c642c20666f6f2d626172202062617a5f717578203432

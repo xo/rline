@@ -36,12 +36,12 @@ func (l *Line) printf(format string, args ...any) {
 	l.output = fmt.Appendf(l.output, format, args...)
 }
 
-// escapeSeq writes the key sequence s as readline prints one: each byte of
+// EscapeSeq writes the key sequence s as readline prints one: each byte of
 // it as escapeByte writes it, and a byte from 0x80 to 0xff as three octal
 // digits after a backslash. inputrc gives a key sequence as bytes since its
 // v0.9.0, so a character of UTF-8 comes out as the octal of each of its
 // bytes, as readline 8.3 prints it.
-func escapeSeq(s string) string {
+func EscapeSeq(s string) string {
 	var sb strings.Builder
 	for i := range len(s) {
 		if b := s[i]; b >= 0x80 {
@@ -53,18 +53,10 @@ func escapeSeq(s string) string {
 	return sb.String()
 }
 
-// EscapeSeq writes the key sequence s as readline prints one, as escapeSeq
-// does.
-func EscapeSeq(s string) string { return escapeSeq(s) }
-
-// EscapeMacro writes the text of a macro as readline prints one, as
-// escapeMacro does.
-func EscapeMacro(s string) string { return escapeMacro(s) }
-
-// escapeMacro writes the text of a macro as readline prints one: each byte as
+// EscapeMacro writes the text of a macro as readline prints one: each byte as
 // escapeByte writes it, and a byte from 0x80 to 0xff as \M- and the byte
 // without its top bit, so that 0xc3 is \M-C and 0x81 is \M-\C-a.
-func escapeMacro(s string) string {
+func EscapeMacro(s string) string {
 	var sb strings.Builder
 	for i := range len(s) {
 		b := s[i]
@@ -183,7 +175,7 @@ func dumpFunctions(l *Line, c call) {
 			l.printf("# %s (not bound)\n", name)
 		case c.explicit:
 			for _, seq := range seqs {
-				l.printf("\"%s\": %s\n", escapeSeq(seq), name)
+				l.printf("\"%s\": %s\n", EscapeSeq(seq), name)
 			}
 		case len(seqs) == 0:
 			l.printf("%s is not bound to any keys\n", name)
@@ -192,7 +184,7 @@ func dumpFunctions(l *Line, c call) {
 			// with no full stop.
 			quoted := make([]string, 0, 6)
 			for _, seq := range seqs[:min(len(seqs), 5)] {
-				quoted = append(quoted, `"`+escapeSeq(seq)+`"`)
+				quoted = append(quoted, `"`+EscapeSeq(seq)+`"`)
 			}
 			end := "."
 			if len(seqs) > 5 {
@@ -208,12 +200,12 @@ func dumpFunctions(l *Line, c call) {
 func dumpMacros(l *Line, c call) {
 	_, macros := l.keymap.boundSeqs()
 	for _, seq := range macros {
-		text := escapeMacro(l.keymap.sources[seq].macro)
+		text := EscapeMacro(l.keymap.sources[seq].macro)
 		if c.explicit {
-			l.printf("\"%s\": \"%s\"\n", escapeSeq(seq), text)
+			l.printf("\"%s\": \"%s\"\n", EscapeSeq(seq), text)
 			continue
 		}
-		l.printf("%s outputs %s\n", escapeSeq(seq), text)
+		l.printf("%s outputs %s\n", EscapeSeq(seq), text)
 	}
 }
 
@@ -264,7 +256,7 @@ func dumpVariables(l *Line, c call) {
 			value = v
 			switch name {
 			case "isearch-terminators", "active-region-start-color", "active-region-end-color":
-				value = escapeMacro(inputrc.Unescape(v))
+				value = EscapeMacro(inputrc.Unescape(v))
 			case "emacs-mode-string", "vi-ins-mode-string", "vi-cmd-mode-string":
 				value = inputrc.Unescape(v)
 			}
@@ -283,10 +275,10 @@ func dumpVariables(l *Line, c call) {
 // of a macro in an inputrc file.
 func printLastKbdMacro(l *Line, _ call) {
 	if len(l.lastMacro) == 0 {
-		l.ding()
+		l.Ding()
 		return
 	}
-	l.printf("%s\n", escapeMacro(keysText(l.lastMacro)))
+	l.printf("%s\n", EscapeMacro(keysText(l.lastMacro)))
 }
 
 // exportCompletions prints the completions of the word before the cursor

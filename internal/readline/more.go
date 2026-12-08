@@ -94,7 +94,7 @@ func (l *Line) charSearch(n int) {
 				at = bytes.LastIndex(l.buf[:pos], target)
 			}
 			if at < 0 {
-				l.ding()
+				l.Ding()
 				return
 			}
 			pos = at
@@ -107,7 +107,7 @@ func (l *Line) charSearch(n int) {
 // recorded too, and are taken off again.
 func endKbdMacro(l *Line, _ call) {
 	if !l.recording {
-		l.ding()
+		l.Ding()
 		return
 	}
 	l.recording = false
@@ -153,7 +153,7 @@ func unixFilenameRubout(l *Line, c call) {
 		}
 	}
 	if start == l.point {
-		l.ding()
+		l.Ding()
 		return
 	}
 	l.kill(start, l.point)
@@ -178,7 +178,7 @@ func tildeExpand(l *Line, _ call) {
 	name, rest, _ := strings.Cut(word[1:], "/")
 	home, ok := l.home(name)
 	if !ok {
-		l.ding()
+		l.Ding()
 		return
 	}
 	text := home
@@ -234,7 +234,7 @@ func (l *Line) historySearch(dir int, substring bool) {
 		l.mark = len(l.buf)
 		return
 	}
-	l.ding()
+	l.Ding()
 }
 
 // NextLine returns the history line that the next line starts with, as
@@ -294,7 +294,7 @@ func (l *Line) screenLine(dir int) {
 func fetchHistory(l *Line, c call) {
 	h := l.history
 	if len(h.entries) == 0 {
-		l.ding()
+		l.Ding()
 		return
 	}
 	pos := 0
@@ -323,14 +323,16 @@ func init() {
 		},
 		// re-read-init-file needs the program, which knows the file. Without
 		// a handler that runs it, there is nothing to read.
-		"re-read-init-file": func(l *Line, _ call) { l.ding() },
+		"re-read-init-file": func(l *Line, _ call) { l.Ding() },
 		"fetch-history":     fetchHistory,
 		"universal-argument": func(l *Line, c call) {
 			a := c.arg
 			if !a.active {
 				a = argument{active: true, times4: true, n: 1}
 			}
-			a.times4, a.quiet = true, true
+			// bash 5.3.20 showed the argument at once, (arg: 4) and then
+			// (arg: 16), on 2026-12-06 (D164).
+			a.times4, a.hidden = true, false
 			a.n *= 4
 			l.arg = a
 			l.this, l.thisKill = l.last, l.lastKill
@@ -362,7 +364,7 @@ func init() {
 					'D': "backward-char",
 				}[k]
 				if !ok {
-					l.ding()
+					l.Ding()
 					return
 				}
 				l.run(name, k)
@@ -370,7 +372,7 @@ func init() {
 		},
 		// tty-status rings the bell on every system, as bash 5.3 does on
 		// Linux amd64, which has no status line for a terminal (D110).
-		"tty-status":           func(l *Line, _ call) { l.ding() },
+		"tty-status":           func(l *Line, _ call) { l.Ding() },
 		"next-screen-line":     func(l *Line, _ call) { l.screenLine(1) },
 		"previous-screen-line": func(l *Line, _ call) { l.screenLine(-1) },
 	} {

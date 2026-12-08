@@ -418,6 +418,10 @@ static const struct probe_case cases[] = {
   {"arg-kill-word", {0}, {T1, "\x01", "\x1b" "2", "\x1b" "d"}},
   {"arg-two-digits", {0}, {T1, "\x01", "\x1b" "1", "2", "\x06"}},
   {"arg-self-insert", {0}, {"ab", "\x1b" "4", "x"}},
+  /* A minus after digits adds nothing to the argument, and types itself with
+     it, as a plain minus does. */
+  {"arg-minus-after-digits", {0}, {"ab", "\x1b" "2", "\x1b" "-", "x"}},
+  {"arg-plain-minus-after-digits", {0}, {"ab", "\x1b" "2", "-", "x"}},
   {"arg-delete-char", {0}, {T1, "\x01", "\x1b" "3", "\x04"}},
   /* With an argument, deleting characters kills them: the yank shows it. */
   {"arg-delete-char-yank", {0}, {T1, "\x01", "\x1b" "3", "\x04", "\x05", "\x19"}},

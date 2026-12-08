@@ -1252,6 +1252,149 @@ func TestABrokenCharacterIsOneColumnEachByte(t *testing.T) {
 	}
 }
 
+// clusterStartFromTheRun is ClusterStart as it was before backlog item 181.
+// It went back to an ASCII byte, a byte that is not UTF-8 or the start of
+// s, and stepped forward from there, so it read a run of characters outside
+// ASCII from its start. TestClusterStartGivesWhatTheWholeRunGives compares
+// ClusterStart with it.
+func clusterStartFromTheRun(s []byte, start, pos int) int {
+	if pos-start < 2 || !oneRune(s[start:pos]) {
+		return start
+	}
+	from := start
+	for from > 0 {
+		r, n := utf8.DecodeLastRune(s[:from])
+		if r == utf8.RuneError && n <= 1 {
+			break
+		}
+		from -= n
+		if r < utf8.RuneSelf {
+			break
+		}
+	}
+	for {
+		_, n := utf8.DecodeRune(s[from:pos])
+		end := ClusterEnd(s[:pos], from, from+n)
+		if end >= pos {
+			return from
+		}
+		from = end
+	}
+}
+
+// clusterPieces are the pieces that TestClusterStartGivesWhatTheWholeRunGives
+// builds its lines from: a piece of each kind of code point that UAX #29
+// treats in its own way, and text outside ASCII where the walk back stops
+// early. The pieces are written as code points, so that a joiner or a mark,
+// which shows as nothing, can be read.
+var clusterPieces = []string{
+	"a", " ", "\r\n", "\xe9", "\x80", "\xed\xa0\x80",
+	// Letters, and letters with marks.
+	"é", "é", "́", "а́", "α", "אָ",
+	// CJK, with its kana marks, and Hangul as syllables and as jamo.
+	"日", "本語", "が", "カ", "한", "ᄀ", "ᅡ", "ᆨ",
+	// Emoji: a joined family, a skin tone, a variation selector, a lone
+	// joiner and a tag flag.
+	"\U0001f468\u200d\U0001f469\u200d\U0001f467", "\U0001f44d\U0001f3fd", "❤\ufe0f",
+	"\u200d", "\U0001f600", "\U0001f3f4\U000e0067\U000e0062\U000e007f",
+	// Regional indicators, alone and in pairs.
+	"\U0001f1ef", "\U0001f1f5", "\U0001f1ef\U0001f1f5",
+	// Devanagari consonants, a virama, a nukta and a vowel sign, which
+	// make the conjuncts of GB9c.
+	"क", "ष", "्", "़", "ि",
+	// A spacing mark of Thai, a prepended mark of Arabic, the control
+	// U+0085 and a zero width space.
+	"กำ", "\u0600", "\u0085", "\u200b",
+}
+
+// TestClusterStartGivesWhatTheWholeRunGives checks that ClusterStart, which
+// stops its walk back where clusterBreak says that no cluster crosses, gives
+// the start that it gave when it read the whole run of characters outside
+// ASCII (backlog item 181). It compares the two at each position of 20000
+// random lines, and steps back over each line with PrevOfs. A code point
+// from the whole of Unicode goes into some of the lines.
+func TestClusterStartGivesWhatTheWholeRunGives(t *testing.T) {
+	t.Parallel()
+	for seed := range uint64(20000) {
+		r := rand.New(rand.NewPCG(seed, 181))
+		var sb strings.Builder
+		for range 1 + r.IntN(16) {
+			if r.IntN(8) == 0 {
+				sb.WriteRune(rune(0x80 + r.IntN(0x10ff80)))
+				continue
+			}
+			sb.WriteString(clusterPieces[r.IntN(len(clusterPieces))])
+		}
+		s := []byte(sb.String())
+		for pos := 1; pos <= len(s); pos++ {
+			_, n := utf8.DecodeLastRune(s[:pos])
+			start := pos - n
+			if got, want := ClusterStart(s, start, pos), clusterStartFromTheRun(s, start, pos); got != want {
+				t.Fatalf("%+q: ClusterStart before %d = %d, and the whole run gives %d", s, pos, got, want)
+			}
+		}
+	}
+}
+
+// TestClusterBreakFindsTheRulesThatLookBack checks that clusterBreak finds
+// the code points that start a rule of UAX #29 that looks back further than
+// the code point before a boundary. A boundary before each of them depends
+// on what comes before, so the walk back of ClusterStart must not stop
+// there. A code point of CJK text, a letter of Cyrillic and a Hangul
+// syllable start none of the rules, so the walk back stops in front of
+// each of them.
+func TestClusterBreakFindsTheRulesThatLookBack(t *testing.T) {
+	t.Parallel()
+	for _, tc := range []struct {
+		name string
+		a, b string
+		want bool
+	}{
+		{"CJK after CJK", "日", "本", true},
+		{"Cyrillic after Cyrillic", "а", "б", true},
+		{"a syllable after a syllable", "한", "글", true},
+		{"CJK after an emoji", "\U0001f600", "日", true},
+		{"a mark", "日", "́", false},
+		{"a joiner", "日", "\u200d", false},
+		{"an emoji, which GB11 joins after an emoji and a joiner", "日", "\U0001f600", false},
+		{"a regional indicator, which GB12 and GB13 pair", "日", "\U0001f1ef", false},
+		{"a consonant, which GB9c joins after a virama", "日", "क", false},
+		{"a vowel after a leading jamo, which GB6 joins", "ᄀ", "ᅡ", false},
+		{"anything after a prepended mark, which GB9b joins", "؀", "日", false},
+	} {
+		if got := clusterBreak([]byte(tc.a+tc.b), len(tc.a)); got != tc.want {
+			t.Errorf("%s: clusterBreak(%+q, %+q) = %v, want %v", tc.name, tc.a, tc.b, got, tc.want)
+		}
+	}
+}
+
+// BenchmarkStepBackOverCJK steps back over a word of CJK text of 10, 100
+// and 1000 characters, as M-b does, with ClusterStart and with the walk
+// that read the whole run (backlog item 181). The time of the walk that
+// read the whole run grows with the square of the length of the word, and
+// the time of ClusterStart with the length.
+func BenchmarkStepBackOverCJK(b *testing.B) {
+	for _, n := range []int{10, 100, 1000} {
+		s := []byte(strings.Repeat("日本語", n/3+1)[:3*n])
+		for _, fn := range []struct {
+			name  string
+			start func(s []byte, start, pos int) int
+		}{
+			{"ClusterStart", ClusterStart},
+			{"WholeRun", clusterStartFromTheRun},
+		} {
+			b.Run(fmt.Sprintf("%s/%d", fn.name, n), func(b *testing.B) {
+				for b.Loop() {
+					for pos := len(s); pos > 0; {
+						_, m := utf8.DecodeLastRune(s[:pos])
+						pos = fn.start(s, pos-m, pos)
+					}
+				}
+			})
+		}
+	}
+}
+
 // TestAnAmbiguousCharacterIsWideInAJapaneseLocale checks that U+25CB, a
 // character whose width Unicode leaves to the locale, is 2 columns in the
 // locale ja_JP.UTF-8, as go-runewidth gives it and as tblfmt draws it

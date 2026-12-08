@@ -463,10 +463,9 @@ func (t *term) appendEsc(s []byte) {
 // goes out as the single byte it came from. That is what carries text in some
 // other encoding through unchanged.
 //
-// A character that DecodeRune reads only in part goes out whole. That is
-// U+D000 to U+D03F, which DecodeRune refuses as the C does, where NextOfs
-// takes them as characters of UTF-8. Writing only the byte that DecodeRune
-// read would lose the bytes after it.
+// A character that DecodeRune reads only in part goes out whole. The C
+// wrote only the first byte of U+D000 to U+D03F, which its decoder refused
+// (backlog item 182).
 func (t *term) appendUTF8(s []byte) {
 	r, n := text.DecodeRune(s)
 	if c, ok := text.RawByte(r); ok && n == len(s) {

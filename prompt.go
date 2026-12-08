@@ -195,6 +195,19 @@ type env struct {
 	// search, which a row after a newline shows in place of its prompt, as
 	// bash shows it in place of PS2 (D143).
 	ownPrompt bool
+	// promptAfter is the prompt of the line's own that goes after the
+	// program's prompt, such as the : of a non-incremental search. A row
+	// after a newline shows it after its prompt, as bash shows it after PS2
+	// (backlog item 161).
+	promptAfter string
+	// searchHead is the text of the rows above the row of the cursor, while
+	// a terminal that draws rows shows the prompt of a non-incremental
+	// search after the prompt of that row, as bash shows it after PS2. The
+	// editor then holds searchHead, the prompt and the text of the search
+	// (D165). searching says that the search started, and searchHead is
+	// set for it.
+	searchHead string
+	searching  bool
 
 	// asking says that a question, such as whether to list many
 	// completions, shows below the line.
@@ -293,8 +306,8 @@ type env struct {
 	// once.
 	hintDelay time.Duration
 
-	// hinter gives the hint after the cursor at the end of the line when no
-	// completion hint shows, such as HistoryHint (D157). It may be nil.
+	// hinter gives the hint at the end of the line when no completion hint
+	// shows, such as HistoryHint (D157, D163). It may be nil.
 	hinter Hinter
 
 	// suggested says that the hint in the editor came from hinter, and
@@ -755,10 +768,16 @@ type activeRegion struct {
 // editor holds. A region that is empty, or whose two colors are both empty,
 // shows nothing, so it is the zero value, and the line is drawn as it is
 // without one. l holds only the text of the row after the floor (D143).
+//
+// A dumb terminal shows no color, and bash 5.3.20 still wrote the text of
+// the region again when exchange-point-and-mark made it active, and again
+// when it ended, with nothing around it (backlog item 199). So on a dumb
+// terminal the region is kept with any colors, and the row writes its
+// columns again as they change.
 func (ev *env) regionOf(l *readline.Line) activeRegion {
 	start, end, ok := l.Region()
 	startColor, endColor := l.RegionColors()
-	if !ok || start == end || startColor == "" && endColor == "" {
+	if !ok || start == end || startColor == "" && endColor == "" && !ev.dumb {
 		return activeRegion{}
 	}
 	return activeRegion{
@@ -967,6 +986,37 @@ func (ev *env) localeVars() map[string]any {
 	}
 }
 
+// hintAt returns where the hint goes into the line while the line is drawn.
+// The hint of a hinter goes at the end of the line, also while the cursor is
+// back in the line, as fish leaves its suggestion at the end (D163). A
+// completion hint goes at the cursor, where the completion goes.
+func (ev *env) hintAt(e *editor.Editor) int {
+	if ev.suggested {
+		return e.Input.Length()
+	}
+	return e.Pos
+}
+
+// hintIn puts the hint into the line, in the style rline-hint, where hintAt
+// says, for a draw that measures it as part of the text.
+func (ev *env) hintIn(e *editor.Editor) {
+	if e.Hint.Len() == 0 {
+		return
+	}
+	at := ev.hintAt(e)
+	e.Attrs.InsertAt(at, e.Hint.Len(), ev.bb.style("rline-hint"))
+	e.Input.InsertAt(e.Hint.String(), at)
+}
+
+// hintOut takes the hint that hintIn put in back out of the line.
+func (ev *env) hintOut(e *editor.Editor) {
+	at := e.Pos
+	if ev.suggested {
+		at = e.Input.Length() - e.Hint.Len()
+	}
+	e.Input.DeleteAt(at, e.Hint.Len())
+}
+
 // refresh draws the whole line, the hint inside it and anything shown below
 // it, and puts the cursor back where it belongs.
 func (ev *env) refresh(e *editor.Editor) {
@@ -988,15 +1038,17 @@ func (ev *env) refresh(e *editor.Editor) {
 		highlightMatchBraces(e.Input.String(), &e.Attrs, e.Pos, ev.opts.MatchPairs,
 			ev.bb.style("rline-bracematch"), ev.bb.style("rline-error"))
 	}
+	if n := len(ev.searchHead); n > 0 && n+len(ev.promptAfter) <= e.Input.Length() {
+		// The prompt of a search after the prompt of its row is drawn as
+		// the prompt, and not as the text that the highlighter sees (D165).
+		e.Attrs.SetAt(n, len(ev.promptAfter), ev.bb.style("rline-prompt"))
+	}
 
 	// The hint goes into the line itself while it is drawn, and comes back out
 	// at the end, so that everything below measures it as part of the text.
-	// Only a typed character brings a hint, and it ends the active region,
-	// so the two are never drawn together.
-	if e.Hint.Len() > 0 {
-		e.Attrs.InsertAt(e.Pos, e.Hint.Len(), ev.bb.style("rline-hint"))
-		e.Input.InsertAt(e.Hint.String(), e.Pos)
-	}
+	// The active region ends at the end of the line or before it, so the
+	// region never takes in the hint.
+	ev.hintIn(e)
 
 	// Anything shown below the line, such as a completion menu.
 	var extra *text.Buffer
@@ -1086,7 +1138,7 @@ func (ev *env) refresh(e *editor.Editor) {
 	ev.term.setBufferMode(was)
 
 	// Take the hint back out, so the line is what the user typed again.
-	e.Input.DeleteAt(e.Pos, e.Hint.Len())
+	ev.hintOut(e)
 	e.Extra.DeleteAt(0, e.HintHelp.Len())
 	e.Attrs.Clear()
 	e.AttrsExtra.Clear()
@@ -1115,17 +1167,23 @@ func (ev *env) refresh(e *editor.Editor) {
 // such a terminal. Ken chose to keep rline's cursor on the text (D142).
 func (ev *env) cursorTo(e *editor.Editor, rc text.RowCol, promptw, cpromptw int) {
 	startw := ev.rowStartWidth(&e.Input, rc, promptw, cpromptw)
-	// A prompt that fills rows of its own is not written again, because
-	// its rows above the row of the cursor would go on this row.
+	// A prompt that fills rows of its own has only its last row written
+	// again, from the left edge, because its rows above the row of the
+	// cursor would go on this row. bash 5.3.20 wrote a carriage return and
+	// the bytes of the last row in the same way on 2026-12-06 (backlog item
+	// 152). It counts a column for each byte to find the last row, as rline
+	// does. Such a prompt starts at the left edge, after no output of the
+	// program (D67).
 	shown, marker := ev.rowPromptOf(e, rc)
 	rows := ev.promptRows(e)
 	if rc.Row > 0 {
 		rows = ev.contRows(e)
 	}
-	if startw > 0 && rows == 0 && ev.rawText(shown) {
+	if startw > 0 && ev.rawText(shown) {
 		if rc.Row == 0 {
 			ev.term.right(ev.indent)
 		}
+		ev.skipRows = rows
 		ev.writePrompt(e, rc.Row, marker, false)
 		startw = 0
 	}
@@ -1474,12 +1532,14 @@ func appendHintHelp(e *editor.Editor, help string) {
 }
 
 // refreshHint draws the line and works out the hint to show inside it.
+// typed says that the key typed a character.
 //
-// A hint is the rest of the only completion that fits. When more than one
-// fits there is nothing to hint at. Then, when the cursor is at the end of
-// the line, the hint is what the program's hinter gives, such as the rest
-// of an entry of the history (D157).
-func (ev *env) refreshHint(e *editor.Editor) {
+// After a typed character, a hint is the rest of the only completion that
+// fits. When more than one fits there is nothing to hint at. Then the hint
+// is what the program's hinter gives, such as the rest of an entry of the
+// history (D157), when the cursor is at the end of the line or the key typed
+// a character (D163). After any other key, only the hinter gives a hint.
+func (ev *env) refreshHint(e *editor.Editor, typed bool) {
 	ev.suggested, ev.hintDrawn = false, false
 	if !ev.hints && ev.hinter == nil {
 		ev.refresh(e)
@@ -1490,8 +1550,8 @@ func (ev *env) refreshHint(e *editor.Editor) {
 		// hint follows when it is ready.
 		ev.refresh(e)
 	}
-	if !ev.completionHint(e) {
-		ev.programHint(e)
+	if !typed || !ev.completionHint(e) {
+		ev.programHint(e, typed)
 	}
 	if ev.hintDelay <= 0 {
 		ev.refresh(e)
@@ -1524,14 +1584,17 @@ func (ev *env) completionHint(e *editor.Editor) bool {
 }
 
 // programHint puts in the hint what the hinter gives for the line, when the
-// cursor is at its end (D157). In one row, after a newline that Enter put
-// in, the line is the row, as a completion sees it (D143).
-func (ev *env) programHint(e *editor.Editor) {
-	if ev.hinter == nil {
+// cursor is at its end (D157), or after a typed character anywhere in the
+// line, as fish shows its suggestion after a character typed in the middle
+// (D163). In one row, after a newline that Enter put in, the line is the
+// row, as a completion sees it (D143). A dumb terminal shows no hint (D119),
+// so it gets none, and no key can take a hint that does not show.
+func (ev *env) programHint(e *editor.Editor, typed bool) {
+	if ev.hinter == nil || ev.dumb {
 		return
 	}
 	row, pos := ev.rowInput(e)
-	if pos != len(row) {
+	if pos != len(row) && !typed {
 		return
 	}
 	hint := ev.hinter.Hint(row, ev.history.newest())
@@ -1572,19 +1635,24 @@ func (ev *env) takeHint(l *readline.Line, name string) bool {
 	return true
 }
 
-// A Hinter gives the hint that rline shows after the cursor, in the style
-// rline-hint, when the cursor is at the end of the line and no completion
-// hint shows (D157). WithHinter sets it, and HistoryHint is the one of
-// WithHistoryHint.
+// A Hinter gives the hint that rline shows at the end of the line, in the
+// style rline-hint, when no completion hint shows (D157). WithHinter sets
+// it, and HistoryHint is the one of WithHistoryHint.
 //
 // Hint gets the line, and the entries of the history, newest first. It
 // returns the text to show after the line, or "" for none. rline asks it
-// after a typed character, as it asks the completer for a completion hint,
-// and after WithHintDelay. At the end of the line, forward-char and
-// end-of-line, which Right, C-f, End and C-e run, take all of the hint, and
-// forward-word, which M-f runs, takes one word of it, as in fish. Elsewhere
-// the keys do what they do. In one row, after a newline that Enter put in,
-// the line is the row after the newline (D143).
+// after each key that changes the line or moves the cursor and leaves the
+// cursor at the end of the line, such as a typed character, Backspace, a
+// walk of the history or C-e, as fish shows its suggestion (D163). It asks
+// too after a character typed before the end of the line. A key that only
+// moves the cursor leaves the hint at the end of the line and does not ask,
+// and any other change before the end takes the hint away, as in fish. It
+// does not ask while the prompt of a search shows. The hint shows after
+// WithHintDelay. At the end of the line, forward-char and end-of-line, which
+// Right, C-f, End and C-e run, take all of the hint, and forward-word, which
+// M-f runs, takes one word of it, as in fish. Elsewhere the keys do what
+// they do. In one row, after a newline that Enter put in, the line is the
+// row after the newline (D143).
 //
 // This is an interface rather than a function type so that a hinter can
 // grow a second method without breaking everyone who has one. Wrap a plain
@@ -1648,7 +1716,8 @@ func (ev *env) extendHint(e *editor.Editor, hint string) {
 }
 
 // resize works out the new layout after the terminal changed size, and
-// reports whether it did change.
+// reports whether it did change. A change of the width or of the rows draws
+// the line again.
 func (ev *env) resize(e *editor.Editor) bool {
 	oldH := ev.term.height
 	ev.term.updateDim()
@@ -1663,9 +1732,12 @@ func (ev *env) resize(e *editor.Editor) bool {
 		return true
 	}
 	newW := ev.term.width
-	if e.TermW == newW {
+	if e.TermW == newW && oldH == ev.term.height {
 		return false
 	}
+	// bash 5.3 draws the line again for a change of the rows alone, with
+	// the same bytes as for a change of the width, in rows and in one row.
+	// rline does the same (backlog item 146).
 	if ev.oneRow {
 		// The line is one row, which is written again at the new width.
 		e.TermW = newW
@@ -1688,7 +1760,7 @@ func (ev *env) resize(e *editor.Editor) bool {
 	}
 	promptw, cpromptw := ev.promptWidth(e, false)
 	// The hint counts as part of the line while the rows are measured.
-	e.Input.InsertAt(e.Hint.String(), e.Pos)
+	e.Input.InsertAt(e.Hint.String(), ev.hintAt(e))
 	var extra *text.Buffer
 	if e.Extra.Length() > 0 {
 		extra = &text.Buffer{}
@@ -1713,8 +1785,8 @@ func (ev *env) resize(e *editor.Editor) bool {
 		e.CurRows = rows
 	}
 	e.TermW = newW
+	ev.hintOut(e)
 	ev.refresh(e)
-	e.Input.DeleteAt(e.Pos, e.Hint.Len())
 	return true
 }
 
@@ -1864,6 +1936,12 @@ func (ev *env) runEditLoop(e *editor.Editor) key.Code {
 		if ev.menu != nil && len(keys) == 1 {
 			return ev.keys.escInitialTimeout
 		}
+		if len(keys) == 1 {
+			// The Esc ends a numeric argument as it comes, before the
+			// rest of its sequence, as readline's loop of the argument
+			// reads it alone (D164).
+			l.EndArgAt(keys[0])
+		}
 		return l.SeqWait(keys...)
 	}
 	defer func() { ev.keys.seqWait = nil }()
@@ -1902,8 +1980,75 @@ func (ev *env) runEditLoop(e *editor.Editor) key.Code {
 	promptText, marker, shownPrompt := e.PromptText, ev.promptMarker, ""
 	defer func() {
 		e.PromptText, ev.promptMarker = promptText, marker
-		ev.holdWidth, ev.ownPrompt = false, false
+		ev.holdWidth, ev.ownPrompt, ev.promptAfter = false, false, ""
+		ev.searchHead, ev.searching = "", false
 	}()
+	// showPrompt makes p the prompt that the line is drawn with, in place of
+	// the program's or after it, and the program's own when p is empty. It
+	// reports whether that changed the prompt or the mode string.
+	showPrompt := func(p string) bool {
+		changed := false
+		if p != shownPrompt {
+			shownPrompt = p
+			e.PromptText, ev.promptMarker = promptText, marker
+			ev.holdWidth, ev.ownPrompt, ev.promptAfter = false, p != "", ""
+			switch {
+			case p != "" && l.PromptFollows():
+				// The prompt of a non-incremental search, such as the :
+				// of M-p, goes after the program's prompt, or after the
+				// prompt of the row, as bash 5.3 writes it after PS1 or
+				// PS2 (backlog item 161). On a terminal that draws rows,
+				// the prompt of a row after the first is in the text that
+				// showLine gives the editor (D165).
+				ev.heldWidth, ev.holdWidth = ev.firstWidth(e), true
+				ev.ownPrompt, ev.promptAfter = false, p
+				if ev.searchHead == "" {
+					ev.promptMarker = marker + p
+				}
+			case p != "":
+				// The rows after the first stay where they were, under the
+				// program's prompt. Before, they lined up under the prompt
+				// of the search, which is wider, so that a row moved right
+				// as the search found an entry of several rows.
+				ev.heldWidth, ev.holdWidth = ev.firstWidth(e), true
+				e.PromptText, ev.promptMarker = p, ""
+			}
+			changed = true
+		}
+		// The mode string follows the editing mode. A prompt of the line's
+		// own, such as that of a search, is drawn without it.
+		m := ev.modeStringFor(l.Mode())
+		if shownPrompt != "" {
+			m = ""
+		}
+		if m != ev.modeString {
+			ev.modeString, changed = m, true
+		}
+		return changed
+	}
+	// bash draws each step of a numeric argument as its loop shows it, also
+	// while the key that ends the argument has yet to run (D164). rline
+	// draws each step, as bash does, also while keys wait, in one row and
+	// on a terminal that draws rows. Ken chose rows too on 2026-12-06. No
+	// step is drawn while a Ctrl-C waits (D122). A hint of the hinter stays
+	// on the screen in each step, as it stays while the argument is typed.
+	l.SetArgSteps(func(p string) {
+		switch {
+		case ev.released || ev.menu != nil:
+			return
+		case ev.keys.interruptWaits():
+			return
+		}
+		showPrompt(p)
+		suggested := ev.suggested
+		e.Hint.Reset()
+		e.Hint.WriteString(ev.suggestion)
+		ev.suggested = ev.suggestion != ""
+		ev.refresh(e)
+		e.Hint.Reset()
+		ev.suggested = suggested
+		stale = false
+	})
 	for {
 		if err := ev.runAtPrompt(e, l); err != nil {
 			// What ran at the prompt ended the line (D94).
@@ -1960,6 +2105,13 @@ func (ev *env) runEditLoop(e *editor.Editor) key.Code {
 			// screen as it was last drawn (D122). A hint or the prompt of a
 			// search on the screen says that it must be drawn once more.
 			stale = stale || hadHint || shownPrompt != ""
+			if h := ev.searchHead + ev.promptAfter; ev.searchHead != "" && strings.HasPrefix(ev.drawnText, h) {
+				// bash draws the text of a search after PS2 without the
+				// prompt of the search, as it draws its own prompt in place
+				// of the prompt of a search after PS1 (D165).
+				ev.drawnText = ev.searchHead + ev.drawnText[len(h):]
+				ev.drawnPos = max(ev.drawnPos-len(ev.promptAfter), len(ev.searchHead))
+			}
 			if ev.askedRows > 0 {
 				// The cursor is after the question. After a resize drew
 				// the line again over it, the cursor is in the line, and
@@ -2005,17 +2157,30 @@ func (ev *env) runEditLoop(e *editor.Editor) key.Code {
 		ev.runPending(l, c, lastBefore)
 		ev.showLine(e, l)
 		changed := l.Text() != before || l.Point() != beforePoint
+		// edited says that the key changed the line or moved the cursor,
+		// and kept that forward-word left the rest of a hint to show.
+		edited, kept := changed, false
 		switch {
 		case ev.keepHint != "":
 			// forward-word took a word of the hint, and the rest shows at
 			// once, with the line that the word changed.
 			e.Hint.WriteString(ev.keepHint)
 			ev.suggested, ev.hintDrawn, ev.keepHint = true, true, ""
+			kept = true
 		case ev.suggestion != "" && l.InSequence() && !changed:
 			// The Esc of M-f, or a numeric argument, leaves the hint on the
 			// screen as it is.
 			e.Hint.WriteString(ev.suggestion)
 			ev.suggested, ev.hintDrawn, hadHint = true, true, false
+		case ev.suggestion != "" && l.Text() == before && !l.Done() && l.Prompt() == "" && l.Asking() == "":
+			// A key that moves the cursor and leaves the text as it was
+			// leaves the hint of the hinter on the screen, at the end of
+			// the line, as fish leaves its suggestion when the cursor
+			// moves back into the line. Ken chose it (D163). Only at the
+			// end does a key take the hint.
+			e.Hint.WriteString(ev.suggestion)
+			ev.suggested, ev.hintDrawn, hadHint = true, true, false
+			kept = true
 		}
 		// The active region shows until the next command, and its end draws
 		// the line again (D107).
@@ -2083,35 +2248,17 @@ func (ev *env) runEditLoop(e *editor.Editor) key.Code {
 		if out != "" {
 			ev.showOutput(e, out)
 		}
-		if p := l.Prompt(); p != shownPrompt {
-			shownPrompt = p
-			e.PromptText, ev.promptMarker = promptText, marker
-			ev.holdWidth, ev.ownPrompt = false, p != ""
-			if p != "" {
-				// The rows after the first stay where they were, under the
-				// program's prompt. Before, they lined up under the prompt
-				// of the search, which is wider, so that a row moved right
-				// as the search found an entry of several rows.
-				ev.heldWidth, ev.holdWidth = ev.firstWidth(e), true
-				e.PromptText, ev.promptMarker = p, ""
-			}
+		if showPrompt(l.Prompt()) {
 			changed = true
-		}
-		// The mode string follows the editing mode. A prompt of the line's
-		// own, such as that of a search, is drawn without it.
-		m := ev.modeStringFor(l.Mode())
-		if shownPrompt != "" {
-			m = ""
-		}
-		if m != ev.modeString {
-			ev.modeString, changed = m, true
 		}
 		// Nothing is drawn while more keys are waiting, and the line is drawn
 		// once they are all read (D67). This is a departure, because the C
 		// draws after every key. On a terminal that draws rows, it also
-		// departs from bash 5.3, which draws the steps of a numeric argument
-		// and of a search while keys wait (D125). In one row, drawsBefore
-		// draws before the next key as bash does (D147).
+		// departs from bash 5.3, which draws the steps of a search while
+		// keys wait (D125). A key that leaves a numeric argument on the
+		// screen is drawn at once, as bash draws it, in one row and on rows
+		// (D164). In one row, drawsBefore draws before the next key as bash
+		// does (D147).
 		stale = stale || changed || hadHint
 		// The bell rings before the line is drawn, as bash rings it before
 		// it draws what the command changed (D119).
@@ -2123,9 +2270,20 @@ func (ev *env) runEditLoop(e *editor.Editor) key.Code {
 		case ev.released:
 			// The line was handed off with AcceptAndRelease, and what the
 			// command wrote is below it (D85).
-		case !stale || ev.keys.pending():
+		case !stale:
+		case ev.keys.pending() && !ev.drawsArgStep(l):
 		case l.Last() == "self-insert" && changed:
-			ev.refreshHint(e)
+			ev.refreshHint(e, true)
+			stale = false
+		case edited && !kept && ev.hinter != nil && shownPrompt == "" && !asked && !l.InSequence():
+			// The hinter gives its hint after any key that changes the line
+			// or moves the cursor, such as Backspace, a walk of the history
+			// or C-e, as fish shows its suggestion whenever the cursor is at
+			// the end of the line (D163). programHint asks it only there,
+			// because fish showed no suggestion after a deletion in the
+			// middle. A character typed in the middle asks it in the case
+			// above.
+			ev.refreshHint(e, false)
 			stale = false
 		default:
 			ev.refresh(e)
@@ -2149,7 +2307,7 @@ func (ev *env) runEditLoop(e *editor.Editor) key.Code {
 // in bash. Nothing is drawn while a Ctrl-C waits, because the terminal sends
 // bash the signal at once, and throws away the keys that came with it
 // (D122). On a terminal that draws rows, rline draws once when no key waits
-// (D125).
+// (D125), except for the steps of a numeric argument (D164).
 func (ev *env) drawsBefore(l *readline.Line, c key.Code) bool {
 	switch {
 	case !ev.oneRow || ev.menu != nil || ev.released:
@@ -2160,6 +2318,22 @@ func (ev *env) drawsBefore(l *readline.Line, c key.Code) bool {
 		return false
 	}
 	return !ev.keys.interruptWaits()
+}
+
+// drawsArgStep reports whether the line is drawn after a key while more
+// keys wait, because the key left a numeric argument on the screen, such as
+// the 2 of M-2. bash 5.3.20 drew each step of an argument with all the keys
+// in one write, in one row and on a terminal that draws rows, and Ken chose
+// on 2026-12-06 that rows draw them too (D164). Nothing is drawn while a
+// Ctrl-C waits (D122).
+//
+// The draw comes after the key, and not before the next key as drawsBefore
+// draws in one row. The decoder asks how long to wait after an Esc before
+// it hands the Esc over, also when the next byte came with it, and then
+// EndArgAt draws the line with PS1. The argument must be on the screen
+// before that.
+func (ev *env) drawsArgStep(l *readline.Line) bool {
+	return l.ShowsArg() && !ev.keys.interruptWaits()
 }
 
 // startAfterOutput sets the column that the line starts in to the one that

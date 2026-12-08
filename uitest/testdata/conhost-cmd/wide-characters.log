@@ -1,0 +1,134 @@
+< \e[m\e[1mrline\e[22m SQL example.\n
+< \e[90mA statement ends at a semicolon. \\q or exit leaves.\e[39m\n
+< \e[90mEnter carries on until then, and the rows are one statement.\e[39m\n
+< \e[90m\\pass reads a password without showing it, then echoes it back.\e[39m\n
+< \e[32msql> \e[39m
+> -
+< \r\e[5C-\e[K\r\e[6C
+> -
+< \r\e[5C\e[90m--\e[39m\e[K\r\e[7C
+>  
+< \r\e[5C\e[90m-- \e[39m\e[K\r\e[8C
+> \e
+> [
+> 2
+> 6
+> 0
+> 8
+> 5
+> ;
+> 1
+> u
+< \r\e[5C\e[90m-- 日\e[39m\e[K\r\e[10C
+> \e
+> [
+> 2
+> 6
+> 4
+> 1
+> 2
+> ;
+> 1
+> u
+< \r\e[5C\e[90m-- 日本\e[39m\e[K\r\e[12C
+> \e
+> [
+> 3
+> 5
+> 4
+> 8
+> 6
+> ;
+> 1
+> u
+< \r\e[5C\e[90m-- 日本語\e[39m\e[K\r\e[14C
+>  
+< \r\e[5C\e[90m-- 日本語 \e[39m\e[K\r\e[15C
+> a
+< \r\e[5C\e[90m-- 日本語 a\e[39m\e[K\r\e[16C
+> n
+< \r\e[5C\e[90m-- 日本語 an\e[39m\e[K\r\e[17C
+> d
+< \r\e[5C\e[90m-- 日本語 and\e[39m\e[K\r\e[18C
+>  
+< \r\e[5C\e[90m-- 日本語 and \e[39m\e[K\r\e[19C
+> \e
+> [
+> 1
+> 2
+> 8
+> 1
+> 0
+> 4
+> ;
+> 1
+> u
+< \r\e[5C\e[90m-- 日本語 and 👨\e[39m\e[K\r\e[21C
+> \e
+> [
+> 8
+> 2
+> 0
+> 5
+> ;
+> 1
+> u
+< \r\e[5C\e[90m-- 日本語 and 👨‍\e[39m\e[K\r\e[21C
+> \e
+> [
+> 1
+> 2
+> 8
+> 1
+> 0
+> 5
+> ;
+> 1
+> u
+< \r\e[5C\e[90m-- 日本語 and 👨‍👩\e[39m\e[K\r\e[21C
+> \e
+> [
+> 8
+> 2
+> 0
+> 5
+> ;
+> 1
+> u
+< \r\e[5C\e[90m-- 日本語 and 👨‍👩‍\e[39m\e[K\r\e[21C
+> \e
+> [
+> 1
+> 2
+> 8
+> 1
+> 0
+> 3
+> ;
+> 1
+> u
+< \r\e[5C\e[90m-- 日本語 and 👨‍👩‍👧\e[39m\e[K\r\e[21C
+>  
+< \r\e[5C\e[90m-- 日本語 and 👨‍👩‍👧 \e[39m\e[K\r\e[22C
+> e
+< \r\e[5C\e[90m-- 日本語 and 👨‍👩‍👧 e\e[39m\e[K\r\e[23C
+> n
+< \r\e[5C\e[90m-- 日本語 and 👨‍👩‍👧 en\e[39m\e[K\r\e[24C
+> d
+< \r\e[5C\e[90m-- 日本語 and 👨‍👩‍👧 end\e[39m\e[K\r\e[25C
+> \e
+> [
+> 1
+> ;
+> 1
+> H
+< \r\e[5C\e[90m-- 日本語 and 👨‍👩‍👧 end\e[39m\e[K\r\e[5C
+> \e
+> [
+> 1
+> ;
+> 1
+> F
+< \r\e[5C\e[90m-- 日本語 and 👨‍👩‍👧 end\e[39m\e[K\r\e[25C
+> \x08
+< \r\e[5C\e[90m-- 日本語 and 👨‍👩‍👧 en\e[39m\e[K\r\e[24C

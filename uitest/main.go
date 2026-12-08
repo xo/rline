@@ -14,6 +14,7 @@ import (
 	"sort"
 	"strings"
 	"time"
+	"unicode/utf8"
 )
 
 func main() {
@@ -50,7 +51,7 @@ func listTerminals() {
 	if err := platformReady(); err != nil {
 		fmt.Printf("this platform cannot run uitest: %v\n\n", err)
 	}
-	ts := terminals()
+	ts := platformTerminals()
 	sort.Slice(ts, func(i, j int) bool { return ts[i].Name < ts[j].Name })
 	for _, t := range ts {
 		state := "not installed"
@@ -105,7 +106,7 @@ func run(progDir, termName, sessName, outDir string, update, keep, visible, vide
 		}
 		chosen = []Terminal{t}
 	default:
-		for _, t := range terminals() {
+		for _, t := range platformTerminals() {
 			if t.found() && !t.ByNameOnly {
 				chosen = append(chosen, t)
 			}
@@ -132,6 +133,10 @@ func run(progDir, termName, sessName, outDir string, update, keep, visible, vide
 					fmt.Printf("   skipped, so nothing was compared with GNU bash: %v\n", err)
 					continue
 				}
+			}
+			if n := s.narrowest(); n != 0 && n < t.MinResizeCols {
+				fmt.Printf("   skipped, so nothing was checked at %d columns: a resize of the window of %s stops at %d columns\n", n, t.Engine, t.MinResizeCols)
+				continue
 			}
 			res, err := runOne(bins, t, s, outDir, keep)
 			if err != nil {
@@ -514,9 +519,15 @@ func stepName(s Step) string {
 	case s.Key != "":
 		return strings.ReplaceAll(s.Key, "+", "-")
 	default:
+		// The name keeps at most 12 bytes of the text, and is cut where a
+		// character starts, so that it does not end in part of one.
 		t := s.Text
 		if len(t) > 12 {
-			t = t[:12]
+			n := 12
+			for n > 0 && !utf8.RuneStart(t[n]) {
+				n--
+			}
+			t = t[:n]
 		}
 		return "type-" + strings.Map(func(r rune) rune {
 			if r == ' ' || r == '/' || r == '\\' {

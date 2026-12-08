@@ -372,13 +372,32 @@ Ken decided for the program over the C. See "What rline offers usql" in USQL.md.
 rline departs further, and follows bash: the line stays on the screen with
 `^C` where the cursor is, where the C erases it (D122).
 
-The QUTF-8 decoder refuses the byte pair `0xED 0x80`, which encodes U+D000 to
-U+D03F. Those are ordinary characters. The test that refuses UTF-16 surrogate
-halves is one value too wide. The decoder of keys still reads such a
-character as three bytes, and the line holds the same three bytes. `NextOfs`
-reads them by the rule of `unicode/utf8`, as `readline.Line` does, so the
-character is 2 columns and one step, as in bash 5.3. The terminal writer
-writes all three bytes, where the C writes only the first.
+The QUTF-8 decoder of the C refuses the byte pair `0xED 0x80`, which
+encodes U+D000 to U+D03F. Those are ordinary characters. The test of the C
+that refuses UTF-16 surrogate halves is one value too wide. rline reads
+such a character as one code point, as `unicode/utf8` and bash 5.3 do
+(backlog item 182). The decoder of keys gives one key for it, so M-3 and
+U+D000 give U+D000 three times, as bash 5.3.20 did on 2026-12-04. Before,
+the decoder gave three bytes, and the numeric argument went to the first
+byte alone. `NextOfs` reads the character by the same rule, so it is 2
+columns and one step. The terminal writer writes all three bytes, where
+the C writes only the first.
+
+This departs from the corpus of `common.c` in two calls of `qutf8_decode`.
+`TestPortMatchesC` in `internal/text` expects one code point there, and says
+why. `isLead3` in `internal/text/text.go` carries the comment.
+`DecodeFromLocale`, which only the corpus of `stringbuf.c` calls, keeps
+the rule of the C, so that its corpus replays as it was recorded. The
+fuzzer of the decoder of keys skips input with ED 80, because the C that
+it compares with refuses the pair.
+
+Backspace in an incremental search takes the last grapheme cluster of the
+text searched for, as it takes it in the line (D158). bash 5.3.20 took e
+and U+0301 in one step on 2026-12-06. It took the ZWJ family one wide code
+point at a time, and rline takes the family in one step, as D158 says for
+the line. `TestBackspaceInASearchTakesACluster` in `internal/readline`
+holds both, and `searchSeq` in `internal/readline/isearch.go` carries the
+comment.
 
 The QUTF-8 encoder does encode a surrogate code point, and the decoder will not
 read one back. The encoder and the decoder disagree.
@@ -409,21 +428,20 @@ more keys wait, as readline skips its redisplay while typeahead is pending
 calls it once, not once for each character. The recorded sessions send one
 key at a time, so none of them changes.
 
-bash 5.3 draws the steps of some commands even while keys wait. Esc 1 5
-shows `(arg: 1)` before `(arg: 15)`, and a search typed ahead shows its
-prompt after each character. On a terminal that draws rows, rline draws
-once, when no more keys wait, because the highlighter runs in each draw
-(D125). The screen ends the same, and only the bytes differ. This departs
-from bash, and the C draws after every key. In one row, on a dumb terminal
-or with horizontal-scroll-mode, rline draws before each key that does not
-type a character, as bash draws after each command (D147).
+bash 5.3 draws the steps of some commands even while keys wait. A search
+typed ahead shows its prompt after each character. On a terminal that draws
+rows, rline draws once, when no more keys wait, because the highlighter runs
+in each draw (D125). The screen ends the same, and only the bytes differ.
+This departs from bash, and the C draws after every key. In one row, on a
+dumb terminal or with horizontal-scroll-mode, rline draws before each key
+that does not type a character, as bash draws after each command (D147).
 
-In one row, bash draws a numeric argument in two steps that rline does not
-draw, also when each key comes alone. M-3 writes `(arg: 1)` and then
+bash draws a numeric argument in more steps: M-3 writes `(arg: 1)` and then
 `(arg: 3)`, and when the argument ends, bash draws the row with its prompt
-before the command runs. rline writes `(arg: 3)` at once, and draws the row
-with the command. The screen ends the same. This departs from bash, not
-from the C, and backlog item 170 holds it.
+before the command runs. Esc 1 5 typed ahead shows `(arg: 1)` before
+`(arg: 15)`. rline draws the same steps, also while keys wait, in one row
+and on a terminal that draws rows (D164). On rows, this is the one
+exception to D125. isocline has no numeric argument.
 
 isocline goes back to the left edge of the row for each draw, so a prompt
 drawn after output that did not end its row draws over that output at the
@@ -1449,6 +1467,16 @@ A rename is atomic on every system this builds for, so the file is either the
 old one or the new one and never a half-written one. Truncating first means a
 failure part way through leaves the file shorter than it was, with nothing to
 say so.
+
+On Windows, a file that another process has open cannot be renamed over
+with `os.Rename`, which calls `MoveFileEx`. A Session reads the history file
+without the lock when it starts. So on hail-win11 on 2026-12-06, a cut of
+another Session failed with "Access is denied" while one started (backlog
+item 198). On Windows, rline now opens the history file to read it with
+`FILE_SHARE_DELETE`, and renames with the `Rename` of `os.Root`, which asks
+for the POSIX semantics of Windows. A Session that reads the file then keeps
+the file that it opened, as on Unix. A program that opens the file without
+`FILE_SHARE_DELETE` still makes the rename fail.
 
 A program that is killed between the write and the rename leaves the
 temporary file. Each save removes such files when they are more than an

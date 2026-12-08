@@ -1,6 +1,7 @@
 package capture
 
 import (
+	"slices"
 	"strconv"
 	"strings"
 	"unicode/utf8"
@@ -16,8 +17,8 @@ import (
 // its last draw went at the new width, and rline does the same.
 //
 // It reads printable text, a carriage return, a line feed, a backspace, and
-// the CSI sequences that move the cursor and erase. It leaves out colors and
-// every other sequence. Each character takes one column, so the bytes that
+// the CSI sequences that move the cursor, erase, and delete and insert
+// characters in a row. It leaves out colors and every other sequence. Each character takes one column, so the bytes that
 // it reads must hold no wide character.
 type Terminal struct {
 	// Truncate makes a change of size cut the rows at the new width, as
@@ -210,6 +211,21 @@ func (t *Terminal) csi(params string, final byte) {
 			if t.row < len(t.lines) {
 				t.lines[t.row] = reflowRow{}
 			}
+		}
+	case 'P':
+		// The characters after the ones deleted move left, as in xterm.
+		l := t.line()
+		if t.col < len(l.cells) {
+			l.cells = append(l.cells[:t.col], l.cells[min(t.col+arg(0, 1), len(l.cells)):]...)
+		}
+	case '@':
+		// Blanks go in at the cursor, and what goes past the last column
+		// is lost, as in xterm.
+		l := t.line()
+		if t.col < len(l.cells) {
+			n := min(arg(0, 1), t.cols-t.col)
+			l.cells = append(l.cells[:t.col], append(slices.Repeat([]rune{' '}, n), l.cells[t.col:]...)...)
+			l.cells = l.cells[:min(len(l.cells), t.cols)]
 		}
 	case 'J':
 		if arg(0, 0) == 0 {

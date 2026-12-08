@@ -365,6 +365,13 @@ func (b *Buffer) DecodeFromLocale() []byte {
 			out = append(out, b.buf[i])
 		case b.buf[i] == '\x1B':
 			// An escape sequence shows nothing, so drop it.
+		case b.buf[i] == 0xED && b.buf[i+1] == 0x80:
+			// The C decoder refused ED 80, which encodes U+D000 to
+			// U+D03F, and kept the byte ED alone. DecodeRune now reads
+			// the character (backlog item 182). This function is here
+			// only for the corpus of stringbuf.c, so it keeps the rule
+			// of the C.
+			out = append(out, 0xED)
 		default:
 			r, _ := DecodeRune(b.buf[i : i+ofs])
 			if c, ok := RawByte(r); ok {
@@ -649,8 +656,8 @@ func (enc Encoding) PrevOfs(s []byte, pos int) (int, int) {
 // (D156). The C counts the continuation bytes after any byte, so it took the
 // three bytes ED A0 80 of a UTF-16 surrogate half as one character, and the
 // byte 80 after x as part of the x. The rule is that of unicode/utf8, as
-// readline.Line reads the line, so ED 80 80 is U+D000 here, where the
-// decoder of keys and DecodeRune refuse it.
+// readline.Line reads the line, so ED 80 80 is U+D000 here, as it is in
+// DecodeRune and in the decoder of keys.
 func utf8Len(s []byte) int {
 	if _, n := utf8.DecodeRune(s); n > 1 {
 		return n
@@ -1318,10 +1325,14 @@ func ClusterEnd(s []byte, start, end int) int {
 // UTF-8 of more than one byte, the result is start.
 //
 // A cluster cannot be read backwards, so this goes back to a place that no
-// cluster crosses: an ASCII byte, which can start a cluster but never goes
-// on one, a byte that is not UTF-8, or the start of s. From there it steps
-// forward by character up to pos. The walk back could go to the start of s
-// every time and give the same answer, so its two stops only make it short.
+// cluster crosses, and steps forward by character from there up to pos.
+// The walk back stops at an ASCII byte, which can start a cluster but never
+// goes on one, at a byte that is not UTF-8, at the start of s, and between
+// two code points that clusterBreak says no cluster crosses. The walk back
+// could go to the start of s every time and give the same answer, so its
+// stops only make it short. The last stop keeps a step back over a long run
+// of characters outside ASCII, such as a word of CJK text, from reading the
+// run from its start each time (backlog item 181).
 func ClusterStart(s []byte, start, pos int) int {
 	if pos-start < 2 || !oneRune(s[start:pos]) {
 		return start
@@ -1330,6 +1341,9 @@ func ClusterStart(s []byte, start, pos int) int {
 	for from > 0 {
 		r, n := utf8.DecodeLastRune(s[:from])
 		if r == utf8.RuneError && n <= 1 {
+			break
+		}
+		if r >= utf8.RuneSelf && clusterBreak(s[:pos], from) {
 			break
 		}
 		from -= n
@@ -1345,6 +1359,40 @@ func ClusterStart(s []byte, start, pos int) int {
 		}
 		from = end
 	}
+}
+
+// Three code points that start the rules of UAX #29 that look back past the
+// code point before a boundary: an emoji and a joiner (GB11), a regional
+// indicator (GB12 and GB13), and a consonant of Devanagari and its virama
+// (GB9c). Before any other code point, the code point before it alone says
+// whether a cluster goes on.
+var (
+	afterJoiner    = []byte("😀‍")
+	afterIndicator = []byte("🇦")
+	afterLinker    = []byte("क्")
+)
+
+// clusterBreak reports whether no cluster goes on from the code point that
+// ends at s[at] to the code point that starts there, whatever comes before.
+// That holds when UAX #29 puts a boundary between the two, and the second
+// starts none of the rules that look back further. clusterBreak asks uax29
+// for both, and has no table of its own, so that it follows the version of
+// Unicode that uax29 follows. Both code points are UTF-8.
+func clusterBreak(s []byte, at int) bool {
+	_, n := utf8.DecodeLastRune(s[:at])
+	_, m := utf8.DecodeRune(s[at:])
+	if adv, _, _ := graphemes.SplitFunc(s[at-n:at+m], true); adv != n {
+		return false
+	}
+	b := s[at : at+m]
+	t := make([]byte, 0, len(afterJoiner)+len(afterIndicator)+len(afterLinker)+3*utf8.UTFMax)
+	for _, before := range [...][]byte{afterJoiner, afterIndicator, afterLinker} {
+		t = append(append(t[len(t):], before...), b...)
+		if adv, _, _ := graphemes.SplitFunc(t, true); adv != len(before) {
+			return false
+		}
+	}
+	return true
 }
 
 // oneRune reports whether s is exactly one code point of UTF-8.
@@ -1685,16 +1733,19 @@ func DecodeRune(s []byte) (rune, int) {
 
 // isLead3 reports whether c0 and c1 can start a three byte sequence.
 //
-// The rule refuses an overlong encoding and a UTF-16 surrogate half. It also
-// refuses the pair 0xED 0x80, which encodes U+D000 to U+D03F. Those are
-// ordinary characters, so the C decoder cannot read them. The port keeps that
-// behavior, because the recorded sessions come from the C build.
+// The rule refuses an overlong encoding and a UTF-16 surrogate half. The C
+// also refuses the pair 0xED 0x80, which encodes the ordinary characters
+// U+D000 to U+D03F, because its test for a surrogate half is one value too
+// wide. rline reads them, as bash 5.3 does, so that the decoder of keys
+// gives one key for each of them, and a numeric argument repeats the whole
+// character (backlog item 182). This departs from the corpus of common.c,
+// and TestPortMatchesC lists the two calls that differ.
 func isLead3(c0, c1 byte) bool {
 	switch {
 	case c0 == 0xE0:
 		return c1 >= 0xA0 && c1 <= 0xBF
 	case c0 == 0xED:
-		return c1 > 0x80 && c1 <= 0x9F
+		return c1 >= 0x80 && c1 <= 0x9F
 	case c0 >= 0xE1 && c0 <= 0xEF:
 		return IsCont(c1)
 	}

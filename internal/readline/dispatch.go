@@ -1,6 +1,7 @@
 package readline
 
 import (
+	"fmt"
 	"time"
 	"unicode"
 
@@ -17,7 +18,12 @@ type argument struct {
 	neg    bool
 	n      int
 	times4 bool // universal-argument started it, so n holds a power of four
-	quiet  bool // universal-argument ran last, and nothing is shown yet
+
+	// hidden says that a key that does not add to the argument came, while
+	// the rest of its key sequence waits, as the Esc of M-f does. readline's
+	// loop of the argument ended at that key, and the line shows the
+	// program's prompt again (D164).
+	hidden bool
 }
 
 // count returns the argument for a command, and whether one was given.
@@ -38,10 +44,20 @@ func (a argument) count() (int, bool) {
 }
 
 // shown reports whether readline shows the argument in place of the prompt.
-// It does not right after universal-argument, until a digit or a minus is
-// typed.
 func (a argument) shown() bool {
-	return a.active && !a.quiet
+	return a.active && !a.hidden
+}
+
+// prompt returns the prompt that readline shows for the argument.
+func (a argument) prompt() string {
+	n, _ := a.count()
+	return fmt.Sprintf("(arg: %d) ", n)
+}
+
+// adds reports whether the key c, typed while the argument is shown, adds to
+// it: a digit, or a minus after universal-argument and before any digit.
+func (a argument) adds(c key.Code) bool {
+	return c >= '0' && c <= '9' || c == '-' && a.times4 && !a.digits && !a.neg
 }
 
 // add puts the key c into the argument, and reports whether it was a digit
@@ -53,15 +69,62 @@ func (a *argument) add(c key.Code) bool {
 		if !a.digits {
 			a.n = 0
 		}
-		a.active, a.digits, a.quiet = true, true, false
+		a.active, a.digits, a.hidden = true, true, false
 		a.n = a.n*10 + int(c-'0')
 	case c == '-' && !a.digits:
-		a.quiet = false
-		a.active, a.neg = true, true
+		a.active, a.neg, a.hidden = true, true, false
 	default:
 		return false
 	}
 	return true
+}
+
+// SetArgSteps sets fn to get each prompt that readline's loop of a numeric
+// argument shows while a key runs, before the key is done. bash 5.3.20 drew
+// each of them on 2026-12-06 (D164). An M-digit or M-- shows the argument as
+// it stands before the digit or the minus goes in, which is "(arg: 1) " for
+// a new argument. A key that does not add to the argument ends the loop,
+// and fn gets "" for the program's prompt before that key runs. What the
+// key leaves is shown after it, as Prompt gives it.
+func (l *Line) SetArgSteps(fn func(prompt string)) { l.argSteps = fn }
+
+// showArg hands the prompt of the argument as it stands to the function of
+// SetArgSteps, as readline shows it when its loop of the argument starts.
+func (l *Line) showArg() {
+	a := l.arg
+	if !a.active {
+		a = argument{active: true}
+	}
+	if l.argSteps != nil {
+		l.argSteps(a.prompt())
+	}
+}
+
+// endArgLoop ends readline's loop of the argument at a key that does not add
+// to it. The argument waits for the command of the key, and the line shows
+// the program's prompt again before the key runs (D164).
+func (l *Line) endArgLoop() {
+	if !l.arg.shown() {
+		return
+	}
+	l.arg.hidden = true
+	if l.argSteps != nil {
+		l.argSteps("")
+	}
+}
+
+// EndArgAt ends readline's loop of a numeric argument at the key c, which
+// came and waits for the rest of its key sequence in the reader, as the Esc
+// of M-f waits for the f. readline reads the keys of a sequence one at a
+// time, and its loop of the argument ends at the first key that does not
+// add to the argument, before the rest of the sequence comes (D164). Key
+// ends the loop itself at any other key.
+func (l *Line) EndArgAt(c key.Code) {
+	if l.done || l.readNext != nil || l.viOp != nil || l.searching != nil || l.reading != nil ||
+		len(l.pending) > 0 || l.arg.adds(c) {
+		return
+	}
+	l.endArgLoop()
 }
 
 // Key reads one key and runs what it is bound to.
@@ -110,17 +173,21 @@ func (l *Line) Key(c key.Code) {
 		l.readKey(c)
 		return
 	}
+	// While a numeric argument is being typed, plain digits add to it, and
+	// after universal-argument a minus does too. Any other key ends
+	// readline's loop of the argument, and the line shows the program's
+	// prompt before the key runs (D164).
+	if l.arg.active && len(l.pending) == 0 {
+		if l.arg.adds(c) {
+			l.arg.add(c)
+			return
+		}
+		l.endArgLoop()
+	}
 	// The end of the input is Ctrl-D on an empty line. readline checks for it
 	// before the keymap, as the terminal's end of file character.
 	if len(l.pending) == 0 && c == key.CtrlD && len(l.buf) == 0 {
 		l.done, l.eof = true, true
-		return
-	}
-	// While a numeric argument is being typed, plain digits add to it, and
-	// after universal-argument a minus does too.
-	if l.arg.active && len(l.pending) == 0 &&
-		(c >= '0' && c <= '9' || c == '-' && l.arg.times4 && !l.arg.digits && !l.arg.neg) {
-		l.arg.add(c)
 		return
 	}
 	// vi's replace mode reads its keys from a keymap of its own, which an
@@ -220,7 +287,7 @@ func (l *Line) dispatch(c key.Code) {
 			name = "self-insert"
 		} else {
 			l.arg = argument{}
-			l.ding()
+			l.Ding()
 			return
 		}
 	}
@@ -278,6 +345,14 @@ func (l *Line) SeqWait(keys ...key.Code) time.Duration {
 // a numeric argument.
 func (l *Line) InSequence() bool {
 	return len(l.pending) > 0 || l.arg.active
+}
+
+// ShowsArg reports whether the line shows the prompt of a numeric argument,
+// as Prompt gives it, which is a step of the argument that bash draws also
+// while more keys wait (D164). A search or a prompt that reads text starts
+// only at a key that ends the loop of the argument, so neither shows then.
+func (l *Line) ShowsArg() bool {
+	return l.arg.shown()
 }
 
 // PendingWait reports whether the keys that are pending are bound on their
@@ -343,7 +418,7 @@ func (l *Line) runBound(seq []key.Code) {
 	switch {
 	case n == nil:
 		l.arg = argument{}
-		l.ding()
+		l.Ding()
 	case n.macro != nil:
 		l.runMacro(n)
 	default:
@@ -384,7 +459,7 @@ func (l *Line) run(name string, c key.Code) {
 	if cmd == nil && l.handler == nil {
 		// A command that this package does not have, and no program to ask.
 		l.arg = argument{}
-		l.ding()
+		l.Ding()
 		return
 	}
 	arg := l.arg
@@ -402,7 +477,7 @@ func (l *Line) run(name string, c key.Code) {
 	case cmd != nil:
 		cmd(l, l.call)
 	default:
-		l.ding()
+		l.Ding()
 	}
 	l.endCommand(name)
 	l.undo.end()

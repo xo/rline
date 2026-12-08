@@ -1261,8 +1261,9 @@ func TestAClusterIsOneCharacter(t *testing.T) {
 // ED A0 80 are the form of the UTF-16 surrogate half U+D800, which UTF-8
 // does not allow. 80 is a continuation byte with no lead byte, and E2 is a
 // lead byte that ASCII follows. ED 80 80 is U+D000, a character of UTF-8
-// of 2 columns, which the decoder of keys reads as three bytes, as the C
-// does.
+// of 2 columns, which the decoder of keys reads as one key, as bash 5.3.20
+// did on 2026-12-04 and 2026-12-06: M-3 and U+D000 put in U+D000 three
+// times (backlog item 182).
 //
 // bash 5.3.20, with readline 8.3, read each line with "read -e" under a
 // pseudo-terminal on this Linux host on 2026-12-04, in en_US.UTF-8 with no
@@ -1309,6 +1310,7 @@ func TestBytesThatAreNotUTF8TakeAColumnEach(t *testing.T) {
 		{"a lead byte before ASCII, Backspace", "x\xe2A", kBackspace + kBackspace, 3, "xZ"},
 		{"U+D000, typed", hangul, "", 6, hangul + "Z"},
 		{"U+D000, C-b", hangul, kCtrlB + kCtrlB, 3, "xZ\xed\x80\x80y"},
+		{"U+D000, M-3", "x", "\x1b3\xed\x80\x80", 9, "x\xed\x80\x80\xed\x80\x80\xed\x80\x80Z"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()

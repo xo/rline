@@ -337,7 +337,7 @@ type config struct {
 	completer   Completer
 	cont        func(string) bool
 
-	// hinter gives a hint at the end of the line (D157).
+	// hinter gives a hint that shows at the end of the line (D157, D163).
 	hinter Hinter
 
 	// rowPrompt gives the prompt of each row after a newline (D96).
@@ -858,9 +858,10 @@ func WithAutoTab(autoTab bool) Option {
 	return option("WithAutoTab", func(c *config) { c.autoTab = autoTab })
 }
 
-// WithHinter shows the hint that hinter gives after the cursor, in the style
-// rline-hint, when the cursor is at the end of the line and no completion
-// hint shows. At the end of the line, forward-char and end-of-line, which
+// WithHinter shows the hint that hinter gives at the end of the line, in the
+// style rline-hint, when no completion hint shows. The hint stays at the end
+// of the line while the cursor moves back into it, as fish leaves its
+// suggestion (D163). At the end of the line, forward-char and end-of-line, which
 // Right, C-f, End and C-e run, take all of the hint, and forward-word, which
 // M-f runs, takes one word of it, as in fish. Elsewhere the keys do what
 // they do. Hinter says when rline asks for a hint. A nil hinter shows none,
@@ -1855,6 +1856,8 @@ func (s *Session) SetHistoryFile(name string) {
 		return
 	}
 	s.env.history.name = name
+	// What the history knew of the old file says nothing of the new one.
+	s.env.history.fileInfo = nil
 }
 
 // History returns the entries, newest first.

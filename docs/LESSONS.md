@@ -244,6 +244,21 @@ the line with a run of bash 5.3. If a test needs a pause or a special input
 to pass, find out why before you write the reason in a comment. The reason
 can be the defect.
 
+## A claim that only one way of typing held
+
+Point 3 of what rline does in D164 said that rline wrote the bytes of bash
+in one row for each step of a numeric argument, also with the keys in one
+write. `TestOneRowDrawsEachStepOfAnArgument` sent the keys of each step in
+one write and paused between steps, so it held only that way. When the test
+also sent all the keys of a case in one write, six cases failed. An Esc
+after the argument ended the argument before the argument was drawn,
+because the decoder asks how long to wait after an Esc also when the next
+byte is there. A character after universal-argument drew nothing, because
+the command before the argument typed a character. bash had written the
+same bytes both ways. When a decision says that something holds also while
+keys wait, give the test the same keys both ways, in steps and in one
+write.
+
 ## The blind spot a recorded corpus has
 
 A corpus records what the C answered. So it cannot record anything the C has
@@ -1043,6 +1058,17 @@ be. And when a check is worth having on every system, make sure it compiles
 on every system, because a check that is absent is indistinguishable from a
 check that passed.
 
+A case that reaches the code only on a terminal that the test does not
+build. Backlog item 147 asked for a test of the check in `refresh` that
+draws nothing while the question before a list waits. The first case
+pasted the text and pressed Tab, so that the end of the active region
+would draw the line again over the question. It passed with the check
+taken out. The test terminal had no colors for the region, so rline drew
+no region, and its end asked for no draw. The case that reached the
+check sent the text and both Tabs in one write, so that the line was still
+waiting to be drawn when the question came. `tools/mutate.sh` showed the
+difference, and only it could have.
+
 ## Tests against a real terminal
 
 `internal/capture` drives a pseudo-terminal and compares bytes, and a
@@ -1302,3 +1328,47 @@ at a time, as a person types them, into bash in kitty, ghostty, wezterm,
 gnome-terminal and tmux on 2026-12-02. bash drew every row each time, and
 its screens were the same as rline's. So a screen that a test records from
 bash holds for the way the keys came in that test, and not for every way.
+
+### A log blessed at a size that the session did not ask for
+
+`resize-narrow` asks for 40 columns. On hail-win11 on 2026-12-05,
+`resizeWindow` changed the window of conhost in one step, and the backlog
+said that conhost came out at 40. The log was blessed. On 2026-12-06 a
+trace of each step showed a draw at 39 columns, and it was the draw in the
+blessed log. kitty at 40 columns draws the line in another way. Nothing
+compared the size with the one that was asked for, and a log at the wrong
+size still matched itself in each run.
+
+The new `resizeWindow` reads the size of the console after each change,
+and fails when it does not reach the size. Its first guess counted the
+frame of the window as cells, so it made 39 columns and then 40, and 103
+and then 100. rline drew the line at each size, so the log had a draw
+more than the blessed one. A guess from the client area of the window
+reaches the size in one step in conhost, and its draws are the same as
+those of kitty at 40 columns. The general form: a harness that sets a
+condition, such as a size, must read it back before a log made under it
+is blessed.
+
+### A log that one run blessed and the next did not match
+
+wezterm ran on hail-win11 for the first time on 2026-12-06. The first run
+with `-update` blessed 16 logs, and each picture was right. The next run
+without `-update` differed in 4 of the 16 sessions, each time at another
+key. SendKeys typed the text of a step at once, and wezterm sometimes gave
+two of the keys to the program together. rline draws nothing while keys
+wait (D67), so it drew once for the two, and the log lost a draw. conhost
+and Windows Terminal gave each key alone, so their logs never showed it.
+
+The same runs showed a draw at a width that no session asked for. The
+row of tabs and the padding of wezterm made the first guess of
+`resizeWindow` too large, so a resize to 40 columns went through a
+narrower width first, and rline drew the line there too. The final size
+was right, so the check that reads the size back passed.
+
+SendKeys now types one character at a time, with a pause after each, and
+wezterm runs with no row of tabs and no padding. After that, the 16 logs
+of wezterm-cmd were the same in three runs, and each was the same, byte
+for byte, as the log of conhost-cmd. The general form: a log is blessed
+after two runs that match it, and not after the run that wrote it. A
+resize that passes through another size leaves a draw of that size in the
+log, even when the last size is right.

@@ -128,6 +128,18 @@ func Press(key string) Step { return Step{Key: key} }
 // Resize returns a Step that resizes the window to cols by rows.
 func Resize(cols, rows int) Step { return Step{Cols: cols, Rows: rows} }
 
+// narrowest returns the fewest columns that a step of s resizes the window
+// to, or zero when no step of s resizes it.
+func (s Session) narrowest() int {
+	n := 0
+	for _, step := range s.Keys {
+		if step.Cols != 0 && step.Rows != 0 && (n == 0 || step.Cols < n) {
+			n = step.Cols
+		}
+	}
+	return n
+}
+
 // Default limits.
 const (
 	// DefaultQuiet is how long to leave the program alone before deciding it
@@ -559,8 +571,21 @@ var sessions = slices.Concat([]Session{
 	{
 		Name:  "wide-characters",
 		About: "Characters wider than one cell and a grapheme cluster, where the terminal's idea of width and the port's have to agree or the cursor lands in the wrong column.",
+		// The text is typed in five parts, and the harness waits for the
+		// program to go quiet after each one. On Windows, SendKeys types
+		// the text as key events, and rline draws nothing while keys wait
+		// (D67). So when the text was one step, the draws depended on how
+		// the keys came: in 11 of 12 runs on hail-win11, rline drew the
+		// line once more after 日本語, before the keys of the emoji came,
+		// and in one run it did not (backlog item 191). A wait at the end
+		// of each part makes a draw there in every run. On Linux each
+		// character comes alone, so the log is the same as with one step.
 		Keys: []Step{
-			Typing("-- 日本語 and 👨‍👩‍👧 end"),
+			Typing("-- "),
+			Typing("日本語"),
+			Typing(" and "),
+			Typing("👨‍👩‍👧"),
+			Typing(" end"),
 			Press("Home"),
 			Press("End"),
 			Press("BackSpace"),

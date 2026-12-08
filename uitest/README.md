@@ -111,7 +111,7 @@ The matrix is the one that D60 chose.
 | --- | --- |
 | Linux, X11 and Wayland | wezterm, ghostty, kitty, gnome-terminal (VTE), tmux |
 | macOS | wezterm, ghostty, iTerm2, Terminal.app, tmux |
-| Windows | conhost and Windows Terminal, each with cmd.exe and PowerShell, and wezterm |
+| Windows | conhost and Windows Terminal, each with cmd.exe and PowerShell, and wezterm with cmd.exe |
 
 `tmux` is in the matrix as a layer rather than a terminal: it sits between
 the emulator and the program, rewrites `TERM`, and intercepts keys. The
@@ -209,8 +209,8 @@ when the user is logged on runs in the session of that user.
    C:\Windows\System32\conhost.exe C:\Users\user\AppData\Local\Microsoft\WindowsApps\pwsh.exe -NoProfile -NonInteractive -WindowStyle Hidden -File C:\rline-uitest\run-task.ps1
    ```
 4. Start the task with `schtasks /run`. Nobody must use the desktop while
-   it runs. A run of every session in the four terminals took about 40
-   minutes on hail-win11.
+   it runs. A run of every session in the five terminals took about 70
+   minutes on hail-win11 on 2026-12-06.
 5. When `uitest.status` appears in the folder, it holds the exit status,
    and `uitest.out` holds what uitest printed. The logs and the pictures
    are in `uitest\out` in the folder, and a log blessed with `-update` is in
@@ -229,6 +229,41 @@ window with that title to close.
 GNU bash runs under `script(1)`, and Windows has none. So uitest skips each
 session of GNU bash there and says so. The session of rline in each pair
 still runs.
+
+The names of the terminals on Windows say the host and the shell:
+`conhost-cmd`, `conhost-powershell`, `wt-cmd`, `wt-powershell` and
+`wezterm-cmd`. wezterm on Windows is not named `wezterm`, so that a
+`-update` there does not write over the logs of wezterm on Linux and macOS.
+
+uitest starts `wezterm-gui.exe`, with a configuration file that it writes
+in the home of the run. The file gives the window the title
+`rline-uitest`, because wezterm otherwise names the window after the
+program in it. It makes wezterm draw with WebGpu, because the OpenGL of
+hail-win11 is too old for wezterm. It also removes the row of tabs and the
+padding, so that a resize reaches its size in one change. wezterm keeps a
+socket and a log in `.local\share\wezterm` in the profile of the user, and
+not in the home of the run. If that folder was not there before the run,
+remove it after the run.
+
+wezterm is not installed on hail-win11. winget installs it only for the
+whole machine, and its uninstaller leaves a semicolon at the end of the
+`Path` of the machine. The run on 2026-12-06 left that semicolon, and Ken
+chose to keep it.
+
+SendKeys types the text of a step one character at a time, with a pause of
+40 ms after each. When it typed the whole text at once, wezterm sometimes
+gave two keys to the program together, and rline drew once for the two.
+
+A resize of the window of Windows Terminal stops at 48 columns. On
+hail-win11 on 2026-12-06, a resize did not make the window narrower than
+480 pixels, though a window opened at 20 columns. So `resize-narrow`, which
+resizes to 40 columns, and `resize-multiline`, which resizes to 45, cannot
+reach their size in `wt-cmd` and `wt-powershell`. uitest skips each
+session that resizes to fewer columns than a resize of its terminal
+reaches, and says what went unchecked. `hscroll-rline` is skipped there
+for the same reason. Ken chose this on 2026-12-06. The sessions still run
+in conhost and wezterm, so nothing checks a resize under 48 columns in
+Windows Terminal.
 
 ## What differs between terminals, and is worth catching
 

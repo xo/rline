@@ -34,3 +34,15 @@ func (*outputMode) restore() {}
 func protectFile(string, fs.FileMode) error {
 	return nil
 }
+
+// openHistoryFile opens the history file name to read it. A file that is
+// open can be renamed over here, so os.Open is enough.
+func openHistoryFile(name string) (*os.File, error) {
+	return os.Open(name) //nolint:wrapcheck // the caller wraps it, as it wraps the error of openHistoryFile on Windows
+}
+
+// replaceFile renames the file from over the file to. A file that is open
+// can be renamed over here, so os.Rename is enough.
+func replaceFile(from, to string) error {
+	return os.Rename(from, to) //nolint:wrapcheck // writeFile wraps it, as it wraps the error of replaceFile on Windows
+}

@@ -44,24 +44,24 @@
 > �
 > �
 > �
-< \r\e[5C\e[90m-- 日本語 and 👨‍👩\e[39m\e[K\r\e[23C
+< \r\e[5C\e[90m-- 日本語 and 👨‍👩\e[39m\e[K\r\e[21C
 > �
 > �
 > �
-< \r\e[5C\e[90m-- 日本語 and 👨‍👩‍\e[39m\e[K\r\e[23C
+< \r\e[5C\e[90m-- 日本語 and 👨‍👩‍\e[39m\e[K\r\e[21C
 > �
 > �
 > �
 > �
-< \r\e[5C\e[90m-- 日本語 and 👨‍👩‍👧\e[39m\e[K\r\e[25C
+< \r\e[5C\e[90m-- 日本語 and 👨‍👩‍👧\e[39m\e[K\r\e[21C
 >  
-< \r\e[5C\e[90m-- 日本語 and 👨‍👩‍👧 \e[39m\e[K\r\e[26C
+< \r\e[5C\e[90m-- 日本語 and 👨‍👩‍👧 \e[39m\e[K\r\e[22C
 > e
-< \r\e[5C\e[90m-- 日本語 and 👨‍👩‍👧 e\e[39m\e[K\r\e[27C
+< \r\e[5C\e[90m-- 日本語 and 👨‍👩‍👧 e\e[39m\e[K\r\e[23C
 > n
-< \r\e[5C\e[90m-- 日本語 and 👨‍👩‍👧 en\e[39m\e[K\r\e[28C
+< \r\e[5C\e[90m-- 日本語 and 👨‍👩‍👧 en\e[39m\e[K\r\e[24C
 > d
-< \r\e[5C\e[90m-- 日本語 and 👨‍👩‍👧 end\e[39m\e[K\r\e[29C
+< \r\e[5C\e[90m-- 日本語 and 👨‍👩‍👧 end\e[39m\e[K\r\e[25C
 > \e
 > [
 > 1
@@ -71,6 +71,6 @@
 > [
 > 4
 > ~
-< \r\e[5C\e[90m-- 日本語 and 👨‍👩‍👧 end\e[39m\e[K\r\e[29C
+< \r\e[5C\e[90m-- 日本語 and 👨‍👩‍👧 end\e[39m\e[K\r\e[25C
 > \x7f
-< \r\e[5C\e[90m-- 日本語 and 👨‍👩‍👧 en\e[39m\e[K\r\e[28C
+< \r\e[5C\e[90m-- 日本語 and 👨‍👩‍👧 en\e[39m\e[K\r\e[24C

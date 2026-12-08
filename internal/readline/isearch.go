@@ -1,10 +1,10 @@
 package readline
 
 import (
-	"fmt"
 	"strings"
 	"unicode/utf8"
 
+	rtext "github.com/xo/rline/internal/text"
 	"github.com/xo/rline/key"
 )
 
@@ -38,7 +38,9 @@ type isearch struct {
 // program's prompt is shown.
 //
 // readline shows one while a numeric argument is typed as well, such as
-// "(arg: 3) ".
+// "(arg: 3) ". The prompt of a non-incremental search and of
+// execute-named-command goes after the program's prompt, as PromptFollows
+// says.
 func (l *Line) Prompt() string {
 	s := l.searching
 	if s == nil {
@@ -46,8 +48,7 @@ func (l *Line) Prompt() string {
 			return r.prompt
 		}
 		if l.arg.shown() {
-			n, _ := l.arg.count()
-			return fmt.Sprintf("(arg: %d) ", n)
+			return l.arg.prompt()
 		}
 		return ""
 	}
@@ -63,6 +64,16 @@ func (l *Line) Prompt() string {
 	sb.WriteString(s.query)
 	sb.WriteString("': ")
 	return sb.String()
+}
+
+// PromptFollows reports whether the prompt that Prompt gives goes after the
+// program's prompt, and not in its place. bash 5.3.20 wrote the prompt of a
+// non-incremental search, of vi's / and of execute-named-command after PS1
+// or PS2, without the mode string of show-mode-in-prompt, on 2026-12-03 and
+// 2026-12-06. vi's ? reads its text in the same way. The prompt of an
+// incremental search and of a numeric argument took the place of PS1.
+func (l *Line) PromptFollows() bool {
+	return l.searching == nil && l.reading != nil
 }
 
 // SearchString returns the text that the last incremental search looked for,
@@ -146,21 +157,29 @@ func (l *Line) searchSeq(seq []key.Code, timedOut bool) {
 		case !s.reverse && s.index != len(l.searchLine(s.pos)):
 			s.index++
 		default:
-			l.ding()
+			l.Ding()
 		}
 		l.runSearch()
 	case name == "backward-delete-char":
 		if s.query == "" {
-			l.ding()
+			l.Ding()
 		} else {
-			_, n := utf8.DecodeLastRuneInString(s.query)
-			if l.singleByte() {
-				n = 1
+			// Backspace takes the last character of the text, which is a
+			// grapheme cluster, as backward-delete-char takes it in the
+			// line (D158, backlog item 180). bash 5.3.20 took e and
+			// U+0301 in one step on 2026-12-06, and took the ZWJ family
+			// one wide code point at a time, as D158 says it steps over
+			// the family in the line.
+			n := 1
+			if !l.singleByte() {
+				_, n = utf8.DecodeLastRuneInString(s.query)
+				q := []byte(s.query)
+				n = len(q) - rtext.ClusterStart(q, len(q)-n, len(q))
 			}
 			s.query = s.query[:len(s.query)-n]
 		}
 		if s.query == "" {
-			l.ding()
+			l.Ding()
 		}
 		l.runSearch()
 	case len(seq) == 1 && c == key.CtrlW || name == "unix-word-rubout":
@@ -263,7 +282,7 @@ func (l *Line) runSearch() {
 				if s.pos < 0 {
 					s.pos = s.origPos
 				}
-				l.ding()
+				l.Ding()
 				return
 			}
 			line = l.searchLine(s.pos)

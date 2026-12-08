@@ -15,6 +15,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/xo/rline/ansi"
 	"github.com/xo/rline/internal/editor"
 	"github.com/xo/rline/internal/pin"
 	"github.com/xo/rline/internal/readline"
@@ -423,8 +424,9 @@ func newResizeEnv(t *testing.T) (*env, *editor.Editor, *bytes.Buffer, *resizable
 }
 
 // TestResizeReportsAChange checks that a resize is only acted on when the
-// width actually moved, since the redraw it causes is what makes a line
-// flicker.
+// width or the rows actually moved, since the redraw it causes is what makes
+// a line flicker. bash 5.3 draws the line again for a change of the rows
+// alone (backlog item 146).
 func TestResizeReportsAChange(t *testing.T) {
 	t.Parallel()
 	ev, e, sink, sz := newResizeEnv(t)
@@ -438,6 +440,13 @@ func TestResizeReportsAChange(t *testing.T) {
 	}
 	if sink.Len() != 0 {
 		t.Errorf("a resize to the same width wrote %q", sink.String())
+	}
+	sz.rows = 10
+	if !ev.resize(e) {
+		t.Error("a resize to new rows reported no change")
+	}
+	if sink.Len() == 0 {
+		t.Error("a resize to new rows drew nothing")
 	}
 	sz.cols = 40
 	if !ev.resize(e) {
@@ -519,6 +528,33 @@ func TestResizeKeepsThePosition(t *testing.T) {
 	}
 }
 
+// TestAResizeKeepsTheHintAtTheEnd checks a draw and a resize while the hint
+// of a hinter shows at the end of the line and the cursor is at its start:
+// the hint is drawn after the text and taken back out of the line after each
+// draw, so that the line is what was typed (D163).
+func TestAResizeKeepsTheHintAtTheEnd(t *testing.T) {
+	t.Parallel()
+	ev, e, sink, sz := newResizeEnv(t)
+	e.Input.Replace("sel")
+	e.Pos = 0
+	e.Hint.WriteString("ect a, b from t")
+	ev.suggested = true
+	ev.refresh(e)
+	if got := e.Input.String(); got != "sel" {
+		t.Fatalf("after a draw the line is %q, want %q", got, "sel")
+	}
+	sink.Reset()
+	sz.cols = 40
+	ev.resize(e)
+	if got := e.Input.String(); got != "sel" {
+		t.Errorf("after a resize the line is %q, want %q", got, "sel")
+	}
+	rows, row, col := screenSized(sink.String(), 40, 0, false)
+	if strings.TrimRight(rows[0], " ") != "> select a, b from t" || row != 0 || col != 2 {
+		t.Errorf("after a resize the screen shows %q with the cursor at %d,%d, want the hint and the cursor at 0,2\n%q", rows, row, col, sink.String())
+	}
+}
+
 // TestResizeWithContentBelowTheLine checks a resize while a completion menu or
 // a search is showing, which is when the rows below the line have to be
 // measured as well.
@@ -597,7 +633,8 @@ func feedHintWith(t *testing.T, keys string, hinter Hinter, opts feedOpts, delay
 // forward-char and end-of-line take all of it: Right, C-f, End and C-e.
 // forward-word takes one word of it, and the rest stays as a hint: M-f.
 // Elsewhere the keys do what they do. Enter takes none. Undo takes back
-// what a key took, as one change.
+// what a key took, as one change. A key that brings the cursor back to the
+// end of the line shows the hint again, so the next key takes it (D163).
 func TestTheKeysTakeTheHistoryHint(t *testing.T) {
 	t.Parallel()
 	const all = "select a, b from t"
@@ -621,7 +658,7 @@ func TestTheKeysTakeTheHistoryHint(t *testing.T) {
 		{"undo takes back the word", "sel" + kAltF + kUndo + kEnter, "sel", 3},
 		{"Right before the end moves", "sel" + kLeft + kRight + kEnter, "sel", 3},
 		{"End before the end moves", "sel" + kLeft + kEnd + kEnter, "sel", 3},
-		{"C-f after the cursor moved moves", "sel" + kLeft + kRight + kCtrlF + kEnter, "sel", 3},
+		{"C-f after the cursor came back to the end takes it", "sel" + kLeft + kRight + kCtrlF + kEnter, all, len(all)},
 		{"another key ends it", "sel" + kCtrlA + kCtrlE + kEnter, "sel", 3},
 		{"the newest entry that starts with the line", "e" + kEnd + kEnter, "echo one two", 12},
 		{"no entry starts with the line", "x" + kEnd + kEnter, "x", 1},
@@ -649,9 +686,11 @@ func TestUniversalArgumentKeepsTheHint(t *testing.T) {
 }
 
 // TestTheHistoryHintIsDrawnAtTheEnd checks when the hint of the history is
-// drawn: after a typed character, with the cursor at the end of the line,
-// and not after an edit in the middle of the line (D157). Each case looks at
-// the screen when the keys ran out, before any Enter.
+// drawn: after a typed character, at the end of the line (D157). A key that
+// is not typed and brings the cursor back to the end draws it too, a key
+// that moves the cursor back into the line leaves it on the screen, and so
+// does a character typed in the middle (D163). Each case looks at the screen
+// when the keys ran out, before any Enter.
 func TestTheHistoryHintIsDrawnAtTheEnd(t *testing.T) {
 	t.Parallel()
 	for _, tc := range []struct {
@@ -660,10 +699,12 @@ func TestTheHistoryHintIsDrawnAtTheEnd(t *testing.T) {
 		want       string
 	}{
 		{"at the end", "sel", HistoryHint, "> select a, b from t"},
-		{"after an edit in the middle", "sl" + kLeft + "e", HistoryHint, "> sel"},
-		{"after a key that is not typed", "sel" + kCtrlA + kCtrlE, HistoryHint, "> sel"},
+		{"after an edit in the middle", "sl" + kLeft + "e", HistoryHint, "> select a, b from t"},
+		{"after a key that is not typed", "sel" + kCtrlA + kCtrlE, HistoryHint, "> select a, b from t"},
+		{"after a key that leaves the cursor before the end", "sel" + kCtrlA, HistoryHint, "> select a, b from t"},
 		{"while the Esc of M-f waits", "sel" + kEsc + kPause, HistoryHint, "> select a, b from t"},
 		{"while a numeric argument waits", "sel" + kEsc + kPause + "2", HistoryHint, "(arg: 2) select a, b from t"},
+		{"while a numeric argument waits before the end", "sel" + kCtrlA + kEsc + kPause + "2", HistoryHint, "(arg: 2) select a, b from t"},
 		{"the rest after M-f", "sel" + kAltF, HistoryHint, "> select a, b from t"},
 		{"with no hinter", "sel", nil, "> sel"},
 	} {
@@ -675,9 +716,30 @@ func TestTheHistoryHintIsDrawnAtTheEnd(t *testing.T) {
 			}
 		})
 	}
+	// Each step of a numeric argument draws the hint at the end of the line
+	// too, while the cursor is at its start (D164).
+	if _, _, out := feedHint(t, "sel"+kCtrlA+kEsc+kPause+"2", HistoryHint, nil); !strings.Contains(out, "\r(arg: 1) select a, b from t") {
+		t.Errorf("the step (arg: 1) did not draw the hint at the end of the line\n%q", out)
+	}
 	// After an edit in the middle, End moves the cursor and takes nothing.
 	if got, cursor, _ := feedHint(t, "sl"+kLeft+"e"+kEnd+kEnter, HistoryHint, nil); got != "sel" || cursor != 3 {
 		t.Errorf("after an edit in the middle End gave %q at %d, want %q at 3", got, cursor, "sel")
+	}
+	// The cursor stays where it is while the hint shows at the end of the
+	// line. Right and C-f before the end move the cursor and take nothing,
+	// and at the end C-f takes the hint (D163).
+	_, _, out := feedHint(t, "sel"+kCtrlA+kRight, HistoryHint, nil)
+	if rows, row, col := screenSized(out, 80, 0, false); strings.TrimRight(rows[0], " ") != "> select a, b from t" || row != 0 || col != 3 {
+		t.Errorf("after C-a and Right the screen shows %q with the cursor at %d,%d, want the hint and the cursor at 0,3", rows, row, col)
+	}
+	for _, tc := range []struct{ keys, want string }{
+		{"sel" + kCtrlA + kRight + kEnter, "sel"},
+		{"sel" + kCtrlA + kCtrlF + kCtrlF + kEnter, "sel"},
+		{"sel" + kCtrlA + kCtrlF + kCtrlF + kCtrlF + kCtrlF + kEnter, "select a, b from t"},
+	} {
+		if got, _, _ := feedHint(t, tc.keys, HistoryHint, nil); got != tc.want {
+			t.Errorf("%q gave %q, want %q", tc.keys, got, tc.want)
+		}
 	}
 }
 
@@ -752,7 +814,8 @@ func TestACompletionHintComesBeforeTheHistoryHint(t *testing.T) {
 
 // TestAProgramGivesItsOwnHint checks WithHinter: the hinter of the program
 // gets the line and the history newest first, and can fall back on
-// HistoryHint (D157).
+// HistoryHint (D157). After End took the hint, the cursor is at the end of
+// the new line, and the hinter is asked about it (D163).
 func TestAProgramGivesItsOwnHint(t *testing.T) {
 	t.Parallel()
 	var lines []string
@@ -771,11 +834,233 @@ func TestAProgramGivesItsOwnHint(t *testing.T) {
 	if want := []string{"ls -l", "echo one two", "select a, b from t"}; !slices.Equal(seen, want) {
 		t.Errorf("the hinter saw the history %q, want %q, newest first", seen, want)
 	}
-	if !slices.Equal(lines, []string{"q"}) {
-		t.Errorf("the hinter was asked for %q, want only %q", lines, "q")
+	if want := []string{"q", "quit"}; !slices.Equal(lines, want) {
+		t.Errorf("the hinter was asked for %q, want %q", lines, want)
 	}
 	if got, _, _ := feedHint(t, "ec"+kEnd+kEnter, hinter, nil); got != "echo one two" {
 		t.Errorf("the hinter that falls back on HistoryHint gave %q, want %q", got, "echo one two")
+	}
+}
+
+// TestTheHintStaysAtTheEndInOneRow checks the hint of the history in the row
+// of horizontal-scroll-mode, after C-a takes the cursor back to the start
+// of the line: the hint stays at the end of the line, and the cursor is at
+// the start of the text (D163).
+func TestTheHintStaysAtTheEndInOneRow(t *testing.T) {
+	t.Parallel()
+	ev, sink := feedEnv(t, "sel"+kCtrlA, feedOpts{Inputrc: []string{"set horizontal-scroll-mode on"}})
+	ev.term.sz = fixedSize{cols: 40, rows: 24}
+	ev.term.updateDim()
+	ev.promptMarker = "$ "
+	ev.hinter = HistoryHint
+	for _, entry := range hintHistory {
+		ev.history.push(entry)
+	}
+	e := &editor.Editor{Opts: ev.opts, TermW: 40, CurRows: 1}
+	ev.runEditLoop(e)
+	ev.term.flush()
+	out := sink.String()
+	rows, row, col := screenSized(out, 40, 0, false)
+	if strings.TrimRight(rows[0], " ") != "$ select a, b from t" || row != 0 || col != 2 {
+		t.Errorf("the row shows %q with the cursor at %d,%d, want the hint and the cursor at 0,2\n%q", rows, row, col, out)
+	}
+}
+
+// TestTheHinterHintsAfterEveryEdit checks that the hinter gives its hint
+// after any key that changes the line or moves the cursor and leaves the
+// cursor at the end of the line, as fish shows its suggestion (D163):
+// Backspace, a kill, a walk of the history, C-e and Right. A key that moves
+// the cursor back into the line leaves the hint on the screen, and asks
+// nothing, and so do C-e and Right after it. A typed character in the middle
+// asks the hinter, and a deletion in the middle takes the hint away, as fish
+// 4.9.3 did on 2026-12-06. It gives none while the prompt of a search
+// shows. The completion hint
+// still comes only after a typed character (D46). Each case looks at the
+// screen when the keys ran out, before any Enter, and counts the times that
+// the hinter was asked.
+func TestTheHinterHintsAfterEveryEdit(t *testing.T) {
+	t.Parallel()
+	// mark gives the hint " #" for any line that is not empty, so that a
+	// line of the history gets a hint too.
+	mark := func(asked *int) Hinter {
+		return HinterFunc(func(line string, _ iter.Seq[string]) string {
+			*asked++
+			if line == "" {
+				return ""
+			}
+			return " #"
+		})
+	}
+	for _, tc := range []struct {
+		name, keys string
+		// history uses HistoryHint, and the hinter mark when false.
+		history bool
+		want    string
+		asked   int
+	}{
+		{"Backspace", "selx" + kBackspace, true, "> select a, b from t", 5},
+		{"a kill", "select a, b" + kCtrlW, true, "> select a, b from t", 12},
+		{"a walk of the history", kUp, false, "> ls -l #", 1},
+		{"a walk of the history and back", kUp + kUp + kDown, false, "> ls -l #", 3},
+		{"Backspace to an empty line", "s" + kBackspace, false, ">", 2},
+		{"C-e", "ab" + kCtrlA + kCtrlE, false, "> ab #", 2},
+		{"Right to the end", "ab" + kLeft + kRight, false, "> ab #", 2},
+		{"a move that ends before the end", "ab" + kLeft, false, "> ab #", 2},
+		{"a character typed in the middle", "ab" + kLeft + "x", false, "> axb #", 3},
+		{"a deletion in the middle", "abc" + kLeft + kBackspace, false, "> ac", 3},
+		{"C-e after a deletion in the middle", "abc" + kLeft + kBackspace + kCtrlE, false, "> ac #", 4},
+		{"an incremental search", "ab" + "\x12" + "ls", false, "(reverse-i-search)`ls': ls -l", 2},
+		{"Backspace in a non-incremental search", "ab" + "\x1bp" + "lx" + kBackspace, false, "> :l", 2},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			asked := 0
+			hinter := mark(&asked)
+			if tc.history {
+				hinter = HinterFunc(func(line string, history iter.Seq[string]) string {
+					asked++
+					return HistoryHint.Hint(line, history)
+				})
+			}
+			_, _, out := feedHint(t, tc.keys, hinter, nil)
+			if got := strings.TrimRight(screenOf(out, 80)[0], " "); got != tc.want {
+				t.Errorf("the screen shows %q, want %q", got, tc.want)
+			}
+			if asked != tc.asked {
+				t.Errorf("the hinter was asked %d times, want %d", asked, tc.asked)
+			}
+		})
+	}
+	// After Backspace, Right takes the hint of the history and not a
+	// completion hint, which comes only after a typed character. A wait of
+	// WithHintDelay holds back the hint after Backspace, as it holds it back
+	// after a typed character.
+	for _, tc := range []struct {
+		name, keys string
+		delay      time.Duration
+		want       string
+	}{
+		{"Right after Backspace", "selx" + kBackspace + kRight + kEnter, 0, "select a, b from t"},
+		{"End before the wait", "selx" + kBackspace + kEnd + kEnter, time.Hour, "sel"},
+		{"End after the wait", "selx" + kBackspace + kPause + kEnd + kEnter, time.Hour, "select a, b from t"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			opts := feedOpts{Completer: manyWords("selection"), Hints: true}
+			if got, _, _ := feedHintWith(t, tc.keys, HistoryHint, opts, tc.delay); got != tc.want {
+				t.Errorf("the line is %q, want %q", got, tc.want)
+			}
+		})
+	}
+}
+
+// TestAHistoryHintOfSeveralLinesIsDrawnInItsRows checks how the hint of an
+// entry of several lines is drawn (backlog item 185). The hint goes into
+// the line after the cursor while the line is drawn, in the style
+// rline-hint, and comes back out after it (D157). So on a terminal that
+// draws rows, each line of the entry after the first goes on a row of its
+// own below the line, after the prompt of a row after the first, as a
+// newline of the line does (D96). In one row, with horizontal-scroll-mode,
+// the hint goes in the row after the cursor, and its newline shows as ^J, as
+// readline shows a newline in one row (D126). The cursor stays after the
+// typed text in both, and C-e takes the whole entry. A dumb terminal shows
+// no hint, so C-e takes nothing there.
+func TestAHistoryHintOfSeveralLinesIsDrawnInItsRows(t *testing.T) {
+	t.Parallel()
+	const entry = "select a,\nb from t"
+	// sgr matches an escape sequence of color. The style rline-hint is
+	// ansi-darkgray, which is ESC [ 90 m in 16 colors.
+	const (
+		sgr      = `\x1b\[[0-9;]*m`
+		darkgray = "\x1b[90m"
+	)
+	for _, tc := range []struct {
+		name     string
+		inputrc  []string
+		want     []string
+		row, col int
+		// styled are the parts of the hint that are written in its style
+		// when sel is typed.
+		styled []string
+	}{
+		{"on a terminal that draws rows", nil, []string{"> select a,", "| b from t"}, 0, 5, []string{"ect a,", "b from t"}},
+		// The row is written as it changes, so a column of the hint that
+		// a typed character did not change is not written again. The
+		// columns of the row are checked in place of the bytes.
+		{"in one row", []string{"set horizontal-scroll-mode on"}, []string{"> select a,^Jb from t"}, 0, 5, nil},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			ev, sink := feedEnv(t, "", feedOpts{Inputrc: tc.inputrc})
+			ev.term.color = true
+			ev.term.palette = ansi.PaletteANSI16
+			for _, st := range defaultStyles {
+				ev.bb.styleDef(st[0], st[1])
+			}
+			ev.hinter = HistoryHint
+			ev.history.push(entry)
+			ev.promptMarker, ev.cpromptMarker = "> ", "| "
+			var out string
+			var oneRow bool
+			var cells []dumbCell
+			src := &snapKeys{feedKeys: &feedKeys{keys: "sel"}}
+			src.snap = func() {
+				ev.term.flush()
+				out = sink.String()
+				oneRow, cells = ev.oneRow, slices.Clone(ev.dumbShown.row)
+			}
+			isUTF8, cLocale := ev.keys.isUTF8, ev.keys.cLocale
+			ev.keys = newDecoder(src)
+			ev.keys.isUTF8, ev.keys.cLocale = isUTF8, cLocale
+			ev.editLine("")
+			if !src.snapped {
+				t.Fatal("the line ended before the keys ran out")
+			}
+			rows, row, col := screenSized(regexp.MustCompile(sgr).ReplaceAllString(out, ""), 80, 0, false)
+			for i := range rows {
+				rows[i] = strings.TrimRight(rows[i], " ")
+			}
+			if !slices.Equal(rows, tc.want) || row != tc.row || col != tc.col {
+				t.Errorf("the screen shows %q with the cursor at %d,%d, want %q at %d,%d\nrline wrote %q",
+					rows, row, col, tc.want, tc.row, tc.col, out)
+			}
+			for _, part := range tc.styled {
+				if !strings.Contains(out, darkgray+part) {
+					t.Errorf("%q is not written in the style of the hint in %q", part, out)
+				}
+			}
+			if oneRow != (tc.inputrc != nil) {
+				t.Fatalf("the line is drawn in one row: %v, want %v", oneRow, tc.inputrc != nil)
+			}
+			hint := ev.bb.style("rline-hint")
+			for i, cell := range cells {
+				// The prompt and sel take the first 5 columns.
+				if styled := cell.attr == hint; styled != (i >= 5) {
+					t.Errorf("column %d, %q, is in the style of the hint: %v, want %v", i, cell.text, styled, i >= 5)
+				}
+			}
+		})
+	}
+	// A dumb terminal shows no hint (D119), so C-e takes none there.
+	for _, tc := range []struct {
+		name    string
+		inputrc []string
+		dumb    bool
+		want    string
+	}{
+		{"on a terminal that draws rows", nil, false, entry},
+		{"in one row", []string{"set horizontal-scroll-mode on"}, false, entry},
+		{"on a dumb terminal", nil, true, "sel"},
+	} {
+		ev, _ := feedEnv(t, "sel"+kCtrlE+kEnter, feedOpts{Inputrc: tc.inputrc})
+		if tc.dumb {
+			ev.setDumb()
+		}
+		ev.hinter = HistoryHint
+		ev.history.push(entry)
+		if got, _, _ := ev.editLine("> "); got != tc.want {
+			t.Errorf("%s, C-e gave the line %q, want %q", tc.name, got, tc.want)
+		}
 	}
 }
 

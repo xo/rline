@@ -142,6 +142,10 @@ type Line struct {
 	cmd     command
 	call    call
 
+	// argSteps gets each prompt that the loop of a numeric argument shows
+	// before a key is done (D164).
+	argSteps func(prompt string)
+
 	// regionActive says the region between the mark and the cursor is
 	// active, and drawn so (D107). regionKept says the command that runs
 	// keeps it active, which every other command ends.
@@ -320,11 +324,8 @@ func (l *Line) EOF() bool { return l.eof }
 // do what it was asked.
 func (l *Line) Bells() int { return l.bell }
 
-// ding records that a command could do nothing, as readline rings the bell.
-func (l *Line) ding() { l.bell++ }
-
-// Ding rings the bell, as a command does when it can do nothing.
-func (l *Line) Ding() { l.ding() }
+// Ding records that a command could do nothing, as readline rings the bell.
+func (l *Line) Ding() { l.bell++ }
 
 // Insert puts text into the line at the cursor and moves the cursor to its
 // end. It is one change that undo takes back out, as the text that bash's

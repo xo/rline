@@ -178,9 +178,11 @@ p, err := rline.New(
 ```
 
 `WithHistoryHint(true)` shows the rest of the newest history entry that
-starts with the line, in grey after the cursor, as fish does. It shows when
-the cursor is at the end of the line and no completion hint shows. There,
-Right, C-f, End and C-e take all of it, and M-f takes one word. A program can
+starts with the line, in grey at the end of the line, as fish does. It shows
+when no completion hint shows, and it stays while the cursor moves back into
+the line. With the cursor at the end of the line, Right, C-f, End and C-e take
+all of it, and M-f takes one word. Before the end, these keys only move the
+cursor. A program can
 give its own hints with `WithHinter`, and fall back on `rline.HistoryHint`:
 
 ```go

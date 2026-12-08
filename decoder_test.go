@@ -847,7 +847,7 @@ func FuzzEscapeDecoder(f *testing.F) {
 			t.Skip()
 		}
 		if bytes.Contains(in, []byte("\x1b\x1b\x1b")) || escAndBroken(utf8, in) || etermStart(in) ||
-			zeroAndBroken(utf8, in) || focusOrLock(in) {
+			zeroAndBroken(utf8, in) || focusOrLock(in) || hangulED80(utf8, in) {
 			// isoclineKeys cannot turn rline's answer into the C's for these.
 			// Three escapes and a sequence are an Escape key and alt with
 			// the sequence here, and alt with Escape and loose bytes in the
@@ -921,6 +921,17 @@ func zeroAndBroken(isUTF8 bool, in []byte) bool {
 		return false
 	}
 	return slices.ContainsFunc(in, func(b byte) bool { return b >= utf8.RuneSelf })
+}
+
+// hangulED80 reports whether UTF-8 input holds the bytes ED 80. With a
+// continuation byte after them, they are a character from U+D000 to
+// U+D03F. The C refuses ED 80 and gives a key for each byte. rline gives one
+// key for the character, as bash 5.3 does (backlog item 182), and
+// TestDecoderReadsUD000 holds it. The C also takes a byte after ED 80 that is
+// not a continuation byte in its own way, so the input as a whole is left
+// out.
+func hangulED80(isUTF8 bool, in []byte) bool {
+	return isUTF8 && bytes.Contains(in, []byte{0xED, 0x80})
 }
 
 // etermStart reports whether the input holds ESC ? or ESC o. The C reads
@@ -1259,6 +1270,32 @@ func TestDecoderKeepsAZeroByteAfterABrokenCharacter(t *testing.T) {
 	got := goDecode(true, []byte("\xf5\x000"))
 	if len(got) != 3 || got[1] != key.Space|key.ModCtrl || got[2] != '0' {
 		t.Errorf("f5 00 30 decoded to %s, want a key for f5, ctrl+space and 0", showCodes(got))
+	}
+}
+
+// TestDecoderReadsUD000 checks that the decoder of keys reads each
+// character from U+D000 to U+D03F as one key, as it reads any other
+// character of UTF-8 (backlog item 182). The C refuses the bytes ED 80 that
+// start them, and gave a key for each of the three bytes. bash 5.3.20 took
+// U+D000 as one character under a pseudo-terminal on this Linux host on
+// 2026-12-04 and 2026-12-06, so M-3 and U+D000 put in U+D000 three times.
+// The surrogate half ED A0 80 is still three keys, one for each byte, as
+// UTF-8 does not allow it.
+func TestDecoderReadsUD000(t *testing.T) {
+	t.Parallel()
+	for _, tc := range []struct {
+		in   string
+		want []key.Code
+	}{
+		{"\xed\x80\x80", []key.Code{0xD000}},
+		{"\xed\x80\xbfa", []key.Code{0xD03F, 'a'}},
+		{"\xed\x81\x80", []key.Code{0xD040}},
+		{"\xed\x80a", []key.Code{key.Code(text.RawRune(0xED)), key.Code(text.RawRune(0x80)), 'a'}},
+		{"\xed\xa0\x80", []key.Code{key.Code(text.RawRune(0xED)), key.Code(text.RawRune(0xA0)), key.Code(text.RawRune(0x80))}},
+	} {
+		if got := goDecode(true, []byte(tc.in)); !slices.Equal(got, tc.want) {
+			t.Errorf("%+q decoded to %s, want %s", tc.in, showCodes(got), showCodes(tc.want))
+		}
 	}
 }
 

@@ -16,6 +16,7 @@ import (
 	"fmt"
 	"io/fs"
 	"os"
+	"path/filepath"
 	"runtime"
 	"sync"
 	"sync/atomic"
@@ -822,6 +823,49 @@ func protectFile(name string, mode fs.FileMode) error {
 		windows.DACL_SECURITY_INFORMATION|windows.PROTECTED_DACL_SECURITY_INFORMATION, nil, nil, dacl, nil)
 	if err != nil {
 		return fmt.Errorf("setting the access control list of %s: %w", name, err)
+	}
+	return nil
+}
+
+// openHistoryFile opens the history file name to read it, with
+// FILE_SHARE_DELETE, which os.Open does not give. Without it, another
+// Session cannot rename its new file over the file while this one reads
+// it, and its write fails with "Access is denied" (backlog item 198). The
+// reader keeps the file that it opened, as on Unix. replaceFile is the
+// other half.
+func openHistoryFile(name string) (*os.File, error) {
+	p, err := windows.UTF16PtrFromString(name)
+	if err != nil {
+		return nil, &fs.PathError{Op: "open", Path: name, Err: err}
+	}
+	h, err := windows.CreateFile(p, windows.GENERIC_READ,
+		windows.FILE_SHARE_READ|windows.FILE_SHARE_WRITE|windows.FILE_SHARE_DELETE, nil,
+		windows.OPEN_EXISTING, windows.FILE_ATTRIBUTE_NORMAL, 0)
+	if err != nil {
+		// CreateFile gives a bare Errno. The error is an *fs.PathError, as
+		// os.Open gives, so that errors.Is finds fs.ErrNotExist in it.
+		return nil, &fs.PathError{Op: "open", Path: name, Err: err}
+	}
+	return os.NewFile(uintptr(h), name), nil
+}
+
+// replaceFile renames the file from over the file to, in the same folder,
+// with the POSIX semantics of Windows. os.Rename calls MoveFileEx, which
+// fails with "Access is denied" when to is open, even when it was opened
+// with FILE_SHARE_DELETE. The Rename of os.Root asks for POSIX semantics,
+// and calls the plain rename when the file system has none, such as FAT.
+// With them, a file that openHistoryFile opened can be renamed over, as on
+// Unix (backlog item 198).
+func replaceFile(from, to string) error {
+	dir := filepath.Dir(to)
+	root, err := os.OpenRoot(dir)
+	if err != nil {
+		return fmt.Errorf("opening the folder: %w", err)
+	}
+	// The folder was only read, so its close can say nothing that matters.
+	defer func() { _ = root.Close() }()
+	if err := root.Rename(filepath.Base(from), filepath.Base(to)); err != nil {
+		return fmt.Errorf("renaming in %s: %w", dir, err)
 	}
 	return nil
 }

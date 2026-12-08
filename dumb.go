@@ -33,8 +33,10 @@ type dumbCell struct {
 	text string
 
 	// attr is how the column is shown, and region says that it is in the
-	// active region (D107). Both are zero on a dumb terminal, which shows no
-	// color.
+	// active region (D107). attr is zero on a dumb terminal, which shows no
+	// color. region is set there too, so that the columns of the region are
+	// written again when it starts and ends, as bash writes them (backlog
+	// item 199).
 	attr   ansi.Attr
 	region bool
 }
@@ -201,6 +203,7 @@ func (ev *env) dumbCells(e *editor.Editor, width int, attrs []ansi.Attr, start i
 	promptText := e.PromptText + ev.promptMarker
 	if start > 0 && !ev.ownPrompt {
 		promptText, _ = ev.rowPromptOf(e, text.RowCol{Row: 1, RowStart: start})
+		promptText += ev.promptAfter
 	}
 	promptParts(ev.modeString+promptText, func(part string, shown bool) {
 		switch {
@@ -226,7 +229,7 @@ func (ev *env) dumbCells(e *editor.Editor, width int, attrs []ansi.Attr, start i
 			if at < len(attrs) {
 				cell.attr = attrs[at]
 			}
-			cell.region = !ev.dumb && at >= ev.region.start && at < ev.region.end
+			cell.region = at >= ev.region.start && at < ev.region.end
 			return cell
 		}
 	}
@@ -342,7 +345,7 @@ func (ev *env) drawRow(e *editor.Editor, start int) {
 	if !ev.dumb {
 		attrs, extra = ev.rowAttrs(e)
 		defer func() {
-			e.Input.DeleteAt(e.Pos, e.Hint.Len())
+			ev.hintOut(e)
 			e.Attrs.Clear()
 			e.AttrsExtra.Clear()
 		}()
@@ -405,18 +408,15 @@ func (ev *env) drawRow(e *editor.Editor, start int) {
 
 // rowAttrs returns the attribute of each byte of the line as the row shows
 // it with horizontal-scroll-mode, and what shows below the row, or nil. It
-// puts the hint into the line after the cursor, in the style rline-hint, as
-// refresh does, and the caller takes it out again (D126).
+// puts the hint into the line, in the style rline-hint, as refresh does, and
+// the caller takes it out again (D126).
 func (ev *env) rowAttrs(e *editor.Editor) ([]ansi.Attr, *text.Buffer) {
 	runHighlight(ev.bb, e.Input.String(), &e.Attrs, ev.highlighter, &ev.highlighted)
 	if ev.braceMatching {
 		highlightMatchBraces(e.Input.String(), &e.Attrs, e.Pos, ev.opts.MatchPairs,
 			ev.bb.style("rline-bracematch"), ev.bb.style("rline-error"))
 	}
-	if e.Hint.Len() > 0 {
-		e.Attrs.InsertAt(e.Pos, e.Hint.Len(), ev.bb.style("rline-hint"))
-		e.Input.InsertAt(e.Hint.String(), e.Pos)
-	}
+	ev.hintIn(e)
 	var extra *text.Buffer
 	if e.Extra.Length() > 0 {
 		extra = &text.Buffer{}
@@ -618,9 +618,12 @@ func (ev *env) resizeDumb(e *editor.Editor) {
 }
 
 // setDumb readies the session for a dumb terminal (D119). It shows no color,
-// so no escape sequence is written. Bracketed paste mode is off, as readline
-// turns enable-bracketed-paste off there, and an inputrc file can still turn
-// it on. What rline draws below the line or in it, which needs the cursor to
+// so no escape sequence is written. Bracketed paste mode and the active
+// region are off, as readline turns enable-bracketed-paste and
+// enable-active-region off there, and an inputrc file can still turn them
+// on. bash 5.3.20 showed both off in bind -v with TERM=dumb on 2026-12-06,
+// and a search of the history then put the cursor at the start of the line
+// that it found (backlog item 196). What rline draws below the line or in it, which needs the cursor to
 // move up or right, is off: hints, the inline help and isocline's
 // completion menu. Brace matching and the highlighter show nothing, because
 // the draw shows no color.
@@ -631,6 +634,7 @@ func (ev *env) setDumb() {
 		ev.termVars = map[string]any{}
 	}
 	ev.termVars["enable-bracketed-paste"] = false
+	ev.termVars["enable-active-region"] = false
 	ev.hints = false
 	ev.inlineHelp = false
 	ev.completionMenu = false
