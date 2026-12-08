@@ -86,6 +86,11 @@ func (s fileSizer) size() (int, int, bool) {
 // canLock says that this system has a lock.
 const canLock = true
 
+// sameFile reports whether a and b describe the same file, as os.SameFile
+// does. It is beside the lock and not in history.go because TinyGo has no
+// os.SameFile for js, which takes no lock (lock_none.go).
+func sameFile(a, b fs.FileInfo) bool { return os.SameFile(a, b) }
+
 // lockFile takes the lock of flock on the file path, and waits up to wait
 // for it, in turn with the other waiters (D161). lockInTurn says how. A lock
 // of flock belongs to the open file, so two Sessions of one process lock

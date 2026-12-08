@@ -701,6 +701,11 @@ func (s fileSizer) size() (int, int, bool) {
 // canLock says that this system has a lock.
 const canLock = true
 
+// sameFile reports whether a and b describe the same file, as os.SameFile
+// does. It is beside the lock and not in history.go because TinyGo has no
+// os.SameFile for js, which takes no lock (lock_none.go).
+func sameFile(a, b fs.FileInfo) bool { return os.SameFile(a, b) }
+
 // lockFile takes the lock of LockFileEx on the first byte of the file path,
 // made with mode when it is not there, and waits up to wait for it (D161).
 // It returns the function that lets the lock go. The lock belongs to the

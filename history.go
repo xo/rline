@@ -499,7 +499,7 @@ func (h *history) fileUnchanged() bool {
 		return false
 	}
 	fi, err := os.Stat(h.name)
-	return err == nil && os.SameFile(fi, h.fileInfo) && fi.Size() == h.fileInfo.Size() &&
+	return err == nil && sameFile(fi, h.fileInfo) && fi.Size() == h.fileInfo.Size() &&
 		fi.ModTime().Equal(h.fileInfo.ModTime())
 }
 
@@ -511,11 +511,11 @@ func (h *history) noteFile(count int) {
 		h.fileInfo = nil
 		return
 	}
-	// On Windows, os.Stat leaves out which file it read, and SameFile
+	// On Windows, os.Stat leaves out which file it read, and os.SameFile
 	// opens the file by its name to find out at the first compare. So the
 	// compare is made now, while the name is still this file. Otherwise a
 	// later compare would read the file that is there then.
-	_ = os.SameFile(fi, fi)
+	_ = sameFile(fi, fi)
 	h.fileCount, h.fileInfo = count, fi
 }
 
