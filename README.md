@@ -456,13 +456,20 @@ running the same checks, and the full suite, the linter and `go vet` for all
 three targets pass on each. The race detector runs clean on Linux and macOS.
 
 On Windows the editor works in `cmd.exe`, Windows PowerShell 5.1 and pwsh,
-under the classic console host. Everything passes there except the recorded
-sessions, which do not exist yet. Recording one needs a pseudo console, which
-Windows creates with `CreatePseudoConsole`, and that part is not written.
-Instead, a person drove the editor by hand from a real console: typing, syntax
-highlighting, backspace, statements over three and four rows, the completion
-menu, the arrow keys within and between rows, the password read, and leaving.
-Those runs found no fault.
+under the classic console host. The full suite passes there. A Windows
+console does not pass on the bytes that a program writes, so a session
+recorded on Windows is the screen of the console after each step, and not
+the bytes (D135). The sessions of the C demo are recorded that way in
+`internal/capture/testdata/windows/`. `TestExampleMatchesTheC` records the
+same sessions from `_examples/isocline` and compares each screen with the
+screen of the C. It runs when `-example` names the program, and it passed on
+Windows 11. `uitest` also drives the editor in conhost and Windows Terminal,
+each with `cmd.exe` and PowerShell, and in wezterm (see
+[uitest/README.md](uitest/README.md)). Before any of that, a person drove the
+editor by hand from a real console: typing, syntax highlighting, backspace,
+statements over three and four rows, the completion menu, the arrow keys
+within and between rows, the password read, and leaving. Those runs found no
+fault.
 
 In a web page, where GOOS=js has no terminal, a program gives `rline` one
 with `WithTerminal`: a reader of the keys, a writer for the screen, and the
@@ -495,7 +502,7 @@ needs Windows 10 or later.
 
 FreeBSD 15.1, NetBSD 11.0 and OmniOS r151058 pass the whole suite, built from
 source on the machine with the Go each one ships. None of them can record
-sessions, so that one test fails there as it does on Windows.
+sessions, so that one test fails there.
 
 OpenBSD, Dragonfly and Solaris compile and are not tested. They take the same
 terminal code as their measured relatives, with their own ioctl numbers.
