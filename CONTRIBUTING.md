@@ -116,7 +116,11 @@ CI runs the same check in `.github/workflows/test.yml`.
 A corpus in `testdata/` is made by a C probe in `tools/`, and it is never
 edited by hand. To make it again, run `go test -update` in the package that
 reads it. `go test ./internal/capture -update` records the sessions, on
-Linux or macOS.
+Linux or macOS. If you record on another machine, such as a Mac or a
+virtual machine, `isocline/` must be on that machine with its `.git`
+folder, as "What you need" says. Clone it there with git, or copy it
+together with `.git`. "What differs on macOS" in
+[docs/PLATFORMS.md](docs/PLATFORMS.md) gives the steps for a Mac.
 
 Before you trust a new test, break the code on purpose with
 `tools/mutate.sh` and make sure that the test fails.

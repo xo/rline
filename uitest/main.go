@@ -11,6 +11,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"slices"
 	"sort"
 	"strings"
 	"time"
@@ -118,13 +119,7 @@ func run(progDir, termName, sessName, outDir string, update, keep, visible, vide
 
 	var failed []string
 	for _, t := range chosen {
-		for _, s := range sessions {
-			if sessName != "" && s.Name != sessName {
-				continue
-			}
-			if s.Terminal != "" && s.Terminal != t.Name {
-				continue
-			}
+		for _, s := range sessionsFor(t, sessName, sessions) {
 			fmt.Printf("== %s / %s\n", t.Name, s.Name)
 			// GNU bash runs under script(1), and Windows has none. The
 			// session of rline in the pair still runs.
@@ -134,7 +129,7 @@ func run(progDir, termName, sessName, outDir string, update, keep, visible, vide
 					continue
 				}
 			}
-			if n := s.narrowest(); n != 0 && n < t.MinResizeCols {
+			if n := s.narrowest(fitsOnOpen); n != 0 && n < t.MinResizeCols {
 				fmt.Printf("   skipped, so nothing was checked at %d columns: a resize of the window of %s stops at %d columns\n", n, t.Engine, t.MinResizeCols)
 				continue
 			}
@@ -159,6 +154,32 @@ func run(progDir, termName, sessName, outDir string, update, keep, visible, vide
 		return fmt.Errorf("%d run(s) failed: %s", len(failed), strings.Join(failed, ", "))
 	}
 	return nil
+}
+
+// sessionsFor returns the sessions of all that a run of the terminal t runs.
+// sessName is the session that -session names, or "" when it names none.
+//
+// A session that names a terminal runs only in that terminal. A terminal
+// that a session names runs only the sessions that name it, unless -session
+// names another. gnome-terminal-latin1 is such a terminal: the other
+// sessions have no blessed log for it, so each of them failed there with
+// "no blessed log yet" (backlog item 200).
+func sessionsFor(t Terminal, sessName string, all []Session) []Session {
+	named := slices.ContainsFunc(all, func(s Session) bool { return s.Terminal == t.Name })
+	var out []Session
+	for _, s := range all {
+		if sessName != "" && s.Name != sessName {
+			continue
+		}
+		if s.Terminal != "" && s.Terminal != t.Name {
+			continue
+		}
+		if sessName == "" && named && s.Terminal != t.Name {
+			continue
+		}
+		out = append(out, s)
+	}
+	return out
 }
 
 // result is what one run produced.
@@ -300,6 +321,9 @@ func runOne(bins programs, t Terminal, s Session, outDir string, keep bool) (res
 	// uitest ran in, so the SQL example kept its history file in the root
 	// of the repository, and the next run read it back.
 	var argv []string
+	// gate is the file that the shell of the terminal waits for before it
+	// starts the program, or "" when it waits for nothing. See fitOpened.
+	gate := ""
 	if t.Launch != nil {
 		// The shell of the terminal sets the title, the directory and the
 		// whole environment of the program, because Windows has no
@@ -315,9 +339,10 @@ func runOne(bins programs, t Terminal, s Session, outDir string, keep bool) (res
 		}
 	} else {
 		cmdline := append(append([]string{"env"}, env...), prog...)
-		inner := []string{"/bin/sh", "-c",
-			fmt.Sprintf("printf '\033]0;%s\007'; cd %s && exec %s", appID, shellJoinWords([]string{home}), shellJoinWords(cmdline))}
-		argv = t.Args(cols, rows, inner)
+		if fitsOnOpen {
+			gate = filepath.Join(home, "start")
+		}
+		argv = t.Args(cols, rows, []string{"/bin/sh", "-c", innerScript(home, gate, cmdline)})
 	}
 	cmd := exec.Command(argv[0], argv[1:]...)
 	// Copied rather than appended to. current.env is shared by every run,
@@ -363,6 +388,17 @@ func runOne(bins programs, t Terminal, s Session, outDir string, keep bool) (res
 			t.Stop()
 		}
 	}()
+
+	// The window gets the size of the session before the program starts,
+	// so that the program draws at that size from its first byte.
+	if gate != "" {
+		if err := fitOpened(cols, rows); err != nil {
+			return res, err
+		}
+		if err := os.WriteFile(gate, nil, 0o644); err != nil {
+			return res, fmt.Errorf("starting the program: %w", err)
+		}
+	}
 
 	// The log file is the readiness signal and the quiescence signal both.
 	// The demo writes its prompt through rline, which logs every byte it
@@ -415,10 +451,17 @@ func runOne(bins programs, t Terminal, s Session, outDir string, keep bool) (res
 		_ = screenshot(t, filepath.Join(steps, fmt.Sprintf("%02d-%s.png", i+1, stepName(step))))
 	}
 
+	// The screen as text is an extra, and the run goes on without it. But a
+	// run that wrote no .grid file must say why: on hail-win11 on
+	// 2026-12-06, wezterm wrote none, and nothing said so (backlog item 204).
 	if t.GetText != nil {
-		if text, err := t.GetText(); err == nil {
+		text, err := t.GetText()
+		if err == nil {
 			res.gridPath = filepath.Join(dir, s.Name+".grid")
-			_ = os.WriteFile(res.gridPath, []byte(text), 0o644)
+			err = os.WriteFile(res.gridPath, []byte(text), 0o644)
+		}
+		if err != nil {
+			fmt.Printf("   no .grid file: %s\n", gridError(err))
 		}
 	}
 	if err := screenshot(t, res.shotPath); err != nil {
@@ -457,6 +500,19 @@ func sendStep(s Step) error {
 		return typeText(s.Text)
 	}
 	return nil
+}
+
+// innerScript returns the script of /bin/sh that sets the title of the
+// window, goes to home and runs cmdline there. When gate is not "", the
+// script first waits until the file gate exists, so that the harness can
+// give the window its size before the program starts (backlog item 211).
+func innerScript(home, gate string, cmdline []string) string {
+	wait := ""
+	if gate != "" {
+		wait = fmt.Sprintf("until [ -e %s ]; do sleep 0.05; done; ", shellJoinWords([]string{gate}))
+	}
+	return fmt.Sprintf("printf '\033]0;%s\007'; %scd %s && exec %s",
+		appID, wait, shellJoinWords([]string{home}), shellJoinWords(cmdline))
 }
 
 // waitForFirstByte waits for the program to write anything at all.
@@ -509,6 +565,19 @@ func terminalSaid(path string) string {
 	}
 	first, _, _ := strings.Cut(strings.TrimSpace(string(b)), "\n")
 	return first
+}
+
+// gridError says why a terminal gave no screen as text. When the command
+// that asks for it fails, its exit status alone does not say why, so the
+// first line that the command wrote to its standard error is added.
+func gridError(err error) string {
+	var ee *exec.ExitError
+	if errors.As(err, &ee) {
+		if first, _, _ := strings.Cut(strings.TrimSpace(string(ee.Stderr)), "\n"); first != "" {
+			return fmt.Sprintf("%v: %s", err, first)
+		}
+	}
+	return err.Error()
 }
 
 // stepName is a short label for a step, for a file name a person can read.

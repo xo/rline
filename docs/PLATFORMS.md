@@ -198,6 +198,14 @@ other system. The C draws a return symbol on macOS. So macOS replays the
 redraws and the menus that are recorded on Linux, in `testdata/default/`.
 Only Linux records them. On macOS, the CI job runs those replays.
 
+To record a corpus on a Mac, `isocline/` must be on the Mac with its `.git`
+folder. Clone it there with git at the commit in
+`internal/pin/isocline.commit`, as "What you need" in
+[CONTRIBUTING.md](../CONTRIBUTING.md) says. hail-macos can reach GitHub for
+this. You can also copy `isocline/` to the Mac together with its `.git`
+folder. A build script that builds from a copy without `.git` writes no
+commit beside its program, and `-update` then refuses the program (D160).
+
 ## Dumb terminals
 
 rline decides how to edit from `TERM`, as bash 5.3 decides on Linux (D119):

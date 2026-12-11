@@ -1243,6 +1243,19 @@ it sets the delay to 1.5 s, and waits `hintSettle`, 2.5 s, after each step.
 The general form: when a harness cannot make its own timing exact, it turns
 off what the timing can set off, in each test that is not about it.
 
+The sessions about hints still typed a word in one step, and waited only at
+the end of it. On 2026-12-06 a run of `hints-multiline` in ghostty drew the
+hint "ere" after "wh", in the middle of the step that typed "whe", and the
+blessed log had no such draw (backlog item 201). Only a wait of the hint
+delay, 1.5 s, with no key draws a hint, so a key of that step most likely
+came that late. Nobody measured the gap. Since
+2026-12-09 that session types one character to a step, and waits
+`hintSettle` after each. `hints` and `hints-arrows` do the same since the
+same day (backlog item 206). A hint is then drawn after every character that
+has one, in every run, and the log holds each of those draws. In a test
+about a timer, every gap between two inputs is either too short for the
+timer in every run or long enough for it in every run.
+
 ### The program goes on writing after the terminal closes
 
 The harness closed the terminal after the last step, and then read the log.

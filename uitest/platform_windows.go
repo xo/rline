@@ -675,8 +675,21 @@ func weztermSetup(home string) ([]string, error) {
 // --no-auto-start keeps the client from starting a mux server of its own
 // when it finds no window. On Linux such a server ran the login shell of
 // the person and stayed until the run ended.
+//
+// The client finds the window by its socket, which wezterm keeps in
+// .local\share\wezterm in the profile of the user, and not in the home of
+// the run. On hail-win11 on 2026-12-06, the client looked for the socket of
+// a mux server in that folder, found none, and wrote no screen, because
+// nothing named the socket of the window (backlog item 204). So the newest
+// socket of a window is named, as on Linux.
 func weztermGetText() (string, error) {
-	out, err := exec.Command("wezterm.exe", "cli", "--no-auto-start", "get-text", "--escapes").Output()
+	cmd := exec.Command("wezterm.exe", "cli", "--no-auto-start", "get-text", "--escapes")
+	if profile, err := os.UserHomeDir(); err == nil {
+		if sock := weztermSocket(filepath.Join(profile, ".local", "share", "wezterm")); sock != "" {
+			cmd.Env = append(os.Environ(), "WEZTERM_UNIX_SOCKET="+sock)
+		}
+	}
+	out, err := cmd.Output()
 	return string(out), err
 }
 
@@ -707,3 +720,10 @@ func pwshOut(script string) (string, error) {
 // setFontSize is accepted and ignored: the terminals here take their font
 // from their own settings rather than from a command line.
 func setFontSize(int) {}
+
+// fitsOnOpen is false: runOne does not resize the window after it opens
+// here, and the program starts at once. Only Linux does (backlog item 211).
+const fitsOnOpen = false
+
+// fitOpened is never called here, because fitsOnOpen is false.
+func fitOpened(int, int) error { return nil }

@@ -34,3 +34,8 @@ func typeText(string) error             { return errNoDesktop }
 func typeKey(string) error              { return errNoDesktop }
 func resizeWindow(int, int) error       { return errNoDesktop }
 func screenshot(Terminal, string) error { return errNoDesktop }
+
+// fitsOnOpen is false: runOne does not resize a window after it opens.
+const fitsOnOpen = false
+
+func fitOpened(int, int) error { return errNoDesktop }

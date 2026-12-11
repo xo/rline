@@ -225,7 +225,8 @@ func typeKey(name string) error {
 //
 // Terminal.app and iTerm2 take the size in characters, which is what is
 // wanted. The others are resized in pixels, by measuring the window and
-// scaling it, the same way the Linux side does.
+// scaling it. Unlike Linux and Windows, nothing reads the size back, so a
+// window with padding or a row of tabs can miss the size (backlog item 210).
 func resizeWindow(cols, rows int) error {
 	switch frontApp {
 	case "Terminal":
@@ -324,3 +325,10 @@ func runTool(name string, args ...string) error {
 // setFontSize is accepted and ignored: the terminals here take their font
 // from their own settings rather than from a command line.
 func setFontSize(int) {}
+
+// fitsOnOpen is false: runOne does not resize the window after it opens
+// here, and the program starts at once. Only Linux does (backlog item 211).
+const fitsOnOpen = false
+
+// fitOpened is never called here, because fitsOnOpen is false.
+func fitOpened(int, int) error { return nil }

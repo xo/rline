@@ -3,6 +3,7 @@ package main
 import (
 	"slices"
 	"time"
+	"unicode/utf8"
 )
 
 // A Session is a scripted run: what to type, in order, and how long to let
@@ -77,7 +78,8 @@ type Session struct {
 	Cols, Rows int
 
 	// Terminal, when set, runs the session only in the terminal of that
-	// name.
+	// name. That terminal then runs only the sessions that name it, unless
+	// -session names another. See sessionsFor.
 	Terminal string
 }
 
@@ -128,10 +130,27 @@ func Press(key string) Step { return Step{Key: key} }
 // Resize returns a Step that resizes the window to cols by rows.
 func Resize(cols, rows int) Step { return Step{Cols: cols, Rows: rows} }
 
+// oneByOne returns a Step for each character of text, which types the
+// character and waits hintSettle. Between the keys of one step nothing
+// waits, so a key that comes late can draw a hint that the log of another
+// run does not have. A step of one character has no such gap.
+func oneByOne(text string) []Step {
+	steps := make([]Step, 0, utf8.RuneCountInString(text))
+	for _, r := range text {
+		steps = append(steps, Step{Text: string(r), Wait: hintSettle})
+	}
+	return steps
+}
+
 // narrowest returns the fewest columns that a step of s resizes the window
-// to, or zero when no step of s resizes it.
-func (s Session) narrowest() int {
+// to, or zero when no step of s resizes it. When opening is true, the
+// window is also resized to the size of s after it opens, as on Linux
+// (backlog item 211), so that size counts too.
+func (s Session) narrowest(opening bool) int {
 	n := 0
+	if opening && s.Cols != 0 && s.Rows != 0 {
+		n = s.Cols
+	}
 	for _, step := range s.Keys {
 		if step.Cols != 0 && step.Rows != 0 && (n == 0 || step.Cols < n) {
 			n = step.Cols
@@ -469,54 +488,68 @@ var sessions = slices.Concat([]Session{
 		About: "The hint that appears on its own after a pause, without Tab. It is drawn after hintDelay of no typing, so this session waits longer than that and then types through it.",
 		Hints: true,
 		Quiet: hintSettle,
-		Keys: []Step{
-			// Longer than hintDelay, so the hint has time to be drawn. A
-			// shorter wait here would pass while testing nothing, which is
-			// the failure this whole repository keeps finding, so the wait
-			// is deliberate rather than inherited.
-			Step{Text: "whe", Wait: hintSettle},
-			// Typing on leaves the hint behind and redraws from the cursor:
-			// what is on screen has to be the typed text and not the hint
-			// that was covering that column a moment ago.
-			Step{Text: "n", Wait: hintSettle},
-			// Backspacing back to the prefix does not bring the hint again,
-			// because only a typed character brings a hint.
-			Step{Key: "BackSpace", Wait: hintSettle},
-			// And a space ends the word, so there is nothing left to hint.
-			Step{Text: " ", Wait: hintSettle},
-		},
+		Keys: slices.Concat(
+			// Each step waits longer than hintDelay, so the hint has time to
+			// be drawn. A shorter wait here would pass while testing nothing,
+			// which is the failure this whole repository keeps finding, so
+			// the wait is deliberate rather than inherited. The word is typed
+			// one character to a step, as in hints-multiline, so w, wh and
+			// whe each draw the hint of where (backlog item 206).
+			oneByOne("whe"),
+			[]Step{
+				// Typing on leaves the hint behind and redraws from the
+				// cursor: what is on screen has to be the typed text and not
+				// the hint that was covering that column a moment ago.
+				Step{Text: "n", Wait: hintSettle},
+				// Backspacing back to the prefix does not bring the hint
+				// again, because only a typed character brings a hint.
+				Step{Key: "BackSpace", Wait: hintSettle},
+				// And a space ends the word, so there is nothing left to
+				// hint.
+				Step{Text: " ", Wait: hintSettle},
+			},
+		),
 	},
 	{
 		Name:  "hints-arrows",
 		About: "A hint against left and right movement on one line. The hint has to go when the cursor moves, and it does not come back when the cursor steps out of the word again, because only a typed character brings a hint.",
 		Hints: true,
 		Quiet: hintSettle,
-		Keys: []Step{
+		// The text is typed one character to a step, as in hints-multiline,
+		// so that a key that comes late cannot draw a hint in the middle of
+		// a step (backlog item 206). sel and sele draw the hint of select,
+		// and fr and fro the hint of from. s, se and f fit more than one
+		// word, and draw none.
+		Keys: slices.Concat(
 			// A prefix with a hint waiting on it.
-			Step{Text: "sele", Wait: hintSettle},
-			// Left puts the cursor inside the word. A key that moves takes
-			// the hint away, so it must not stay in a column the cursor no
-			// longer owns. The example's completer also offers nothing while
-			// the cursor is on a word byte, because completing there would
-			// give "seleect".
-			Step{Key: "Left", Wait: hintSettle},
-			Step{Key: "Left", Wait: hintSettle},
-			// Back out to the end. Only a typed character brings a hint, so
-			// none is drawn here, and Right moves, because no hint is shown
-			// for it to take.
-			Step{Key: "Right", Wait: hintSettle},
-			Step{Key: "Right", Wait: hintSettle},
-			// Home and End move in one step rather than two, and draw no
-			// hint either.
-			Step{Key: "Home", Wait: hintSettle},
-			Step{Key: "End", Wait: hintSettle},
+			oneByOne("sele"),
+			[]Step{
+				// Left puts the cursor inside the word. A key that moves
+				// takes the hint away, so it must not stay in a column the
+				// cursor no longer owns. The example's completer also offers
+				// nothing while the cursor is on a word byte, because
+				// completing there would give "seleect".
+				Step{Key: "Left", Wait: hintSettle},
+				Step{Key: "Left", Wait: hintSettle},
+				// Back out to the end. Only a typed character brings a hint,
+				// so none is drawn here, and Right moves, because no hint is
+				// shown for it to take.
+				Step{Key: "Right", Wait: hintSettle},
+				Step{Key: "Right", Wait: hintSettle},
+				// Home and End move in one step rather than two, and draw no
+				// hint either.
+				Step{Key: "Home", Wait: hintSettle},
+				Step{Key: "End", Wait: hintSettle},
+			},
 			// A second word, so the line has one hinted word and one behind
 			// it: what is drawn has to be about the word the cursor is in.
-			// Home takes its hint away, and End does not bring it back.
-			Step{Text: " fro", Wait: hintSettle},
-			Step{Key: "Home", Wait: hintSettle},
-			Step{Key: "End", Wait: hintSettle},
-		},
+			oneByOne(" fro"),
+			[]Step{
+				// Home takes its hint away, and End does not bring it back.
+				Step{Key: "Home", Wait: hintSettle},
+				Step{Key: "End", Wait: hintSettle},
+			},
+		),
 	},
 	{
 		Name:  "hints-multiline",
@@ -532,41 +565,55 @@ var sessions = slices.Concat([]Session{
 		//
 		// Only a typed character brings a hint. A key that moves the cursor
 		// takes the hint away and brings none.
-		Keys: []Step{
+		//
+		// The text is typed one character to a step, and each step waits
+		// hintSettle. So a hint is drawn after each character that has one,
+		// such as the l of sel, and not only after the last one of a word.
+		// When a step typed a whole word, a key that came more than
+		// hintDelay after the key before it drew the hint in the middle of
+		// the word. On 2026-12-06 a run in ghostty drew the hint "ere" after
+		// wh, and the blessed log had no such draw (backlog item 201).
+		Keys: slices.Concat(
 			// First row, ending on a word that has a hint.
-			Step{Text: "select name whe", Wait: hintSettle},
-			// Enter continues rather than submits: no semicolon yet. It
-			// does not take the hint, so this row ends as "whe".
-			Press("Return"),
+			oneByOne("select name whe"),
+			[]Step{
+				// Enter continues rather than submits: no semicolon yet. It
+				// does not take the hint, so this row ends as "whe".
+				Press("Return"),
+			},
 			// Second row, also ending on a word that has a hint.
-			Step{Text: "fro", Wait: hintSettle},
-			// To the start of fro, which takes the hint away, and over the
-			// newline to the end of the first row.
-			Step{Key: "ctrl+Left", Wait: hintSettle},
-			Step{Key: "Left", Wait: hintSettle},
-			// A character typed there brings a hint on the first row, which
-			// is not the last one, and Right takes it: the row becomes
-			// "select name where".
-			Step{Text: "r", Wait: hintSettle},
-			Step{Key: "Right", Wait: hintSettle},
-			// End goes to the end of the statement, after fro.
-			Step{Key: "End", Wait: hintSettle},
-			// A third row, so there is one above and one below the cursor
-			// when it moves again.
-			Press("Return"),
-			Step{Text: "whe", Wait: hintSettle},
-			// Up to the end of the second row, and then of the first, a
-			// word and a newline at a time. The hint goes with the first
-			// key.
-			Step{Key: "ctrl+Left", Wait: hintSettle},
-			Step{Key: "Left", Wait: hintSettle},
-			Step{Key: "ctrl+Left", Wait: hintSettle},
-			Step{Key: "Left", Wait: hintSettle},
-			// Down to the end of fro on the second row, and then of whe on
-			// the third.
-			Step{Key: "ctrl+Right", Wait: hintSettle},
-			Step{Key: "ctrl+Right", Wait: hintSettle},
-		},
+			oneByOne("fro"),
+			[]Step{
+				// To the start of fro, which takes the hint away, and over
+				// the newline to the end of the first row.
+				Step{Key: "ctrl+Left", Wait: hintSettle},
+				Step{Key: "Left", Wait: hintSettle},
+				// A character typed there brings a hint on the first row,
+				// which is not the last one, and Right takes it: the row
+				// becomes "select name where".
+				Step{Text: "r", Wait: hintSettle},
+				Step{Key: "Right", Wait: hintSettle},
+				// End goes to the end of the statement, after fro.
+				Step{Key: "End", Wait: hintSettle},
+				// A third row, so there is one above and one below the
+				// cursor when it moves again.
+				Press("Return"),
+			},
+			oneByOne("whe"),
+			[]Step{
+				// Up to the end of the second row, and then of the first, a
+				// word and a newline at a time. The hint goes with the first
+				// key.
+				Step{Key: "ctrl+Left", Wait: hintSettle},
+				Step{Key: "Left", Wait: hintSettle},
+				Step{Key: "ctrl+Left", Wait: hintSettle},
+				Step{Key: "Left", Wait: hintSettle},
+				// Down to the end of fro on the second row, and then of whe
+				// on the third.
+				Step{Key: "ctrl+Right", Wait: hintSettle},
+				Step{Key: "ctrl+Right", Wait: hintSettle},
+			},
+		),
 	},
 	{
 		Name:  "wide-characters",

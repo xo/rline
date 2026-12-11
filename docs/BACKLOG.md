@@ -29,50 +29,6 @@ about on the same day.
 
 ## Tests that are missing
 
-20. The example banner sets no background color, so a byte check of it
-    cannot show a color that bleeds to the end of a row. It needs one line
-    with a background left open, and a person to look. From: "What the
-    banner does not watch" in [LESSONS.md](LESSONS.md).
-    The SQL example now has the command `\color`, which prints a row with
-    a background left open. The `uitest` session `background` types it
-    three times on a terminal of 8 rows, so that the screen scrolls. It ran
-    again on 2026-12-06 in kitty, ghostty, wezterm, gnome-terminal, tmux and
-    foot, and the blue stopped at the end of the text in each. The pictures
-    and a README.txt are in
-    /tmp/claude-1000/s/827775984247/scratchpad/uitest/20/.
-    The item waits for Ken to look at them.
-
-## Found while completion moved to readline
-
-65. Put the README GIF on the `assets` branch. The GIF was made again with
-    `contrib/make-demo-gif.sh` on 2026-12-06. The `readme` session now types
-    a shorter statement, so the line that the example prints when the
-    statement runs takes 79 columns and does not wrap. The GIF is at
-    /tmp/claude-1000/s/827775984247/scratchpad/rline.gif,
-    and three frames of it are beside it: rline-start.png, rline-menu.png
-    and rline-end.png. The same GIF is at `uitest/out/rline.gif`, which
-    is the file that the steps in the header of the script copy. The item
-    waits for Ken to look at the GIF and put it on the `assets` branch, as
-    the header of the script says.
-    From: the release of v0.2.0, and Ken's recording on 2026-10-30.
-
-## Found while the screen model learned to scroll
-
-123. bash 5.3 leaves rows of a line taller than the terminal wrong on the
-    screen when the cursor moves off the rows that the screen shows: after
-    C-a or M-b, rows that hold text stayed empty, and a row of the prompt
-    showed one row too high. rline draws those rows as the line is.
-    `TestAPromptTallerThanTheTerminal` marks each such screen. Check them
-    in real terminal emulators with `uitest`. From: item 105.
-    The sessions `tall-text-*` and `tall-prompt-*` of `uitest` ran again on
-    2026-12-06 in kitty, ghostty, wezterm, gnome-terminal, tmux and foot,
-    with the keys of two cases of that test, typed one at a time. bash
-    drew every row in each terminal, and rline's screens were the same as
-    bash's at every step. ghostty opened 16 columns wide and gnome-terminal
-    about 32, not 20. The pictures and a README.txt are in
-    /tmp/claude-1000/s/827775984247/scratchpad/uitest/123/.
-    The item waits for Ken to look at them.
-
 ## Found while the consumer contract layer was built
 
 
@@ -80,48 +36,6 @@ about on the same day.
 
 These came from hail's request of 2026-11-30, and from the runs of bash
 5.3.20 under a pseudo-terminal that D119, D120 and D121 rest on.
-
-## Found while horizontal-scroll-mode was built
-
-137. Check D126 in real terminal emulators with `uitest`: the row as it
-    scrolls, isocline's menu below the row, and a resize. Only a
-    pseudo-terminal and the screen model of the tests checked it. From:
-    D126.
-    The sessions `hscroll-rline` and `hscroll-bash` of `uitest` ran again
-    on 2026-12-06 in kitty, ghostty, wezterm, gnome-terminal, tmux and foot.
-    The row scrolled as bash's did, and isocline's menu opened below the
-    row and went away with Esc. After the resize to 24 columns the row
-    starts at another column than bash's, as D132 says. gnome-terminal does
-    not get narrower than about 34 columns. ghostty opened at 29 columns
-    and 7 rows and changed its size after the programs started, so there
-    the rows of rline and bash show other parts of the line. The pictures
-    and a README.txt are in
-    /tmp/claude-1000/s/827775984247/scratchpad/uitest/137/.
-    `hscroll-rline` ran in wezterm on hail-win11 on 2026-12-06, where
-    GNU bash cannot run. wezterm there reflows the row of 26 characters
-    when the window goes to 24 columns, and its last 2 characters, " co",
-    stay on the row below the line that rline draws. wezterm on Linux
-    keeps the start of the old row above it instead. The pictures are in
-    /tmp/claude-1000/s/827775984247/scratchpad/win60/.
-    The item waits for Ken to look at them.
-
-## Found while the question and Ctrl-C came to follow bash
-
-These came from the runs of bash 5.3.20 that D134 rests on.
-
-140. Check D134 in real terminal emulators with `uitest`: the question on a
-    row of its own, and Ctrl-C on a line taller than the terminal, which
-    leaves an empty row below the screen as bash does. Only a
-    pseudo-terminal and the screen model of the tests checked it. From:
-    D134.
-    The sessions `tall-interrupt-*` and `question-*` of `uitest` ran again
-    on 2026-12-06 in kitty, ghostty, wezterm, gnome-terminal, tmux and foot,
-    against GNU bash 5.3.20 in the same terminal. In each, the question
-    was on a row of its own with the cursor after it, y, n and Ctrl-C drew
-    as in bash, and Ctrl-C on a line of 8 rows left one empty row before
-    the next prompt, as in bash. The pictures and a README.txt are in
-    /tmp/claude-1000/s/827775984247/scratchpad/uitest/140/.
-    The item waits for Ken to look at them.
 
 ## Found while a resize came into the recorded sessions
 
@@ -175,11 +89,12 @@ These came from backlog item 74 and D151, on 2026-12-03, and from D155, on
 
 These come from D160 on 2026-12-05.
 
-187. hail-macos has a copy of `isocline/` without `.git`, so `-update`
-     there now refuses every program built from it. Before the next
-     recording on macOS, clone isocline there with git and check out the
-     pinned commit, as [CONTRIBUTING.md](../CONTRIBUTING.md) says, or copy
-     `isocline/` with its `.git`. Ask hail first. From: D160.
+187. hail-macos still has a copy of `isocline/` without `.git`, so
+     `-update` there refuses every program built from it. The steps that
+     prevent this are in "What differs on macOS" in
+     [PLATFORMS.md](PLATFORMS.md). The next recording on hail-macos fixes
+     the copy when it follows those steps. Ask hail before you use the VM.
+     From: D160.
 
 ## Found while uitest ran on Windows
 
@@ -215,40 +130,56 @@ every session of `wezterm-cmd`, and winget uninstalled it.
      `resize-narrow` and `resize-multiline` could run there. Ken chose to
      skip them on 2026-12-06, and this is recorded in case he wants to
      look again. From: item 193.
-204. `weztermGetText` on Windows writes no `.grid` file. On hail-win11 the
-     client of `wezterm.exe cli --no-auto-start get-text` tried to connect
-     to the socket of a mux server, `.local\share\wezterm\sock` in the
-     profile of the user, and found none, because nothing told it the
-     socket of the window. wezterm keeps that socket as `gui-sock-<pid>`
-     in the same folder. On Linux, `weztermGetText` names the newest such
-     socket in `WEZTERM_UNIX_SOCKET`, and Windows could do the same.
-     From: item 194.
 
 ## Found while the uitest pictures were made again
 
-These came from backlog items 20, 123, 137 and 140, on 2026-12-06.
+These came from backlog items 20, 123, 137 and 140, on 2026-12-06 and
+2026-12-09. Ken looked at the pictures of the four items on 2026-12-09,
+found no fault in them, and the four items were closed. Item 205 came
+from the run of 2026-12-09: in tmux, `hscroll-rline` kept the start of
+its old row after a resize, and `hscroll-bash` did not. It was measured
+that day. The banner of the SQL example puts rline's row 4 rows lower
+than bash's, and tmux pushes another row into its history when it
+splits the row. bash with 4 rows printed first leaves the same row, so
+it is no fault. Ken closed it on 2026-12-09. The measurements are in
+`uitest/out/review/205/`. Items 210 and 212 came from item 208 on
+2026-12-09, when the resize of uitest on Linux learned to read the size
+back. The runs and the diffs of that day are in `uitest/out/review/208/`.
 
-200. `go run ./uitest -terminal gnome-terminal-latin1` runs every session,
-     and not only `latin1-rline` and `latin1-bash`. No log is blessed for
-     that terminal, so on 2026-12-06 each of the 16 sessions that are not
-     `Watch` failed with "no blessed log yet". Only `-session` keeps a run
-     to the two sessions, as the command in `uitest/README.md` does. The
-     terminal could run only the sessions that name it.
-     From: items 20, 123, 137 and 140.
+210. On macOS, `resizeWindow` in `uitest/platform_darwin.go` resizes
+     every terminal but Terminal.app and iTerm2 in pixels, from a guess of
+     the size of a cell from the whole window. Nothing reads the size back,
+     as on Linux and Windows. So a window with padding or a row of tabs,
+     such as that of wezterm, can miss the size by a column, as on Linux
+     before item 208 was fixed. From: item 208.
 
-## Found while rows came to draw each step of an argument
+212. gnome-terminal gives no size in pixels with its cells. So each resize
+     there takes two changes of the window, and the program draws once at
+     the size between them, such as 39 columns on the way to 40. The log of
+     `resize-narrow` in gnome-terminal has those draws since item 208, and
+     it is not blessed again. Its blessed log was made at 39 columns, where
+     the session asks for 40. The sessions under 34 columns are skipped in
+     gnome-terminal since 2026-12-09, as Ken chose. From: item 208.
 
-These came from D164, on 2026-12-06.
+213. The log of `wide-characters` in foot depends on timing. Its blessed
+     log has a draw of `👨‍`, the man and the joiner U+200D, before the
+     rest of the family 👨‍👩‍👧 arrives. On 2026-12-09, one run of four
+     had no such draw, because the program read the joiner together with
+     the next character. foot opened at 80x24 in each run, so the size is
+     not the cause. The runs are in `uitest/out/review/211/`. From: item
+     211.
 
-201. The log of `hints-multiline` in ghostty depends on timing. On
-     2026-12-06 one run of every Linux session wrote a draw of `wh` with
-     the hint `ere` before the key `e` of the step that types `whe`, and
-     the blessed log has no such draw. The hint shows when no key comes
-     for the hint delay of 400 ms, so a gap that long between two keys of
-     one step draws it. The picture of the step was right, and two runs of
-     the session alone matched the blessed log. The session could type the
-     keys of such a step so that a gap cannot draw the hint, or the
-     harness could allow the extra draw. From: D164.
+## Found while the probes were made to compile on macOS
+
+209. `tools/probe-editline.c` and `tools/probe-term.c` did not compile on
+     macOS with `-std=c99`, because `_XOPEN_SOURCE` hides `cfmakeraw`
+     there. On 2026-12-09 each of them got `_DARWIN_C_SOURCE` on macOS, as
+     `tools/probe-bbcode.c` has. They compile on Linux as before, and the
+     programs are the same, byte for byte. Nobody compiled them on macOS
+     yet. The next recording on hail-macos compiles them with
+     `tools/build-probe-editline.sh` and `tools/build-probe-term.sh`, and
+     makes sure that each script exits 0. Ask hail first. From: the fix of
+     2026-12-09.
 
 ## Known and not asked for
 

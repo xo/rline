@@ -9,8 +9,12 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"slices"
+	"strconv"
 	"strings"
+	"syscall"
 	"time"
+	"unsafe"
 )
 
 // Linux, on both X11 and Wayland.
@@ -122,6 +126,7 @@ func platformTerminals() []Terminal {
 		},
 		{
 			Name: "gnome-terminal", Bin: "dbus-run-session", Engine: "VTE",
+			MinResizeCols: vteMinCols,
 			Args: func(c, r int, cmd []string) []string {
 				// VTE is the engine most Linux desktops actually run, and
 				// every other terminal in this list is a modern
@@ -152,7 +157,7 @@ func platformTerminals() []Terminal {
 			// a setting of the profile, so the run reads its settings from
 			// a key file in its own home, and never from the person's dconf.
 			Name: "gnome-terminal-latin1", Bin: "dbus-run-session", Engine: "VTE in Latin-1",
-			Needs: []string{"gnome-terminal"}, ByNameOnly: true,
+			Needs: []string{"gnome-terminal"}, ByNameOnly: true, MinResizeCols: vteMinCols,
 			Args: func(c, r int, cmd []string) []string {
 				return append([]string{"dbus-run-session", "--",
 					"gnome-terminal", "--wait", "--class=" + appID,
@@ -162,6 +167,14 @@ func platformTerminals() []Terminal {
 		},
 	}
 }
+
+// vteMinCols is the fewest columns that a window of gnome-terminal has under
+// the private compositor. On 2026-12-09 it opened at 34x10 when it was asked
+// for 30x10, and a resize to 24 columns stopped at 34. So the sessions that
+// ask for fewer columns, when the window opens or in a resize, are skipped
+// in gnome-terminal, as Ken chose on 2026-12-09 (backlog item 212). Windows
+// Terminal has wtMinResizeCols for the same reason.
+const vteMinCols = 34
 
 // latin1Settings writes the settings that make the default profile of
 // gnome-terminal read and write ISO-8859-1, in home, and returns the
@@ -467,25 +480,13 @@ func kittyGetText() (string, error) {
 func weztermGetText() (string, error) {
 	cmd := exec.Command("wezterm", "cli", "--no-auto-start", "get-text", "--escapes")
 	cmd.Env = current.env
-	if sock := newestFile(filepath.Join(current.dir, "wezterm", "gui-sock-*")); current.dir != "" && sock != "" {
-		cmd.Env = append(append([]string(nil), current.env...), "WEZTERM_UNIX_SOCKET="+sock)
+	if current.dir != "" {
+		if sock := weztermSocket(filepath.Join(current.dir, "wezterm")); sock != "" {
+			cmd.Env = append(append([]string(nil), current.env...), "WEZTERM_UNIX_SOCKET="+sock)
+		}
 	}
 	out, err := cmd.Output()
 	return string(out), err
-}
-
-// newestFile returns the file that pattern matches and that changed last,
-// or "" when it matches none. A window of an earlier session can leave its
-// socket behind.
-func newestFile(pattern string) string {
-	paths, _ := filepath.Glob(pattern)
-	newest, at := "", time.Time{}
-	for _, p := range paths {
-		if fi, err := os.Stat(p); err == nil && fi.ModTime().After(at) {
-			newest, at = p, fi.ModTime()
-		}
-	}
-	return newest
 }
 
 // runTool executes a helper against the compositor the tests are running on.
@@ -538,32 +539,127 @@ func findWindowRect(n any) ([4]int, bool) {
 	return [4]int{}, false
 }
 
+// fitsOnOpen reports whether runOne gives the window the size of the session
+// after it opens, with fitOpened, before the program starts.
+const fitsOnOpen = true
+
 // resizeWindow resizes this harness's window to cols by rows.
 //
-// The compositor speaks pixels and the session speaks characters, so the cell
-// size is measured from the window rather than assumed: the window was opened
-// at a known character size, so its current rectangle divided by that size is
-// what one cell is. Deterministic because the opening size is.
+// The compositor speaks pixels and the session speaks characters. So on
+// Wayland, fitCells changes the size of the window until the terminal has
+// the size, as resizeWindow on Windows does. The first guess of the size of
+// a cell had been the whole window divided by its cells, padding and the row
+// of tabs included, and nothing read the size back. In wezterm, and in tmux
+// in wezterm, a resize to 24 columns then made 23 (backlog item 208).
+//
+// The size in cells is read in the same way in every terminal: from the
+// terminal of the program of the session, with TIOCGWINSZ, as the program
+// reads it. In tmux that is the size of the pane, which is what the program
+// sees. No terminal has to answer a question of its own for this, and
+// gnome-terminal, ghostty and foot have no remote control that could. The
+// terminal gives the size of the cells in pixels too, when it knows it,
+// and fitCells takes its first guess of a cell from that.
+//
+// On X11, xdotool resizes by the size hints of the window, which count in
+// cells. The size is read back there too, and a resize that does not reach
+// it fails.
 func resizeWindow(cols, rows int) error {
-	if !wayland() {
-		return runTool("xdotool", "search", "--class", appID, "windowsize", "--usehints",
-			fmt.Sprint(cols), fmt.Sprint(rows))
-	}
-	geom, err := swayWindowRect()
+	_, steps, err := fitWindow(cols, rows, programNames())
 	if err != nil {
-		return err
+		return fmt.Errorf("resizing the window to %dx%d cells: %w", cols, rows, err)
 	}
-	cellW := float64(geom[2]) / float64(winCols)
-	cellH := float64(geom[3]) / float64(winRows)
-	w := int(cellW * float64(cols))
-	h := int(cellH * float64(rows))
-	if err := runTool("swaymsg", fmt.Sprintf("[app_id=\"%s\"] resize set width %d px height %d px", appID, w, h)); err != nil {
-		// A terminal that took a title rather than an app id is addressed
-		// that way instead.
-		if err2 := runTool("swaymsg", fmt.Sprintf("[title=\"%s\"] resize set width %d px height %d px", appID, w, h)); err2 != nil {
-			return err
+	fmt.Printf("   resized to %dx%d%s\n", cols, rows, resizeSteps(steps))
+	return nil
+}
+
+// fitOpened gives the window that just opened cols by rows cells, before
+// the program starts, and says so when the window had another size.
+//
+// A terminal does not always open at the size that it is asked for.
+// ghostty 1.4.0 opened at 64x19 when it was asked for 80x24, so every
+// session in it ran at 64x19 (backlog item 211). So the shell of the
+// terminal waits for the file gate of runOne before it starts the program,
+// and this reads the size of the terminal of that shell, waits until the
+// size stays the same, and resizes the window as resizeWindow does. The
+// program then draws at the size of the session from its first byte.
+func fitOpened(cols, rows int) error {
+	shell := []string{"sh"}
+	start, err := stableSize(func() (termSize, error) { return windowSize(shell) }, 300*time.Millisecond, DefaultStart)
+	if err != nil {
+		return fmt.Errorf("reading the size of the window that opened: %w", err)
+	}
+	if start.cols == cols && start.rows == rows {
+		return nil
+	}
+	_, steps, err := fitWindow(cols, rows, shell)
+	if err != nil {
+		return fmt.Errorf("the window opened at %dx%d cells, and resizing it to %dx%d cells: %w",
+			start.cols, start.rows, cols, rows, err)
+	}
+	fmt.Printf("   opened at %dx%d, and resized to %dx%d%s\n", start.cols, start.rows, cols, rows, resizeSteps(steps))
+	return nil
+}
+
+// windowSize returns the size of the window and of the terminal of the
+// process of the session that has one of names.
+func windowSize(names []string) (termSize, error) {
+	s, err := processSize(names)
+	if err != nil {
+		return s, err
+	}
+	if wayland() {
+		rect, err := swayWindowRect()
+		if err != nil {
+			return s, err
 		}
+		s.width, s.height = rect[2], rect[3]
 	}
+	return s, nil
+}
+
+// fitWindow changes the size of the window until the terminal of the
+// process of the session that has one of names has cols by rows cells. It
+// returns the size before the first change, and the size after each change.
+func fitWindow(cols, rows int, names []string) (termSize, []termSize, error) {
+	read := func() (termSize, error) { return windowSize(names) }
+	start, err := read()
+	if err != nil {
+		return start, nil, err
+	}
+	if !wayland() {
+		if err := runTool("xdotool", "search", "--class", appID, "windowsize", "--usehints",
+			fmt.Sprint(cols), fmt.Sprint(rows)); err != nil {
+			return start, nil, err
+		}
+		s, err := settledSize(cols, rows, read)
+		if err != nil {
+			return start, nil, err
+		}
+		if s.cols != cols || s.rows != rows {
+			return start, []termSize{s}, fmt.Errorf("the terminal has %dx%d cells", s.cols, s.rows)
+		}
+		return start, []termSize{s}, nil
+	}
+	// The size is read at once before the first change, and after a change
+	// until it settles.
+	changed := false
+	set := func(width, height int) error {
+		changed = true
+		if err := runTool("swaymsg", fmt.Sprintf("[app_id=\"%s\"] resize set width %d px height %d px", appID, width, height)); err != nil {
+			// A terminal that took a title rather than an app id is
+			// addressed that way instead.
+			if err2 := runTool("swaymsg", fmt.Sprintf("[title=\"%s\"] resize set width %d px height %d px", appID, width, height)); err2 != nil {
+				return err
+			}
+		}
+		return nil
+	}
+	steps, err := fitCells(cols, rows, func() (termSize, error) {
+		if !changed {
+			return read()
+		}
+		return settledSize(cols, rows, read)
+	}, set)
 	// Take focus back. Under focus-follows-mouse a window that shrinks out
 	// from under the pointer loses the keyboard to whatever is now beneath
 	// it, and the next keystroke would be refused — correctly, but the run
@@ -571,7 +667,88 @@ func resizeWindow(cols, rows int) error {
 	// the port's.
 	_ = runTool("swaymsg", fmt.Sprintf("[app_id=\"%s\"] focus", appID))
 	_ = runTool("swaymsg", fmt.Sprintf("[title=\"%s\"] focus", appID))
-	return nil
+	return start, steps, err
+}
+
+// resizeSteps says how many changes of the window a resize made, and the
+// sizes before the last one, at which the program drew too.
+func resizeSteps(steps []termSize) string {
+	if len(steps) < 2 {
+		return ""
+	}
+	var way []string
+	for _, s := range steps[:len(steps)-1] {
+		way = append(way, fmt.Sprintf("%dx%d", s.cols, s.rows))
+	}
+	return fmt.Sprintf(" in %d changes, by way of %s", len(steps), strings.Join(way, " and "))
+}
+
+// settledSize reads the size of the terminal until it is cols by rows, or
+// for at most a second. A terminal takes a moment to fit its cells to a new
+// window, and tmux another to pass the size on to its pane.
+func settledSize(cols, rows int, read func() (termSize, error)) (termSize, error) {
+	deadline := time.Now().Add(time.Second)
+	for {
+		s, err := read()
+		if err != nil || (s.cols == cols && s.rows == rows) || time.Now().After(deadline) {
+			return s, err
+		}
+		time.Sleep(50 * time.Millisecond)
+	}
+}
+
+// programNames returns the names of the processes of the programs that the
+// sessions type into: the example programs, and bash for the sessions of
+// GNU bash. script(1) gives bash a terminal of its own, with the size of
+// the terminal of script.
+func programNames() []string {
+	var p programs
+	examples := p.examples()
+	names := make([]string, 0, len(examples)+1)
+	for _, e := range examples {
+		names = append(names, e.name)
+	}
+	return append(names, "bash")
+}
+
+// processSize returns the size of the terminal of the process of the
+// session that has one of names, in cells and in pixels, as the process
+// reads it.
+//
+// The process is one of the session, marked with currentMark. The terminal
+// is the one on its standard input. It is opened with O_NOCTTY, so that it
+// does not become the terminal of the harness.
+func processSize(names []string) (termSize, error) {
+	var pids []int
+	for pid := range runningProcesses() {
+		comm, err := os.ReadFile(filepath.Join("/proc", strconv.Itoa(pid), "comm"))
+		if err != nil || !slices.Contains(names, strings.TrimSpace(string(comm))) {
+			continue
+		}
+		if hasEnv(pid, currentMark) {
+			pids = append(pids, pid)
+		}
+	}
+	if len(pids) == 0 {
+		return termSize{}, fmt.Errorf("no process of the session named %s is running, so the size of its terminal cannot be read",
+			strings.Join(names, " or "))
+	}
+	slices.Sort(pids)
+	path := filepath.Join("/proc", strconv.Itoa(pids[0]), "fd", "0")
+	f, err := os.OpenFile(path, os.O_RDONLY|syscall.O_NOCTTY, 0)
+	if err != nil {
+		return termSize{}, fmt.Errorf("opening the terminal of process %d: %w", pids[0], err)
+	}
+	defer f.Close()
+	// struct winsize. The ioctl is made with syscall, and not with
+	// golang.org/x/sys/unix, because TinyGo builds a file tagged linux for
+	// wasip2 too, where that package does not compile
+	// (TestNoSystemCallsUnderWASIP2).
+	var ws struct{ row, col, xpixel, ypixel uint16 }
+	if _, _, errno := syscall.Syscall(syscall.SYS_IOCTL, f.Fd(), syscall.TIOCGWINSZ, uintptr(unsafe.Pointer(&ws))); errno != 0 {
+		return termSize{}, fmt.Errorf("reading the size of the terminal of process %d: %w", pids[0], errno)
+	}
+	return termSize{cols: int(ws.col), rows: int(ws.row), xpixel: int(ws.xpixel), ypixel: int(ws.ypixel)}, nil
 }
 
 // swayWindowRect returns this harness's window rectangle.

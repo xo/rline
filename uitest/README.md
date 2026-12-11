@@ -131,7 +131,9 @@ pixels that a person sees.
 named. It is VTE with its profile set to ISO-8859-1, so that it sends é as
 the one byte E9. The setting is in a key file in the home directory of the
 run, and the run never reads or writes the person's dconf. The sessions
-`latin1-rline` and `latin1-bash` run only in it.
+`latin1-rline` and `latin1-bash` run only in it, and it runs only these
+two, unless `-session` names another. A terminal that a session names
+runs only the sessions that name it in this way.
 
 ## Sessions that check a decision against bash
 
@@ -153,7 +155,7 @@ blessed. A person looks at the pictures.
 ```sh
 go run ./uitest -terminal kitty -session tall-text-rline
 go run ./uitest -terminal kitty -session tall-text-bash
-go run ./uitest -terminal gnome-terminal-latin1 -session latin1-rline
+go run ./uitest -terminal gnome-terminal-latin1
 ```
 
 ### The Windows row is about hosts, not shells
@@ -242,8 +244,13 @@ program in it. It makes wezterm draw with WebGpu, because the OpenGL of
 hail-win11 is too old for wezterm. It also removes the row of tabs and the
 padding, so that a resize reaches its size in one change. wezterm keeps a
 socket and a log in `.local\share\wezterm` in the profile of the user, and
-not in the home of the run. If that folder was not there before the run,
-remove it after the run.
+not in the home of the run. To ask wezterm for its screen, uitest names the
+newest socket of a window in that folder, as it does on Linux. On
+hail-win11 on 2026-12-09, each of the 25 sessions of `wezterm-cmd` wrote
+its `.grid` file in this way. When wezterm gives no screen, uitest prints
+"no .grid file" and the reason, and the run goes on. wezterm leaves the
+socket of its last window in that folder. If the folder was not there
+before the run, remove `.local` after the run.
 
 wezterm is not installed on hail-win11. winget installs it only for the
 whole machine, and its uninstaller leaves a semicolon at the end of the
@@ -264,6 +271,18 @@ reaches, and says what went unchecked. `hscroll-rline` is skipped there
 for the same reason. Ken chose this on 2026-12-06. The sessions still run
 in conhost and wezterm, so nothing checks a resize under 48 columns in
 Windows Terminal.
+
+On Linux, gnome-terminal does not get narrower than 34 columns. On
+2026-12-09 it opened at 34x10 when it was asked for 30x10, and a resize to
+24 columns stopped at 34. On Linux uitest also resizes the window to the
+size of the session when it opens, as "What is deliberately not built"
+says. So uitest
+skips each session that opens at fewer than 34 columns, or resizes to
+fewer, in `gnome-terminal` and `gnome-terminal-latin1`, and says what went
+unchecked. These are `hscroll-rline`, `hscroll-bash` and the sessions
+`tall-*`, which open at 20 columns. Ken chose this on 2026-12-09. The
+sessions still run in the other terminals, so nothing checks a terminal
+under 34 columns in VTE.
 
 ## What differs between terminals, and is worth catching
 
@@ -299,3 +318,23 @@ clustering and East Asian width, and then the tests measure that parser.
 
 **No mouse or window-drag testing.** Resize is exercised by asking the
 terminal to resize, not by driving a pointer at a window corner.
+
+On Linux and Windows, uitest reads the size in cells back after it changes
+the size of the window, and changes the window again until the terminal
+has the size that the session asks for. On Linux it reads the size from the
+terminal of the program, with TIOCGWINSZ, in every terminal. In tmux that
+is the size of the pane. A run prints the size that each resize reached,
+and the sizes on the way when it took more than one change. A resize that
+does not reach its size fails the run, and the run says the size that the
+terminal has. On macOS nothing reads the size back yet
+(backlog item 210).
+
+On Linux, the window also gets the size of the session before the program
+starts. A terminal does not always open at the size that it is asked for:
+ghostty opened at 64x19 when it was asked for 80x24. So the shell of the
+terminal waits for a file in the home of the run before it starts the
+program. uitest waits until the size of the terminal of that shell stays
+the same, and resizes the window in the same way. Then it makes the file.
+The program then draws at the size of the session from its first byte.
+When the window opened at another size, the run prints "opened at", the
+size, and the size that the resize reached.

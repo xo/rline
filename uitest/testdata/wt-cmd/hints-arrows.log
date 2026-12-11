@@ -9,6 +9,7 @@
 < \r\e[5Cse\e[K\r\e[7C
 > l
 < \r\e[5Csel\e[K\r\e[8C
+< \r\e[5Csel\e[90mect\e[39m\e[K\r\e[8C
 > e
 < \r\e[5Csele\e[K\r\e[9C
 < \r\e[5Csele\e[90mct\e[39m\e[K\r\e[9C
@@ -60,6 +61,7 @@
 < \r\e[5Csele f\e[K\r\e[11C
 > r
 < \r\e[5Csele fr\e[K\r\e[12C
+< \r\e[5Csele fr\e[90mom\e[39m\e[K\r\e[12C
 > o
 < \r\e[5Csele fro\e[K\r\e[13C
 < \r\e[5Csele fro\e[90mm\e[39m\e[K\r\e[13C

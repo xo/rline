@@ -10,11 +10,11 @@ import (
 )
 
 // winCols and winRows are the size of the terminal of the run in progress,
-// in characters. A resize measures the size of one cell from them, so they
-// follow each resize, and not only the size that the terminal opened at.
-// On Windows a resize reads the size of the console in cells instead, so
-// nothing there reads them.
-var winCols, winRows int //nolint:unused // read on every system but Windows
+// in characters. A resize on macOS measures the size of one cell from them,
+// so they follow each resize, and not only the size that the terminal
+// opened at. On Linux and Windows a resize reads the size in cells from the
+// terminal of the program instead, so nothing there reads them.
+var winCols, winRows int //nolint:unused // read only on macOS
 
 // programArgs returns the environment and the command line of the program of
 // s, and writes the inputrc file of s into home.

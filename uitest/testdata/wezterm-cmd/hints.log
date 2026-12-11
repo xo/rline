@@ -5,8 +5,10 @@
 < \e[32msql> \e[39m
 > w
 < \r\e[5Cw\e[K\r\e[6C
+< \r\e[5Cw\e[90mhere\e[39m\e[K\r\e[6C
 > h
 < \r\e[5Cwh\e[K\r\e[7C
+< \r\e[5Cwh\e[90mere\e[39m\e[K\r\e[7C
 > e
 < \r\e[5Cwhe\e[K\r\e[8C
 < \r\e[5Cwhe\e[90mre\e[39m\e[K\r\e[8C

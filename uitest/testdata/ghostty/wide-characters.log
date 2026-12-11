@@ -3,7 +3,6 @@
 < \e[90mEnter carries on until then, and the rows are one statement.\e[39m\n
 < \e[90m\\pass reads a password without showing it, then echoes it back.\e[39m\n
 < \e[32msql> \e[39m
-< \r\e[32msql> \e[39m\e[K\r\e[5C
 > -
 < \r\e[5C-\e[K\r\e[6C
 > -

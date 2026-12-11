@@ -1,7 +1,10 @@
 package main
 
 import (
+	"os"
 	"os/exec"
+	"path/filepath"
+	"time"
 )
 
 // A Terminal is one emulator this harness knows how to open.
@@ -60,7 +63,9 @@ type Terminal struct {
 	// MinResizeCols is the fewest columns that a resize of the window
 	// reaches, or zero when the harness knows of no such limit. A session
 	// that resizes the window to fewer columns cannot reach its size, so
-	// it is skipped, and the run says so.
+	// it is skipped, and the run says so. On Linux the window is also
+	// resized to the size of the session when it opens (fitOpened), so a
+	// session that opens at fewer columns is skipped there too.
 	MinResizeCols int
 }
 
@@ -95,4 +100,28 @@ func lookup(name string) (Terminal, bool) {
 		}
 	}
 	return Terminal{}, false
+}
+
+// weztermSocket returns the socket of the newest window of wezterm in dir,
+// or "" when dir holds none. wezterm names the socket of a window gui-sock-
+// and the id of its process. On Linux dir is in the runtime directory of the
+// run, and on Windows it is .local\share\wezterm in the profile of the user.
+// The client of wezterm cli finds the window when WEZTERM_UNIX_SOCKET names
+// its socket.
+func weztermSocket(dir string) string {
+	return newestFile(filepath.Join(dir, "gui-sock-*"))
+}
+
+// newestFile returns the file that pattern matches and that changed last,
+// or "" when it matches none. A window of an earlier session can leave its
+// socket behind.
+func newestFile(pattern string) string {
+	paths, _ := filepath.Glob(pattern)
+	newest, at := "", time.Time{}
+	for _, p := range paths {
+		if fi, err := os.Stat(p); err == nil && fi.ModTime().After(at) {
+			newest, at = p, fi.ModTime()
+		}
+	}
+	return newest
 }

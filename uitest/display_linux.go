@@ -225,6 +225,11 @@ const sessionMark = "RLINE_UITEST_SESSION"
 // sessionCount counts the sessions of the run, for the value of sessionMark.
 var sessionCount int
 
+// currentMark is the mark of the session in progress, such as
+// "RLINE_UITEST_SESSION=1234-5". resizeWindow finds the program of the
+// session by it.
+var currentMark string
+
 // isolate makes cmd start in a process group of its own, and marks its
 // environment with sessionMark. It returns the function that ends every
 // process of the session, after cmd has started.
@@ -244,6 +249,7 @@ var sessionCount int
 func isolate(cmd *exec.Cmd) func() {
 	sessionCount++
 	mark := fmt.Sprintf("%s=%d-%d", sessionMark, os.Getpid(), sessionCount)
+	currentMark = mark
 	cmd.Env = append(cmd.Env, mark)
 	cmd.SysProcAttr = &syscall.SysProcAttr{Setpgid: true}
 	return func() {
