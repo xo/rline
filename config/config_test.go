@@ -273,8 +273,17 @@ func TestHistoryFileFallsBackToTheProgram(t *testing.T) {
 	if err := p.SaveHistory(); err != nil {
 		t.Fatal(err)
 	}
-	if entries, _ := os.ReadDir(home); len(entries) != 1 {
-		t.Errorf("the home directory holds %d entries, want only the history file of the case above", len(entries))
+	// rline leaves the lock file .history.lock beside the history file of
+	// the case above (rline D159), so it does not count.
+	entries, _ := os.ReadDir(home)
+	var names []string
+	for _, e := range entries {
+		if e.Name() != ".history.lock" {
+			names = append(names, e.Name())
+		}
+	}
+	if len(names) != 1 || names[0] != "history" {
+		t.Errorf("the home directory holds %q, want only the history file of the case above", names)
 	}
 }
 

@@ -4,10 +4,10 @@ github.com/mattn/go-runewidth v0.0.31 h1:1oCV4ReTlosDBc6rYRw5cL8S/4y8iv5oRl4SJ5I
 github.com/mattn/go-runewidth v0.0.31/go.mod h1:3qAiGCV4Koz/yuveO58qUefmUTRm8r0IGEXZ9jeHp/8=
 github.com/xo/hail/pattern v0.1.0 h1:nRCzOI6g68PbgAi6UuHsfYJDk2EReXpjXW9pfIOYvK0=
 github.com/xo/hail/pattern v0.1.0/go.mod h1:Hd9RrjaFdoi+DcYeMLg/6WOOzJt8aB0WJGbZuAeilTo=
-github.com/xo/inputrc v0.11.3 h1:B4Ae/id3LRWoF3KQpsX5CgMPM4KVQNJaZgO/iB6LWys=
-github.com/xo/inputrc v0.11.3/go.mod h1:DT5sknosn6ez9x2HVxa4XsEOPEGPKb9wO/FQvAgZZOs=
-github.com/xo/rline v0.17.0 h1:/A4+u3u7xCW3lun81m1ky4ULl3e+8ymcP/NqyLz2gwQ=
-github.com/xo/rline v0.17.0/go.mod h1:Oa7IRV9CbAgbsR+zKrLMY35qWg2qOXP+ZSmuTIGgQvE=
+github.com/xo/inputrc v0.11.6 h1:+NaC4ngwko3kCyopQHzqSQd/gdomAVqRtkeS9KyOu/Q=
+github.com/xo/inputrc v0.11.6/go.mod h1:DT5sknosn6ez9x2HVxa4XsEOPEGPKb9wO/FQvAgZZOs=
+github.com/xo/rline v0.19.0 h1:P1OzEANxEkzTQCqVTw/95a2HMztn1nVG8Ukmx1lP/rU=
+github.com/xo/rline v0.19.0/go.mod h1:sEOvupF71VVR3fGndTOqm301RQbX/0q7Leh+kYTQn/s=
 github.com/xo/terminfo v1.3.0 h1:KstyePbNW6UaLq9y12+544VK4aTP3Eku/sym3a9+UgQ=
 github.com/xo/terminfo v1.3.0/go.mod h1:lGzkSo8Fe7IRh/w+Gqz7n5mDog4FVXCj3gy/DYTBqio=
 github.com/xo/transit/styles v0.8.0 h1:/+xFqkk+SyYkbE2Se94Yv9xtz+ZelTORqARN2WyAxmY=
