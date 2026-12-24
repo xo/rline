@@ -19,6 +19,10 @@ jobs:
   test:
     name: ${{ matrix.name }}
     runs-on: ${{ matrix.runner }}
+    # GitHub often has no free macOS runner, and then the job ends without a
+    # start. So the job on macOS cannot fail the workflow (D166). Read its
+    # own result, and test a release on a Mac.
+    continue-on-error: ${{ matrix.name == 'macos-arm64' }}
     strategy:
       fail-fast: false
       matrix:

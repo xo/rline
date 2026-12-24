@@ -447,6 +447,11 @@ Linux on amd64, Linux on arm64, Windows on amd64 and macOS on arm64. Between
 them the three supported systems are covered, and two of them on both
 architectures.
 
+The job on macOS cannot fail the workflow, because GitHub often has no free
+macOS runner (D166). So a green run does not say that macOS passed. Read the
+result of that job, or run the tests on the macOS virtual machine of hail,
+and ask hail first.
+
 Two things about it are deliberate rather than convenient.
 
 It installs the Go the module asks for, through `go-version-file`, rather

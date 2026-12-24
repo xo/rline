@@ -53,7 +53,7 @@ that holds it.
 | [D17](#d17-an-error-is-a-constant-of-a-string-type-and-its-text-is-its-name-without-err-decided) | An error is a constant of a string type, and its text is its name without Err | Decided |
 | [D18](#d18-the-terminal-code-builds-for-every-unix-system-but-aix-and-three-systems-are-tested-decided) | The terminal code builds for every Unix system but aix, and three systems are tested | Decided |
 | [D19](#d19-the-library-needs-go-1250-and-the-linter-is-a-module-of-its-own-decided-amended-by-d40) | The library needs Go 1.25.0, and the linter is a module of its own | Decided. Amended by D40 |
-| [D20](#d20-continuous-integration-runs-every-check-on-four-hosted-runners-with-the-go-that-gomod-names-decided) | Continuous integration runs every check on four hosted runners, with the Go that go.mod names | Decided |
+| [D20](#d20-continuous-integration-runs-every-check-on-four-hosted-runners-with-the-go-that-gomod-names-decided-amended-by-d166) | Continuous integration runs every check on four hosted runners, with the Go that go.mod names | Decided. Amended by D166 |
 | [D21](#d21-saving-the-history-never-makes-the-file-shorter-and-the-file-is-created-0600-decided-amends-d10) | Saving the history never makes the file shorter, and the file is created 0600 | Decided. Amends D10 |
 | [D22](#d22-the-completion-file-is-named-compgo-decided) | The completion file is named comp.go | Decided |
 | [D23](#d23-color-is-the-ansi-package-and-the-line-editor-and-the-text-under-it-are-internal-packages-decided) | Color is the ansi package, and the line editor and the text under it are internal packages | Decided |
@@ -199,6 +199,7 @@ that holds it.
 | [D163](#d163-the-hint-of-a-hinter-shows-after-any-key-that-leaves-the-cursor-at-the-end-of-the-line-as-fish-shows-its-suggestion-decided-amends-d159) | The hint of a hinter shows after any key that leaves the cursor at the end of the line, as fish shows its suggestion | Decided. Amends D159 |
 | [D164](#d164-rline-draws-each-step-of-a-numeric-argument-as-bash-does-decided-amends-d125-and-d147) | rline draws each step of a numeric argument, as bash does | Decided. Amends D125 and D147 |
 | [D165](#d165-on-a-terminal-that-draws-rows-the-prompt-of-a-non-incremental-search-goes-after-the-prompt-of-the-row-of-the-cursor-decided-amends-d46) | On a terminal that draws rows, the prompt of a non-incremental search goes after the prompt of the row of the cursor | Decided. Amends D46 |
+| [D166](#d166-the-job-on-macos-cannot-fail-continuous-integration-decided-amends-d20) | The job on macOS cannot fail continuous integration | Decided. Amends D20 |
 
 ## Purpose
 
@@ -623,7 +624,7 @@ for Go 1.26, and Ken chose to stay on Go 1.25.0, so `x/sys` stays at v0.47.0,
 the last release that asks for Go 1.25. The status changed from Proposed to
 Decided then.
 
-### D20. Continuous integration runs every check on four hosted runners, with the Go that go.mod names. Decided.
+### D20. Continuous integration runs every check on four hosted runners, with the Go that go.mod names. Decided. Amended by D166.
 
 Commits: `9cef5e4` (2026-09-20), `b9ab8ba` (2026-09-20).
 
@@ -6239,6 +6240,20 @@ search that starts on the first row. `tools/mutate.sh` broke `searchRow`
 and the row that it finds, the prompt of the first row, the style of the
 prompt and the draw at Ctrl-C in six ways on 2026-12-06, and a test failed
 each time.
+
+### D166. The job on macOS cannot fail continuous integration. Decided. Amends D20.
+
+On 2026-12-25, the job macos-arm64 of commit `6f41074` ended after 15 minutes
+without a start, because GitHub had no free runner. The other five jobs
+passed, and the workflow failed. Ken decided on that day, in his words:
+"let's change it so macos can't fail CI, as github has shortage issue
+constantly. let's test on macos using the incus-t1 remote".
+
+1. The job macos-arm64 in `.github/workflows/test.yml` has
+   `continue-on-error`. It still runs on every push, and its result does not
+   change the result of the workflow. The other jobs still fail it.
+2. So a green workflow does not say that macOS passed. The tests run on the
+   macOS virtual machine of hail. Ask hail before you use it.
 
 ## Open questions for Ken
 
