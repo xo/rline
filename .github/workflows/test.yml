@@ -1,9 +1,7 @@
-# The checks docs/PLATFORMS.md lists, run on every system that has a hosted
-# runner.
+# The checks docs/PLATFORMS.md lists, run on Linux and Windows. The steps are
+# in checks.yml. macOS is in macos.yml, so that it cannot fail CI (D166).
 #
-# The matrix is the three supported systems plus Linux on arm64. macOS
-# runners are arm64 and Windows runners are amd64, so between them the four
-# jobs cover both architectures on two of the three systems.
+# The Linux runners are amd64 and arm64, and the Windows runner is amd64.
 name: test
 
 on:
@@ -18,11 +16,6 @@ permissions:
 jobs:
   test:
     name: ${{ matrix.name }}
-    runs-on: ${{ matrix.runner }}
-    # GitHub often has no free macOS runner, and then the job ends without a
-    # start. So the job on macOS cannot fail the workflow (D166). Read its
-    # own result, and test a release on a Mac.
-    continue-on-error: ${{ matrix.name == 'macos-arm64' }}
     strategy:
       fail-fast: false
       matrix:
@@ -33,121 +26,10 @@ jobs:
             runner: ubuntu-26.04-arm
           - name: windows-amd64
             runner: windows-latest
-          - name: macos-arm64
-            runner: macos-latest
-    steps:
-      - uses: actions/checkout@v4
-
-      # The version the module asks for, rather than the newest. A library
-      # that only builds with the newest Go is one its consumers cannot use,
-      # and this one dropped to 1.25.0 so that FreeBSD could build it.
-      - uses: actions/setup-go@v5
-        with:
-          go-version-file: go.mod
-          cache: true
-
-      - name: go version
-        run: go version
-
-      - name: gofmt
-        shell: bash
-        run: |
-          unformatted=$(gofmt -l .)
-          if [ -n "$unformatted" ]; then
-            echo "these files are not formatted:"
-            echo "$unformatted"
-            exit 1
-          fi
-
-      - name: build
-        run: go build ./...
-
-      - name: vet
-        # ./... leaves out a folder whose name starts with an underscore, so
-        # the examples that are in this module are named (D37).
-        run: go vet ./... ./_examples/sql ./_examples/bash ./_examples/isocline
-
-      # Every system in tools/systems.txt, not only the one this job runs on.
-      # A test file whose build tag no longer matches its source still
-      # compiles where both are excluded, and only vet on a system where they
-      # disagree says so. That happened once and went unnoticed for an hour.
-      #
-      # The list holds one pair for each build tag that the code names
-      # (D60), and not every pair that go tool dist list gives. A list cannot
-      # report what it leaves out, so TestEveryFileBuildsSomewhere makes sure
-      # that every file of the module compiles in at least one pair.
-      - name: vet every system
-        shell: bash
-        run: |
-          pairs=$(grep -v '^#' tools/systems.txt)
-          for pair in $pairs; do
-            if ! GOOS=${pair%/*} GOARCH=${pair#*/} go vet ./... ./_examples/sql ./_examples/bash ./_examples/isocline 2>/tmp/vet.err; then
-              echo "== $pair =="
-              cat /tmp/vet.err
-              exit 1
-            fi
-          done
-          echo "vetted $(echo "$pairs" | wc -l) pairs"
-
-      # Windows has its own recordings in internal/capture/testdata/windows
-      # since D135, so no test is skipped there any more.
-      - name: test
-        shell: bash
-        run: go test -count=1 ./...
-
-      # The one step in this project that needs a C toolchain on Windows.
-      # The race detector requires cgo there, and the hosted runner ships
-      # mingw-w64. A Windows contributor running these steps by hand without
-      # a compiler will be told "-race requires cgo" and reasonably think
-      # they have broken something. They have not: everything else here is
-      # arranged so that no compiler is needed.
-      - name: test under the race detector
-        run: go test -race -count=1 . ./key
-
-      # The config module has a go.mod of its own (D101), so the steps above
-      # leave it out. It needs Go 1.27.4, because the pattern module of hail
-      # does, and go fetches that toolchain when the one above is older.
-      - name: config module
-        shell: bash
-        run: |
-          cd config
-          go vet ./...
-          go test -count=1 ./...
-
-      # The test module drives rline in ghostty-web, in headless Chrome
-      # (D151). It has a go.mod of its own, so the steps above leave it out.
-      # It runs on this job only, whose runner has Google Chrome and Node.js
-      # installed. RLINE_REQUIRE_CHROME makes a missing Chrome fail the step,
-      # and not skip the tests (D154).
-      - name: test module
-        if: matrix.name == 'linux-amd64'
-        shell: bash
-        env:
-          RLINE_REQUIRE_CHROME: "1"
-        run: |
-          cd test
-          npm ci
-          go vet ./...
-          go test -count=1 ./...
-
-      # The transit example has a go.mod of its own too, so that rline gets
-      # no new dependency from it (D7). It replaces rline with this checkout.
-      # It asks for Go 1.27.1, and go fetches that toolchain as above.
-      - name: transit example
-        shell: bash
-        run: |
-          cd _examples/transit
-          go vet ./...
-          go test -count=1 ./...
-
-      - name: lint
-        shell: bash
-        run: |
-          if [ "${{ runner.os }}" = "Windows" ]; then
-            pwsh -NoProfile -File tools/lint.ps1
-          else
-            ./tools/lint.sh
-          fi
+    uses: ./.github/workflows/checks.yml
+    with:
+      name: ${{ matrix.name }}
+      runner: ${{ matrix.runner }}
 
   # TinyGo builds the bash example for the three targets that hail uses:
   # js/wasm in a web page (D79), and WASI preview 1 and preview 2 (D95).

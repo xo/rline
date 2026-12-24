@@ -6249,11 +6249,13 @@ passed, and the workflow failed. Ken decided on that day, in his words:
 "let's change it so macos can't fail CI, as github has shortage issue
 constantly. let's test on macos using the incus-t1 remote".
 
-1. The job macos-arm64 in `.github/workflows/test.yml` has
-   `continue-on-error`. It still runs on every push, and its result does not
-   change the result of the workflow. The other jobs still fail it.
-2. So a green workflow does not say that macOS passed. Read the result of
-   the job macos-arm64 itself.
+1. `continue-on-error` on the job did not do it. In the run of `45ed512` the
+   job again ended without a start, the other five jobs passed, and the
+   workflow failed.
+2. So macOS has a workflow of its own, `.github/workflows/macos.yml`. It runs
+   only when a person starts it on the Actions page. `test.yml` runs on every
+   push, on Linux and Windows. Both call `checks.yml`, which holds the steps.
+   A green run of `test.yml` says nothing about macOS.
 3. No macOS virtual machine is there to run the tests on 2026-12-25.
    hail-macos ran on the host that crashed about 2026-12-20, and the
    incus host t1 has none. Where macOS runs next is open with Ken.

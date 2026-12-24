@@ -442,14 +442,15 @@ never edited by hand.
 
 ## Continuous integration
 
-`.github/workflows/test.yml` runs the checks below on four hosted runners:
-Linux on amd64, Linux on arm64, Windows on amd64 and macOS on arm64. Between
-them the three supported systems are covered, and two of them on both
-architectures.
+`.github/workflows/test.yml` runs the checks below on three hosted runners:
+Linux on amd64, Linux on arm64 and Windows on amd64.
+`.github/workflows/macos.yml` runs them on macOS on arm64. Both call
+`.github/workflows/checks.yml`, which holds the steps.
 
-The job on macOS cannot fail the workflow, because GitHub often has no free
-macOS runner (D166). So a green run does not say that macOS passed. Read the
-result of that job. hail-macos, the macOS virtual machine that this document
+`macos.yml` runs only when a person starts it on the Actions page of the
+repository, because GitHub often has no free macOS runner (D166). So a green
+run of `test.yml` does not say that macOS passed. Before a release, start
+`macos.yml` and read its result. hail-macos, the macOS virtual machine that this document
 names, is gone since the host that it ran on crashed about 2026-12-20.
 
 Two things about it are deliberate rather than convenient.
@@ -499,13 +500,13 @@ asks for a newer Go than the module of rline, and `go` fetches that
 toolchain.
 
 `tools/lint.sh` also runs actionlint v1.7.12 over the workflows, so the
-jobs on Linux and macOS read `.github/workflows/test.yml` before a change
-to it reaches CI. actionlint v1.7.12 does not know the label
+jobs on Linux and macOS read the workflows before a change to them reaches
+CI. actionlint v1.7.12 does not know the label
 `ubuntu-26.04-arm`, and `.github/actionlint.yaml` names it. `tools/lint.ps1`
 does not run actionlint, because the workflows are the same on every
 system.
 
-A fifth job, `tinygo`, runs on Linux on amd64 only (D115). It installs Go
+A fourth job of `test.yml`, `tinygo`, runs on Linux on amd64 only (D115). It installs Go
 1.27.4, TinyGo 0.44.0 and wasm-tools 1.262.0, and builds `_examples/bash`
 with TinyGo for the targets `wasm`, `wasip1` and `wasip2`. The target
 `wasm` is GOOS=js and GOARCH=wasm. TinyGo 0.44.0 takes Go 1.25 to Go 1.27.

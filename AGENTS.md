@@ -162,8 +162,8 @@ The other folders:
 
 ## Commands
 
-Run these from the repository root. CI runs all of them on Linux, macOS and
-Windows (D20).
+Run these from the repository root. CI runs all of them on Linux and Windows
+(D20), and on macOS when a person starts the workflow `macos` (D166).
 
 ```sh
 gofmt -l .                  # must print nothing
@@ -205,7 +205,7 @@ underscore. So `go vet` and both lint scripts name `_examples/sql`,
 because a file tagged for another system is invisible to a build on this
 one. The list holds one pair for each build tag (D60), and
 `TestEveryFileBuildsSomewhere` makes sure that every file compiles in one of
-them. The loop is in `.github/workflows/test.yml`. Run it after any change
+them. The loop is in `.github/workflows/checks.yml`. Run it after any change
 that touches more than one file, and always after a rename (D31):
 
 ```sh

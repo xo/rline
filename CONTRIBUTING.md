@@ -109,7 +109,7 @@ system is invisible to a build on your own:
 
 The loop stops at the first system that fails, and exits with status 1. The
 parentheses run it in a subshell, so that `exit 1` does not close your shell.
-CI runs the same check in `.github/workflows/test.yml`.
+CI runs the same check in `.github/workflows/checks.yml`.
 
 ## Corpora and recorded sessions
 
