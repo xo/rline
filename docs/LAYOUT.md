@@ -314,6 +314,27 @@ replace directive (D38). Release the two modules in this order:
 5. If the work after the tag needs the rline beside it, put the replace
    directive back in `config/go.mod`.
 
+## Publishing a release
+
+`.github/workflows/release.yml` publishes a GitHub release when a tag `v*` or
+`config/v*` is pushed. The message of the tag is the notes of the release.
+
+1. Make sure that the commit to tag passed CI. The workflow must be in that
+   commit.
+2. Write the notes to a file, such as `notes.md`, outside the repository.
+3. Make an annotated tag. Without `--cleanup=whitespace`, git removes each
+   line that starts with `#`, and so the headings of the notes.
+
+   ```sh
+   git tag -a --cleanup=whitespace -F notes.md v0.19.1
+   ```
+
+4. Push the tag, and read the result of the workflow.
+
+If a tag has no release, start the workflow on the Actions page and give it
+the name of the tag. The workflow refuses a tag that is not annotated, and a
+tag whose message is only its name.
+
 ## The test module
 
 `test/` holds the module `github.com/xo/rline/test` (D151). Its tests run a
