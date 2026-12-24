@@ -788,10 +788,20 @@ the step, and `readLine` in `prompt.go` carries the comment.
 ## The width table
 
 go-runewidth is newer than the table in `wcwidth.c`, and the two disagree for
-3870 code points out of 1114112. Most of the disagreement is go-runewidth
+4870 code points out of 1114112. Most of the disagreement is go-runewidth
 being right about characters that Unicode added after the C table was written.
 They disagreed for 3877 until go-runewidth v0.0.31, which gives width 0 to
-more format characters, as the C table does.
+more format characters, as the C table does, and for 3870 with v0.0.31. Newer
+releases moved the tables to Unicode 18.0.0, and v0.0.34 disagrees for 4870:
+984 more wide characters and 31 more marks, less 15 points on which the two
+now agree.
+
+Since v0.0.32, `StringWidth` counts an emoji presentation sequence, such as
+U+2764 U+FE0F, as 2 columns, and rline does the same (D158). foot, kitty,
+Ghostty, tmux and ghostty-web draw it 2 columns wide. WezTerm and VTE drew it
+1 column wide on 2026-12-04, so there the cursor is 1 column off after it.
+With `SumsCodePoints`, rline still counts 1.
+
 Three parts needed a decision. D158 settles them, as the last paragraph of
 this section says.
 
@@ -805,7 +815,7 @@ inside a flag emoji. The C table gives them width 0 and go-runewidth gives
 them width 1.
 
 U+D800 to U+DFFF are the UTF-16 surrogate halves, and they account for 2048 of
-the 3870. They cannot appear in text that the decoder accepts, so this part
+the 4870. They cannot appear in text that the decoder accepts, so this part
 does not matter in practice.
 
 D156 chose how to settle the three parts, and D158 builds it. A Hangul

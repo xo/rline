@@ -1088,8 +1088,9 @@ func (s summingTerminal) SumsCodePoints() bool { return s.sums }
 type clusterSample struct {
 	name string
 	text string
-	// byCluster is what WezTerm drew, which measures a cluster as one
-	// character, and gives U+2764 U+FE0F 1 column, as go-runewidth does.
+	// byCluster is what foot, kitty and Ghostty drew, which measure a
+	// cluster as one character, and give U+2764 U+FE0F 2 columns, as
+	// go-runewidth does since v0.0.32.
 	// summed is what VTE drew, which adds the code points, and what bash
 	// 5.3 counted.
 	byCluster, summed int
@@ -1102,7 +1103,7 @@ var clusterSamples = []clusterSample{
 	{"RI flag", "\U0001f1ef\U0001f1f5", 2, 2},
 	{"ZWJ family", "\U0001f468\u200d\U0001f469\u200d\U0001f467", 2, 6},
 	{"skin tone", "\U0001f44d\U0001f3fd", 2, 4},
-	{"VS16", "\u2764\ufe0f", 1, 1},
+	{"VS16", "\u2764\ufe0f", 2, 1},
 	{"combining", "e\u0301", 1, 1},
 	{"wide", "\u6f22", 2, 2},
 }

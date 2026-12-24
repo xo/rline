@@ -1109,7 +1109,7 @@ func TestStepsAgreeWithTheWidth(t *testing.T) {
 // TestAClusterIsOneCharacter checks that NextOfs and PrevOfs step over a
 // grapheme cluster as one character, with the width of a terminal that
 // measures clusters, or with the width that bash 5.3 counts when the code
-// points are summed (D158). The widths are those of WezTerm and of bash in
+// points are summed (D158). The widths are those of Ghostty and of bash in
 // "Widths measured on 2026-12-04" in docs/PORT.md, which agree with
 // go-runewidth's StringWidth and with glibc's wcswidth. The jamo VT sample
 // is 2 columns in StringWidth and 0 in glibc. Each sample is put between a
@@ -1127,7 +1127,7 @@ func TestAClusterIsOneCharacter(t *testing.T) {
 		{"RI flag", "\U0001f1ef\U0001f1f5", 2, 2},
 		{"ZWJ family", "\U0001f468\u200d\U0001f469\u200d\U0001f467", 2, 6},
 		{"skin tone", "\U0001f44d\U0001f3fd", 2, 4},
-		{"VS16", "\u2764\ufe0f", 1, 1},
+		{"VS16", "\u2764\ufe0f", 2, 1},
 		{"combining", "e\u0301", 1, 1},
 		{"wide", "\u6f22", 2, 2},
 	} {

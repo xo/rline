@@ -379,8 +379,8 @@ func checkPipedExample(t *testing.T, bin string) {
 		}
 	case <-time.After(10 * time.Second):
 		_ = cmd.Process.Kill()
-		<-done
-		t.Fatalf("the example did not end within ten seconds of the end of its input:\n%s", out.String())
+		err := <-done
+		t.Fatalf("the example did not end within ten seconds of the end of its input, and was killed: %v\n%s", err, out.String())
 	}
 	// Without a terminal the line is read as it came, ctrl+b and all.
 	if !strings.Contains(out.String(), "\nab\x02X\n") {

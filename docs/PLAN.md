@@ -384,8 +384,8 @@ reads and writes the terminal settings, because the standard `syscall` package
 does not name `TCSETSF` on Linux, so `termios` cannot be done there with the
 standard library alone.
 
-The two width tables disagreed for 3877 code points at `52a9718`, and for
-3870 since go-runewidth v0.0.31. `TestWidthDelta` holds
+The two width tables disagreed for 3877 code points at `52a9718`, for 3870
+with go-runewidth v0.0.31, and for 4870 with v0.0.34. `TestWidthDelta` holds
 the disagreement in a committed file, so an upgrade of go-runewidth shows as
 a changed file. Three parts of the disagreement are not settled. "The width
 table" in [PORT.md](PORT.md) names them, and they are an open question below.
