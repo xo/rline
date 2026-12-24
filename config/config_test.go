@@ -38,8 +38,8 @@ func oldestFirst(p *rline.Prompt) []string {
 
 // TestHistoryKeepsLinesAsBash checks that history.control gives bash's
 // HISTCONTROL, and that with no history.control every line goes in, as in
-// bash with HISTCONTROL unset (Ken, 2026-11-30). Each want is what bash 5.3
-// printed with history after the same lines, run as bash --norc -i on
+// bash with HISTCONTROL unset (the maintainer, 2026-11-30). Each want is what
+// bash 5.3 printed with history after the same lines, run as bash --norc -i on
 // 2026-11-30.
 func TestHistoryKeepsLinesAsBash(t *testing.T) {
 	t.Parallel()
@@ -186,10 +186,10 @@ func TestAnEmptyFileSizeIsTheSize(t *testing.T) {
 // TestAnEmptyValueGivesTheDefault checks that history.size,
 // history.file_size and history.ignore give the default of rline when they
 // are empty, or not a number, also over an option that came before them, as
-// Session.Set gets them after New (rline D145). Ken decided on 2026-12-03
-// that the three options are always given. The defaults are those that
-// rline documents: rline.DefaultHistoryEntries entries, as many entries in
-// the file as in the history, and no filter (rline D159).
+// Session.Set gets them after New (rline D145). The maintainer decided on
+// 2026-12-03 that the three options are always given. The defaults are those
+// that rline documents: rline.DefaultHistoryEntries entries, as many entries
+// in the file as in the history, and no filter (rline D159).
 func TestAnEmptyValueGivesTheDefault(t *testing.T) {
 	t.Parallel()
 	const added = rline.DefaultHistoryEntries + 100

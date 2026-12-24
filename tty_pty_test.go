@@ -433,7 +433,7 @@ func TestNewKeepsTheOutputSpeed(t *testing.T) {
 // TestOpenDecoderReadsTheBareLocaleNameAsC checks that openDecoder reads the
 // bare locale name UTF-8 as the C locale. glibc 2.44 has no locale of that
 // name and bash 5.3 read it as C. rline reads it so on macOS too, which has
-// one, by Ken's choice (D114).
+// one, by the maintainer's choice (D114).
 func TestOpenDecoderReadsTheBareLocaleNameAsC(t *testing.T) {
 	leader, follower, err := capture.OpenPTY()
 	if err != nil {

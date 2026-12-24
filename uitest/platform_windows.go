@@ -143,8 +143,8 @@ func platformTerminals() []Terminal {
 // make the window narrower than 480 pixels, which is 48 columns with its
 // font there. So resize-narrow, which asks for 40 columns, and
 // resize-multiline, which asks for 45, are skipped in Windows Terminal, as
-// Ken chose on 2026-12-06. The window opens at fewer columns: the sessions
-// that open at 20 columns had 20 there.
+// the maintainer chose on 2026-12-06. The window opens at fewer columns: the
+// sessions that open at 20 columns had 20 there.
 const wtMinResizeCols = 48
 
 // startProcess returns a command line of PowerShell that starts file with

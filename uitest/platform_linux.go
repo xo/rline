@@ -140,7 +140,7 @@ func platformTerminals() []Terminal {
 				// their desktop takes the request and opens the window
 				// there, outside the private compositor and on the desktop
 				// this harness exists to stay away from. Measured: six
-				// windows appeared on Ken's desktop from one run before this
+				// windows appeared on the maintainer's desktop from one run before this
 				// was added, and none after.
 				//
 				// A private bus has no server on it, so one starts inside
@@ -172,8 +172,8 @@ func platformTerminals() []Terminal {
 // the private compositor. On 2026-12-09 it opened at 34x10 when it was asked
 // for 30x10, and a resize to 24 columns stopped at 34. So the sessions that
 // ask for fewer columns, when the window opens or in a resize, are skipped
-// in gnome-terminal, as Ken chose on 2026-12-09 (backlog item 212). Windows
-// Terminal has wtMinResizeCols for the same reason.
+// in gnome-terminal, as the maintainer chose on 2026-12-09 (backlog item 212).
+// Windows Terminal has wtMinResizeCols for the same reason.
 const vteMinCols = 34
 
 // latin1Settings writes the settings that make the default profile of
@@ -311,8 +311,8 @@ func focusWindow(t Terminal) error {
 // Injected keys go wherever the compositor is sending keyboard input, not to
 // a window of our choosing, so a harness that types without checking types
 // into whatever the person is using. That is not a hypothetical: an early run
-// of this code typed "select 1;" into Ken's chat window while he was writing
-// in it, because the terminal it had opened never took focus.
+// of this code typed "select 1;" into the maintainer's chat window while they
+// were writing in it, because the terminal it had opened never took focus.
 //
 // So this fails closed. If the focused window is not ours the run stops with
 // an error rather than typing somewhere else, and a lost run is a far smaller

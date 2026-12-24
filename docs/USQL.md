@@ -11,12 +11,12 @@ documents moved to `docs/` (D36).
 
 ## What rline offers usql
 
-Ken set the direction on 2026-09-20 and it decides every question in this
-section: **rline never adapts to usql.** usql is the program this port exists
-for, but it is meant to be a blind consumer of a package that knows better,
-and it will adapt here once this is working. Where usql's current reader does
-something poorly, the answer is to do it well and let usql come to it, not to
-grow a second way of doing it that matches what usql has.
+The maintainer set the direction on 2026-09-20 and it decides every question
+in this section: **rline never adapts to usql.** usql is the program this port
+exists for, but it is meant to be a blind consumer of a package that knows
+better, and it will adapt here once this is working. Where usql's current
+reader does something poorly, the answer is to do it well and let usql come to
+it, not to grow a second way of doing it that matches what usql has.
 
 So the eleven methods of `usql/rline.IO` are read here as a list of things
 usql will need to do, not as a list of shapes to fit.
@@ -96,10 +96,10 @@ ctrl+c cancels (and returns empty input)". So this was the one place where
 fidelity to the C and the needs of the program this port exists for pointed in
 opposite directions.
 
-Ken decided for the program. `ReadLine` answers `ErrInterrupted` for Ctrl-C
-and for Ctrl-G, which the C treats alike. Ctrl-D on an empty line still
-answers `io.EOF`, and the two are deliberately not folded together: one says
-the line was given up, the other says there is no more input.
+The maintainer decided for the program. `ReadLine` answers `ErrInterrupted`
+for Ctrl-C and for Ctrl-G, which the C treats alike. Ctrl-D on an empty line
+still answers `io.EOF`, and the two are deliberately not folded together: one
+says the line was given up, the other says there is no more input.
 
 This is the only place where the port departs from the C over a behaviour
 rather than a fault, and it is listed under the departures in PORT.md as well.
@@ -134,7 +134,7 @@ re-reading this.
 
 The usql session asked on 2026-11-30 that usql read the `history` and
 `editor` stanzas of its `config.yaml` as hail reads them, from one package,
-and Ken approved the request on that day. The module
+and the maintainer approved the request on that day. The module
 `github.com/xo/rline/config` is that package (D101). It is in `config/`,
 with a `go.mod` of its own, and it is tagged `config/vX.Y.Z`.
 
@@ -158,8 +158,8 @@ usql does these things to use it:
 
 With no `history.control`, usql keeps every line from now on, as bash does
 with `HISTCONTROL` unset, and no longer moves a repeated line to the end
-(D72). Ken decided this on 2026-11-30. A line of one character goes in too,
-because the config module always gives `WithHistoryControl` (D103).
+(D72). The maintainer decided this on 2026-11-30. A line of one character goes
+in too, because the config module always gives `WithHistoryControl` (D103).
 `history.ignore` leaves out the lines that its patterns match, as
 `HISTIGNORE` does in bash, with the matcher of hail (D106).
 
@@ -255,11 +255,12 @@ suppresses its newline correctly and the editor then erases the row before
 drawing the next prompt. The redraw opens with `term.startOfLine()`, an
 unconditional carriage return, so whatever a caller deliberately left on that
 row is written over. Nothing in the API expresses "the cursor is where I meant
-to leave it". This is the one Ken kept as a numbered backlog item, and it is
-the clearest case of the shape: usql cannot fix it from its side. D67 fixes
-it: rline counts the columns of what usql writes through the `Prompt`, its
-markup writer and its error writer, and starts the line where that output
-stopped. Output that usql writes to `os.Stdout` directly is not counted.
+to leave it". This is the one the maintainer kept as a numbered backlog item,
+and it is the clearest case of the shape: usql cannot fix it from its side.
+D67 fixes it: rline counts the columns of what usql writes through the
+`Prompt`, its markup writer and its error writer, and starts the line where
+that output stopped. Output that usql writes to `os.Stdout` directly is not
+counted.
 
 **508, a child process reading the same terminal.** Measured here with a
 control: ten keys, no child, the editor reads ten; with a child holding the

@@ -143,8 +143,8 @@ Solaris does not offer it, while five other systems have it.
 
 Gemini recommends a fuzz test in a file of its own, because the corpus and
 the helpers crowd out the unit tests. This project puts them together anyway,
-in `decoder_test.go`, because Ken asked for fewer files and the fuzz test here is
-one function over a corpus that lives in `testdata`.
+in `decoder_test.go`, because the maintainer asked for fewer files and the
+fuzz test here is one function over a corpus that lives in `testdata`.
 
 ## Where things live
 

@@ -8,8 +8,8 @@ import (
 )
 
 // TestGnomeTerminalSkipsSessionsUnder34Columns holds backlog item 212, as
-// Ken chose on 2026-12-09: gnome-terminal skips each session that opens at,
-// or resizes to, fewer than 34 columns, and runs the others.
+// the maintainer chose on 2026-12-09: gnome-terminal skips each session that
+// opens at, or resizes to, fewer than 34 columns, and runs the others.
 func TestGnomeTerminalSkipsSessionsUnder34Columns(t *testing.T) {
 	for _, name := range []string{"gnome-terminal", "gnome-terminal-latin1"} {
 		term, ok := lookup(name)

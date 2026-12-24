@@ -603,7 +603,8 @@ func (ev *env) clearDumb() {
 // With horizontal-scroll-mode, bash 5.3 uses every column of the terminal
 // for the row after a resize, and one less before the first resize. rline
 // keeps the row one column narrower than the terminal, as before the resize,
-// which departs from bash. Ken chose this on 2026-12-01 (D126, D132).
+// which departs from bash. The maintainer chose this on 2026-12-01 (D126,
+// D132).
 func (ev *env) resizeDumb(e *editor.Editor) {
 	ev.term.write("\r")
 	if ev.dumb {

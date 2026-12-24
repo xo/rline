@@ -1164,7 +1164,8 @@ func (ev *env) refresh(e *editor.Editor) {
 // rline always comes here from the left edge of the row, so a move left
 // keeps the cursor on the text too. bash 5.3 moves left with one backspace
 // for each byte, which takes its cursor one column too far left over é on
-// such a terminal. Ken chose to keep rline's cursor on the text (D142).
+// such a terminal. The maintainer chose to keep rline's cursor on the text
+// (D142).
 func (ev *env) cursorTo(e *editor.Editor, rc text.RowCol, promptw, cpromptw int) {
 	startw := ev.rowStartWidth(&e.Input, rc, promptw, cpromptw)
 	// A prompt that fills rows of its own has only its last row written
@@ -2029,8 +2030,8 @@ func (ev *env) runEditLoop(e *editor.Editor) key.Code {
 	// bash draws each step of a numeric argument as its loop shows it, also
 	// while the key that ends the argument has yet to run (D164). rline
 	// draws each step, as bash does, also while keys wait, in one row and
-	// on a terminal that draws rows. Ken chose rows too on 2026-12-06. No
-	// step is drawn while a Ctrl-C waits (D122). A hint of the hinter stays
+	// on a terminal that draws rows. The maintainer chose rows too on 2026-12-06.
+	// No step is drawn while a Ctrl-C waits (D122). A hint of the hinter stays
 	// on the screen in each step, as it stays while the argument is typed.
 	l.SetArgSteps(func(p string) {
 		switch {
@@ -2176,7 +2177,7 @@ func (ev *env) runEditLoop(e *editor.Editor) key.Code {
 			// A key that moves the cursor and leaves the text as it was
 			// leaves the hint of the hinter on the screen, at the end of
 			// the line, as fish leaves its suggestion when the cursor
-			// moves back into the line. Ken chose it (D163). Only at the
+			// moves back into the line. The maintainer chose it (D163). Only at the
 			// end does a key take the hint.
 			e.Hint.WriteString(ev.suggestion)
 			ev.suggested, ev.hintDrawn, hadHint = true, true, false
@@ -2227,7 +2228,7 @@ func (ev *env) runEditLoop(e *editor.Editor) key.Code {
 			// y: the list goes below the question, and the line below the
 			// list. After a resize drew the line again over the question,
 			// the cursor is in the line, and the list goes below the last
-			// row of the line, as Ken chose. bash 5.3 writes the list from
+			// row of the line, as the maintainer chose. bash 5.3 writes the list from
 			// the cursor, over the rows of the line below it (D136).
 		case ev.oneRow:
 			// In one row the list goes below the line as the screen shows
@@ -2323,9 +2324,9 @@ func (ev *env) drawsBefore(l *readline.Line, c key.Code) bool {
 // drawsArgStep reports whether the line is drawn after a key while more
 // keys wait, because the key left a numeric argument on the screen, such as
 // the 2 of M-2. bash 5.3.20 drew each step of an argument with all the keys
-// in one write, in one row and on a terminal that draws rows, and Ken chose
-// on 2026-12-06 that rows draw them too (D164). Nothing is drawn while a
-// Ctrl-C waits (D122).
+// in one write, in one row and on a terminal that draws rows, and the
+// maintainer chose on 2026-12-06 that rows draw them too (D164). Nothing is
+// drawn while a Ctrl-C waits (D122).
 //
 // The draw comes after the key, and not before the next key as drawsBefore
 // draws in one row. The decoder asks how long to wait after an Esc before

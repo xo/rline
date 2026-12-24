@@ -11,7 +11,7 @@ package rline
 //
 // The C chooses these at compile time with "#if __APPLE__", so the port
 // keeps the branch rather than asking at run time. See helpkeys_other.go for
-// the other side. Ken chose to keep these names on macOS (D114).
+// the other side. The maintainer chose to keep these names on macOS (D114).
 
 // helpPrevWord and helpNextWord are the keys that move a word at a time.
 const (

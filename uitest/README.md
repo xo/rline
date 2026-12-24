@@ -26,9 +26,9 @@ That is a safety property rather than a tidiness one. A synthesised keystroke
 goes to a compositor, not to a window. `wtype` types wherever the keyboard
 focus is at the instant it runs, and checking focus first does not help,
 because the check and the keystroke are not the same moment. Early versions of
-this harness did check, and twice typed test input into Ken's own windows
-anyway — once into a chat message, mid-sentence — because a terminal window
-closed between the check and the type and focus moved on.
+this harness did check, and twice typed test input into the maintainer's own
+windows anyway — once into a chat message, mid-sentence — because a terminal
+window closed between the check and the type and focus moved on.
 
 A private compositor removes the question instead of guarding it. Nothing
 reaches the desktop, because the desktop is a different compositor.
@@ -254,8 +254,8 @@ before the run, remove `.local` after the run.
 
 wezterm is not installed on hail-win11. winget installs it only for the
 whole machine, and its uninstaller leaves a semicolon at the end of the
-`Path` of the machine. The run on 2026-12-06 left that semicolon, and Ken
-chose to keep it.
+`Path` of the machine. The run on 2026-12-06 left that semicolon, and the
+maintainer chose to keep it.
 
 SendKeys types the text of a step one character at a time, with a pause of
 40 ms after each. When it typed the whole text at once, wezterm sometimes
@@ -268,9 +268,9 @@ resizes to 40 columns, and `resize-multiline`, which resizes to 45, cannot
 reach their size in `wt-cmd` and `wt-powershell`. uitest skips each
 session that resizes to fewer columns than a resize of its terminal
 reaches, and says what went unchecked. `hscroll-rline` is skipped there
-for the same reason. Ken chose this on 2026-12-06. The sessions still run
-in conhost and wezterm, so nothing checks a resize under 48 columns in
-Windows Terminal.
+for the same reason. The maintainer chose this on 2026-12-06. The sessions
+still run in conhost and wezterm, so nothing checks a resize under 48 columns
+in Windows Terminal.
 
 On Linux, gnome-terminal does not get narrower than 34 columns. On
 2026-12-09 it opened at 34x10 when it was asked for 30x10, and a resize to
@@ -280,8 +280,8 @@ says. So uitest
 skips each session that opens at fewer than 34 columns, or resizes to
 fewer, in `gnome-terminal` and `gnome-terminal-latin1`, and says what went
 unchecked. These are `hscroll-rline`, `hscroll-bash` and the sessions
-`tall-*`, which open at 20 columns. Ken chose this on 2026-12-09. The
-sessions still run in the other terminals, so nothing checks a terminal
+`tall-*`, which open at 20 columns. The maintainer chose this on 2026-12-09.
+The sessions still run in the other terminals, so nothing checks a terminal
 under 34 columns in VTE.
 
 ## What differs between terminals, and is worth catching

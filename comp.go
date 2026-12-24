@@ -813,9 +813,9 @@ func (ev *env) completeAndGoOn(e *editor.Editor, index int) {
 
 // menuMark returns the slash that isocline's menu shows after the completion
 // at index: after a directory, or a link to one, while mark-directories is
-// on, as readline's list shows it (D127). Ken chose on 2026-12-01 that the
-// menu shows the mark as the list does. It is a slash on every system. The
-// C shows the separator of the system, a backslash on Windows, and
+// on, as readline's list shows it (D127). The maintainer chose on 2026-12-01
+// that the menu shows the mark as the list does. It is a slash on every
+// system. The C shows the separator of the system, a backslash on Windows, and
 // docs/PORT.md lists that departure.
 func (ev *env) menuMark(index int) string {
 	cm, ok := ev.completions.get(index)

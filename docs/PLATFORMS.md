@@ -47,7 +47,8 @@ character array, since Linux puts them at 6 and 5 while the BSDs put them at
 and 0x4 on Solaris. So the named risk does not apply here.
 
 FreeBSD, NetBSD and illumos are measured rather than compiled, as of
-2026-09-20. Ken ran all three as incus virtual machines on the Linux host.
+2026-09-20. The maintainer ran all three as incus virtual machines on the
+Linux host.
 
 FreeBSD 15.1 with its own Go 1.25.14: 327 tests, no failures. NetBSD 11.0
 with Go 1.26.5 from pkgsrc: 325 passed, 14 skipped, no failures. OmniOS
@@ -190,8 +191,8 @@ rline behaves on macOS as on Linux, with two differences (D113, D114):
 
 The bare locale name UTF-8 is the C locale on macOS, as on every other
 system. glibc has no locale of that name, and bash 5.3 on Linux reads it as
-C. macOS has one, and Ken chose C there too. So a Mac with `LC_CTYPE=UTF-8`
-and no other locale variable gets the C locale in rline.
+C. macOS has one, and the maintainer chose C there too. So a Mac with
+`LC_CTYPE=UTF-8` and no other locale variable gets the C locale in rline.
 
 The mark at the end of a wrapped row is a left arrow on macOS, as on every
 other system. The C draws a return symbol on macOS. So macOS replays the
@@ -285,24 +286,24 @@ found. That branch had never been exercised until a real console ran it. So
 two calls replace the 400 lines.
 
 Turning the flag on works on Windows 10 version 1511 and later. Anything
-older cannot read escape sequences at all and would need the emulation. Ken
-decided that rline is tested on Windows 11 only, and supports no console that
-cannot read escape sequences (D62). Go itself has needed Windows 10 or Server
-2016 since Go 1.21, so Windows 7, 8 and 8.1 could not run rline anyway. A
-console with "Use legacy console" ticked in its properties is the one place
-on a current Windows where this still shows.
+older cannot read escape sequences at all and would need the emulation. The
+maintainer decided that rline is tested on Windows 11 only, and supports no
+console that cannot read escape sequences (D62). Go itself has needed Windows
+10 or Server 2016 since Go 1.21, so Windows 7, 8 and 8.1 could not run rline
+anyway. A console with "Use legacy console" ticked in its properties is the
+one place on a current Windows where this still shows.
 
 The flag is a property of the console rather than of the process, which
 matters for any test that reads it: a test asserting the ambient default is
 asserting what the machine happens to be set to, not what the port guarantees.
 
-The function keys are verified from a real keyboard. Ken pressed them and
-windows-vm read what arrived: `VK_F11` is `0x7A` and `VK_F12` is `0x7B`, the
-encoder sends VT codes 23 and 24, and they decode to `key.F11` and `key.F12`.
-That settles the departure from the C, whose encoder sends 13 and 14 there,
-which its own decoder reads as F4 and F5.
+The function keys are verified from a real keyboard. The maintainer pressed
+them and windows-vm read what arrived: `VK_F11` is `0x7A` and `VK_F12` is
+`0x7B`, the encoder sends VT codes 23 and 24, and they decode to `key.F11` and
+`key.F12`. That settles the departure from the C, whose encoder sends 13 and
+14 there, which its own decoder reads as F4 and F5.
 
-The example has been driven by hand on a real console. Ken typed
+The example has been driven by hand on a real console. The maintainer typed
 `select * where a = true`, Enter, Enter, `zzz ;`, Enter and `\q` into
 `cmd.exe`, 36 keys with one backspace, and windows-vm kept the log. It is the
 first evidence on Windows that is neither a unit test nor a banner nobody

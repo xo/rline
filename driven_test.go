@@ -2240,8 +2240,8 @@ func (r *resizingTerminal) resizeEvent() bool {
 // line from the top one, with the cursor where it was in the line. The
 // question still waited, and the answer went on from the cursor in the
 // line, so a list went over the rows of the line below the cursor. rline
-// writes the list below the last row of the line instead, as Ken chose
-// (D136), and a case that shows the difference says so. The
+// writes the list below the last row of the line instead, as the maintainer
+// chose (D136), and a case that shows the difference says so. The
 // screens are read on xterm, which cuts its rows when it gets narrower, and
 // on a terminal that reflows its rows. The screen that rline shows after
 // each step must be the screen that bash showed, except where a case says
@@ -2854,8 +2854,8 @@ func TestASearchPromptOnTheFirstRowGoesAfterPS1(t *testing.T) {
 // bash drew each step of the argument: (arg: 1) before the digit of an
 // M-digit that starts an argument, the argument after each key that adds to
 // it, and the line with PS1 before a key that ends the argument, at the Esc
-// or C-x of a key sequence too. Ken chose on 2026-12-06 that rline draws
-// them on rows too, also while keys wait. A key that is not part of the
+// or C-x of a key sequence too. The maintainer chose on 2026-12-06 that rline
+// draws them on rows too, also while keys wait. A key that is not part of the
 // argument is still drawn once, when no key waits (D125), such as the Esc
 // of vi that comes with a digit. So for each write of keys, rline must show
 // the screens of bash that are steps of the argument, in order, and then the
@@ -5082,8 +5082,9 @@ func TestWriteShownFromKeepsTheColors(t *testing.T) {
 // TestAPromptWiderThanTheTerminal checks that a prompt that the terminal
 // wraps onto more rows than one, as the prompt of a search does in a narrow
 // terminal, counts in the redraw, so that each draw starts on the row where
-// the last one did and no row of an old draw stays on the screen. Ken saw the
-// second row of reverse-i-search stay. The terminal is 20 columns wide.
+// the last one did and no row of an old draw stays on the screen. The
+// maintainer saw the second row of reverse-i-search stay. The terminal is 20
+// columns wide.
 //
 // In readline's layout each screen is what bash 5.3.20 showed for the same
 // keys and the same PS1 on 2026-11-30, with TERM=xterm and no inputrc, each

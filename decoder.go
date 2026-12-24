@@ -69,9 +69,9 @@ func defaultEscInitial() time.Duration {
 // macOS waits twice as long, because it sends an escape and then the key when
 // alt is held with a key, so a real sequence can arrive slowly. Nobody has
 // measured whether a BSD does the same; the figure everywhere else is the
-// Linux one. The figure comes from isocline and not from bash, and Ken chose
-// to keep it as a difference that the terminals of macOS force, which D113
-// keeps (D114).
+// Linux one. The figure comes from isocline and not from bash, and the
+// maintainer chose to keep it as a difference that the terminals of macOS
+// force, which D113 keeps (D114).
 //
 // This is a heuristic about terminal emulators rather than a system call, so
 // the system is a parameter rather than a build tag. runtime.GOOS is a

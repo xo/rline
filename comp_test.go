@@ -1304,8 +1304,8 @@ func suffixCompleter(suffix string, words ...string) Completer {
 
 // TestTheMenuPutsInTheSuffixAsMenuCompleteDoes checks that isocline's
 // numbered menu puts the Suffix after an entry as readline's menu-complete
-// puts in a space, as Ken chose on 2026-12-01 (D133). Each want is what
-// bash 5.3.20 left with menu-complete, run as bash --norc --noprofile -i
+// puts in a space, as the maintainer chose on 2026-12-01 (D133). Each want is
+// what bash 5.3.20 left with menu-complete, run as bash --norc --noprofile -i
 // under a pseudo-terminal on Linux amd64 on 2026-12-02, in the folder of
 // TestCompletionMarksADirectory, with complete -W "alpha alpine beta" foo
 // and complete -o nospace -W "alpha alpine beta" bar. A binding of bind -x

@@ -1765,7 +1765,8 @@ func TestHistorySaveReportsAWriteFailure(t *testing.T) {
 	}
 }
 
-// TestHistoryIsNotTruncatedWhenItWasNotFullyRead is the fault Ken spotted.
+// TestHistoryIsNotTruncatedWhenItWasNotFullyRead is the fault the maintainer
+// spotted.
 //
 // save rewrites the file from the list held in memory, and load used to stop
 // at a line it could not read. So one malformed line used to cost every line
@@ -1937,11 +1938,11 @@ func TestExampleRemembersBetweenRuns(t *testing.T) {
 // line rather than on the program.
 //
 // The example used to return the error, so ctrl-C on an empty line printed
-// "error: reading a line: interrupted" and quit. Ken found it by pressing
-// it. That is the opposite of why ReadLine answers ErrInterrupted at all:
-// the C cannot tell an abandoned line from an empty one, so a program built
-// on it cannot throw away a half-typed statement and carry on. This one can,
-// and now does.
+// "error: reading a line: interrupted" and quit. The maintainer found it by
+// pressing it. That is the opposite of why ReadLine answers ErrInterrupted at
+// all: the C cannot tell an abandoned line from an empty one, so a program
+// built on it cannot throw away a half-typed statement and carry on. This one
+// can, and now does.
 func TestExampleCarriesOnAfterAnInterrupt(t *testing.T) {
 	t.Parallel()
 	bin := exampleBinary(t)

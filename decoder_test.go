@@ -1426,10 +1426,10 @@ func (fc *fakeConsole) readByte(timeout time.Duration) (byte, bool) {
 // TestAConsoleResizeEndsTheWait checks that a change of size ends the wait
 // for a key on a Windows console with no key, as SIGWINCH ends it on Unix, so
 // that the edit loop draws the line again at once, as bash 5.3 draws it. The
-// C notes the change and waits on for a key (docs/PORT.md). Ken chose to draw
-// at once on 2026-12-05. The key after the change stays in the input for the
-// next read. Another event, such as a change of focus, does not end the
-// wait.
+// C notes the change and waits on for a key (docs/PORT.md). The maintainer
+// chose to draw at once on 2026-12-05. The key after the change stays in the
+// input for the next read. Another event, such as a change of focus, does not
+// end the wait.
 func TestAConsoleResizeEndsTheWait(t *testing.T) {
 	t.Parallel()
 	resize, other := fakeConsoleEvent{resize: true}, fakeConsoleEvent{}

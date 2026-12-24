@@ -83,9 +83,9 @@ func TestRecordScreens(t *testing.T) {
 }
 
 // TestRecordScreensIsStable records every session from the C demo twice and
-// checks that both runs agree. Ken chose screens over bytes on Windows
-// because the bytes change with timing (D135), so this is the test of that
-// choice: a screen that changes between runs cannot have a golden file
+// checks that both runs agree. The maintainer chose screens over bytes on
+// Windows because the bytes change with timing (D135), so this is the test of
+// that choice: a screen that changes between runs cannot have a golden file
 // either.
 func TestRecordScreensIsStable(t *testing.T) {
 	if _, err := os.Stat(*demoExe); err != nil {

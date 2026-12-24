@@ -267,9 +267,10 @@ const (
 // for this build.
 //
 // Three rows of the help name a different key on macOS, and one of them is
-// two rows there rather than one, so the recording is per branch. Ken chose
-// to keep the keys of macOS (D114). helpVariant comes from the same place as
-// the keys, so the two cannot disagree about which branch this is.
+// two rows there rather than one, so the recording is per branch. The
+// maintainer chose to keep the keys of macOS (D114). helpVariant comes from
+// the same place as the keys, so the two cannot disagree about which branch
+// this is.
 func helpCorpusPath() string {
 	return filepath.Join("testdata", helpVariant, "help.txt")
 }

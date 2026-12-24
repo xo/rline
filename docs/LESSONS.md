@@ -994,8 +994,8 @@ line fails it with the message saying nothing was waiting.
 The promise itself was the fault, and a test that held it well kept it in
 place. readline keeps what is typed ahead, and the flush threw away every
 line of a paste after the first, because each line leaves raw mode and
-enters it again. usql found it on 2026-11-04, from a script that Ken pasted.
-D66 turned the test round, to
+enters it again. usql found it on 2026-11-04, from a script that the
+maintainer pasted. D66 turned the test round, to
 `TestRawModeKeepsWhatWasTypedBeforeIt`. The lesson is narrow. A mutation
 that no test catches shows that a promise is untested. It does not show that
 the promise is right, and the C was no evidence of that, because the C has
@@ -1094,9 +1094,9 @@ This is the thing to understand before changing any of it. A synthesised
 keystroke is delivered to whatever has keyboard focus at the instant it is
 sent, and a check beforehand does not make that safe: the check and the
 keystroke are different moments. The first version of this harness did check,
-and still typed test input into Ken's own windows twice, because a terminal
-window closed between the two and focus moved on. One of them landed in the
-middle of a sentence he was writing.
+and still typed test input into the maintainer's own windows twice, because a
+terminal window closed between the two and focus moved on. One of them landed
+in the middle of a sentence they were writing.
 
 So on Linux the tests run on a private headless compositor with its own
 runtime directory, and the injector is pointed at that socket. Nothing can
@@ -1128,16 +1128,16 @@ repaints were the desktop's, not the port's.
 An emulator's own bug, which is what a matrix is for: wezterm panics at
 `window/src/os/wayland/keyboard.rs:113:38` on this machine and never draws.
 Found because the harness keeps whatever the terminal writes to its stderr,
-which was added after a window closed too fast for Ken to read the error in
-it.
+which was added after a window closed too fast for the maintainer to read the
+error in it.
 
 A GTK rule nobody would guess: an application id that is not reverse-DNS is
 ignored silently, so ghostty and gnome-terminal kept their own and the harness
 could not find its window. The window is now identified by a title the program
 sets itself with OSC 0, which every terminal supports because it is a terminal
 feature rather than a launcher flag — and it must be unique, since matching a
-shared id like `org.gnome.Terminal` would have found Ken's own windows and
-typed into one.
+shared id like `org.gnome.Terminal` would have found the maintainer's own
+windows and typed into one.
 
 A path that was relative when it had to be absolute: a terminal chooses the
 working directory of the program it runs, and wezterm chooses the home
@@ -1148,11 +1148,11 @@ And a hole in the isolation that isolation alone did not close.
 gnome-terminal does not open a window itself: it asks gnome-terminal-server
 over D-Bus. The private compositor sets `WAYLAND_DISPLAY`, which that server
 never sees, because it is already running on the person's own session bus and
-the request goes to it. Six windows opened on Ken's desktop from one run.
-Nothing was typed into them — the focus check queries the private compositor,
-found no window of ours there, and refused — which is the argument for
-keeping a guard behind the isolation rather than instead of it. The fix is a
-private message bus, `dbus-run-session`, so there is no server to answer and
+the request goes to it. Six windows opened on the maintainer's desktop from
+one run. Nothing was typed into them — the focus check queries the private
+compositor, found no window of ours there, and refused — which is the argument
+for keeping a guard behind the isolation rather than instead of it. The fix is
+a private message bus, `dbus-run-session`, so there is no server to answer and
 one starts inside the right environment. Measured both ways: six windows
 before, none after.
 
@@ -1214,13 +1214,13 @@ because the failures teach whoever sees them to rerun rather than to look.
 What the menu does between opening and the next keystroke is an open question
 rather than a settled one, and the screenshots are still there to look at.
 
-Ken decided on 2026-12-03 that the session `completion` picks by number
-again, and that its log is compared. The flake was most likely the fault of
-wtype in the section above. Before the key path had `-s 60`, a Tab could be
-dropped, so no menu opened, and the 2 went into the line as text. With the
-fix, the pick ran 48 times in six terminals on 2026-12-02, and 19 times in
-the session `completion` on 2026-12-03. The 2 picked the word in each run.
-macOS and Windows have no private compositor, and nobody timed the pick
+The maintainer decided on 2026-12-03 that the session `completion` picks by
+number again, and that its log is compared. The flake was most likely the
+fault of wtype in the section above. Before the key path had `-s 60`, a Tab
+could be dropped, so no menu opened, and the 2 went into the line as text.
+With the fix, the pick ran 48 times in six terminals on 2026-12-02, and 19
+times in the session `completion` on 2026-12-03. The 2 picked the word in each
+run. macOS and Windows have no private compositor, and nobody timed the pick
 there.
 
 Hints, which are the other timing-dependent feature, are pinned and stable.
@@ -1236,12 +1236,12 @@ between the keys. On 2026-12-03, about one log in fifty had a key that came
 more than 400 ms after the key before it, mostly after `sel`, and so a hint
 in the middle of the word. Three of the logs that `-update` wrote held such a
 hint, and were blessed again from runs without one. The harness does not
-know why a key comes late. So, on Ken's decision of the same day, the SQL
-example takes `-hints=false` and `-hint-delay`. The harness turns the hints
-off in each session that is not about hints. In the sessions about hints,
-it sets the delay to 1.5 s, and waits `hintSettle`, 2.5 s, after each step.
-The general form: when a harness cannot make its own timing exact, it turns
-off what the timing can set off, in each test that is not about it.
+know why a key comes late. So, on the maintainer's decision of the same day,
+the SQL example takes `-hints=false` and `-hint-delay`. The harness turns the
+hints off in each session that is not about hints. In the sessions about
+hints, it sets the delay to 1.5 s, and waits `hintSettle`, 2.5 s, after each
+step. The general form: when a harness cannot make its own timing exact, it
+turns off what the timing can set off, in each test that is not about it.
 
 The sessions about hints still typed a word in one step, and waited only at
 the end of it. On 2026-12-06 a run of `hints-multiline` in ghostty drew the

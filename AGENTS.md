@@ -21,7 +21,7 @@ npm package `ghostty-web` (D151).
 These hold in every `xo` repository, for every coding agent (dbmeta D110,
 and D36 here).
 
-1. Stage changes for review. Commit and push only when Ken says so.
+1. Stage changes for review. Commit and push only when the maintainer says so.
 2. Load the simple-english skill before you write any text that a person
    reads: project documentation, a code comment, an error message or a
    commit message.
@@ -34,9 +34,9 @@ every other agent read the same rules. Edit this file, not that one.
 ## Which document to read
 
 Read [docs/PLAN.md](docs/PLAN.md) first. It holds the plan, every decision
-with its status, and the questions that are open for Ken. A decision marked
-`Proposed` is not settled. Do not decide an open question on your own. Ask
-Ken.
+with its status, and the questions that are open for the maintainer. A
+decision marked `Proposed` is not settled. Do not decide an open question on
+your own. Ask the maintainer.
 
 | If you are | Read |
 | --- | --- |
@@ -138,8 +138,8 @@ The other folders:
     transit. It is a module of its own, so that rline gets no new dependency
     (D7). Its `go.mod` requires a published transit, and replaces rline
     with this checkout, so that the example always builds against the code
-    beside it. Ken chose to keep the replace on 2026-10-30. D38 removed it
-    for v0.1.0 only. Run `go test ./...` inside it.
+    beside it. The maintainer chose to keep the replace on 2026-10-30. D38
+    removed it for v0.1.0 only. Run `go test ./...` inside it.
 - `config/`: the module `github.com/xo/rline/config`, with a `go.mod` of
   its own (D101). It reads the `history` and `editor` stanzas of
   `config.yaml`, which usql and hail share, and turns them into options of
@@ -326,7 +326,7 @@ as "### Dn. Title. Proposed." at the end of the decisions in
 changes an earlier decision, its heading says "Amends" and the number of the
 earlier one, and the heading of the earlier one says "Amended by" and the
 number of the new one. `TestTheDecisionIndexIsComplete` and `TestAnAmendmentPointsBothWays`
-hold both rules. Write `Decided` only when Ken decided.
+hold both rules. Write `Decided` only when the maintainer decided.
 
 When you finish an item from [docs/BACKLOG.md](docs/BACKLOG.md), delete it
 there. When you find work that you do not do, add it there and say where it

@@ -33,9 +33,9 @@ jobs:
 
   # TinyGo builds the bash example for the three targets that hail uses:
   # js/wasm in a web page (D79), and WASI preview 1 and preview 2 (D95).
-  # TinyGo compiles each package whole, so this compiles host.go too. Ken
-  # chose this job on 2026-11-30 (D115). Go has no GOOS for wasip2, so the
-  # vet loop above cannot reach it.
+  # TinyGo compiles each package whole, so this compiles host.go too. The
+  # maintainer chose this job on 2026-11-30 (D115). Go has no GOOS for wasip2,
+  # so the vet loop above cannot reach it.
   #
   # TinyGo 0.44.0 takes Go 1.25 to 1.27, and the job uses the newest Go it
   # takes. The link for wasip2 runs wasm-tools, which TinyGo does not ship.

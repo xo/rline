@@ -159,11 +159,11 @@ func (ev *env) showLine(e *editor.Editor, l *readline.Line) bool {
 // search, while one reads its text on a terminal that draws rows, with the
 // cursor on a row after the first. bash 5.3.20 wrote the : of M-p and the !
 // of M-x after the PS2 of the line that it read, on 2026-12-06, and the
-// lines above stayed. Ken decided to follow it (D165). So the editor holds
-// the rows above the row of the cursor, the prompt of the search and its
-// text, and the rows from the row of the cursor on do not show while the
-// search reads. The search still finds a whole statement, as point 8 of D46
-// says. It reports false when no such search reads, and in one row, where
+// lines above stayed. The maintainer decided to follow it (D165). So the
+// editor holds the rows above the row of the cursor, the prompt of the search
+// and its text, and the rows from the row of the cursor on do not show while
+// the search reads. The search still finds a whole statement, as point 8 of
+// D46 says. It reports false when no such search reads, and in one row, where
 // the row of the line is the readline line already (D143).
 func (ev *env) searchRow(e *editor.Editor, l *readline.Line) (string, bool) {
 	if ev.oneRow || !l.PromptFollows() {
@@ -251,7 +251,7 @@ func (ev *env) command(e *editor.Editor, l *readline.Line, name string, c key.Co
 		// whether the character is escaped (D146).
 		//
 		// In vi command mode the cursor is on a character, and the newline
-		// goes at the end of the line, so that no word is split, as Ken
+		// goes at the end of the line, so that no word is split, as the maintainer
 		// decided (D162). bash finishes the whole line at Enter wherever
 		// the cursor is. In emacs mode and in vi insert mode the newline
 		// goes at the cursor (D139).

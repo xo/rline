@@ -1098,9 +1098,10 @@ func TestHorizontalScrollModeDrawsAsBash(t *testing.T) {
 // After a resize, bash with horizontal-scroll-mode used every column of the
 // terminal for the row, where it used one column less before. rline keeps
 // the row one column narrower than the terminal, as bash does on a dumb
-// terminal, as Ken chose on 2026-12-01 (D132). So from the second resize on, the wants of horizontal-scroll-mode
-// are the rows that bash drew on the dumb terminal at the same widths,
-// written with ESC [ K and ESC [ C, and not what bash wrote.
+// terminal, as the maintainer chose on 2026-12-01 (D132). So from the second
+// resize on, the wants of horizontal-scroll-mode are the rows that bash drew
+// on the dumb terminal at the same widths, written with ESC [ K and ESC [ C,
+// and not what bash wrote.
 func TestARowIsDrawnAgainOnAResize(t *testing.T) {
 	t.Parallel()
 	for _, tc := range []rowCase{
@@ -1900,11 +1901,11 @@ func TestTheRowIsTheLineAfterANewline(t *testing.T) {
 // TestViCommandModePutsTheNewlineAtTheEnd checks where Enter puts the newline
 // of a line that goes on (D162). In vi command mode the cursor is on a
 // character, and the newline goes at the end of the line, so that no word is
-// split, as Ken decided on 2026-12-06. In emacs mode and in vi insert mode it
-// goes at the cursor, as D139 says. Each want is what the decision says, on
-// a terminal that draws rows and in one row, with the function of
-// WithContinue and with the line continuation character of the rule that
-// applies without one (D146).
+// split, as the maintainer decided on 2026-12-06. In emacs mode and in vi
+// insert mode it goes at the cursor, as D139 says. Each want is what the
+// decision says, on a terminal that draws rows and in one row, with the
+// function of WithContinue and with the line continuation character of the
+// rule that applies without one (D146).
 //
 // After the newline the line is in vi insert mode, as bash 5.3.20 started
 // the next line in insert mode, in one row as D143 says and on a terminal
@@ -2228,11 +2229,11 @@ func setMeta(ev *env) {
 }
 
 // TestHorizontalScrollModeShowsWhatRlineAdds checks what rline shows with
-// horizontal-scroll-mode that bash does not have, as Ken chose on 2026-12-01
-// (D126): a hint in the row, in its style, isocline's menu below the row,
-// the colors of the highlighter and of brace matching in the row, a quoted
-// newline as ^J with no prompt of a row, and no wrap mark. A newline that
-// Enter put in because the line goes on starts a row of its own, with the
+// horizontal-scroll-mode that bash does not have, as the maintainer chose on
+// 2026-12-01 (D126): a hint in the row, in its style, isocline's menu below
+// the row, the colors of the highlighter and of brace matching in the row, a
+// quoted newline as ^J with no prompt of a row, and no wrap mark. A newline
+// that Enter put in because the line goes on starts a row of its own, with the
 // prompt of a row (D139).
 func TestHorizontalScrollModeShowsWhatRlineAdds(t *testing.T) {
 	t.Parallel()

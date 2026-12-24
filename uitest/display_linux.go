@@ -23,9 +23,9 @@ import (
 // property rather than a tidiness one. Synthesised keys go to a compositor,
 // not to a window: wtype types wherever the keyboard focus is at the instant
 // it runs, and no amount of checking beforehand closes the gap between the
-// check and the keystroke. Two of Ken's windows received test input through
-// exactly that gap — a window closed between the check and the type, focus
-// moved, and "select alpha, beta, gamma" went into a chat message.
+// check and the keystroke. Two of the maintainer's windows received test input
+// through exactly that gap — a window closed between the check and the type,
+// focus moved, and "select alpha, beta, gamma" went into a chat message.
 //
 // A private compositor removes the question instead of guarding it. wtype
 // pointed at this socket cannot reach the desktop at all, because the desktop

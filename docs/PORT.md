@@ -292,16 +292,16 @@ is the same as the C's. The edit loop in `prompt.go` carries the comment.
 On Windows the console puts the change of size in its input as an event.
 The C reads the event, notes it, and waits on for a key, so it draws at the
 next key there too. rline ends the wait at the event and draws at once, as
-it does on Unix. Ken chose this on 2026-12-05, in his words: "Draw at
-once". `waitConsoleKey` in `decoder.go` carries the comment. So the
+it does on Unix. The maintainer chose this on 2026-12-05, in their words:
+"Draw at once". `waitConsoleKey` in `decoder.go` carries the comment. So the
 departure of the session `resize` names Linux, macOS and Windows.
 
 A resize while the question before a list waits draws the line again over
 the question, as bash 5.3 does (D136). After y, bash writes the list from
 the cursor in the line, so on a line of several rows the list goes over the
 rows below the cursor. rline goes down to the last row of the line first,
-as Ken chose on 2026-12-02, so the line stays whole. This is a departure
-from bash, not from the C, which has no such question.
+as the maintainer chose on 2026-12-02, so the line stays whole. This is a
+departure from bash, not from the C, which has no such question.
 `TestAResizeAtTheQuestionDrawsTheLineAsBash` adds the move down to the
 bytes of bash in the one case that shows it, and the answered case of the
 edit loop in `prompt.go` carries the comment.
@@ -368,9 +368,9 @@ One departure is over a behaviour rather than a fault, and is the only one.
 `ReadLine` answers `ErrInterrupted` when the user presses Ctrl-C or Ctrl-G,
 where the C clears the line and hands back an empty string that no caller can
 tell from Enter on an empty line. usql cannot work without that distinction.
-Ken decided for the program over the C. See "What rline offers usql" in USQL.md.
-rline departs further, and follows bash: the line stays on the screen with
-`^C` where the cursor is, where the C erases it (D122).
+The maintainer decided for the program over the C. See "What rline offers
+usql" in USQL.md. rline departs further, and follows bash: the line stays on
+the screen with `^C` where the cursor is, where the C erases it (D122).
 
 The QUTF-8 decoder of the C refuses the byte pair `0xED 0x80`, which
 encodes U+D000 to U+D03F. Those are ordinary characters. The test of the C
@@ -694,8 +694,8 @@ whole (D119). This departs from bash, not from the C, and `dumbWindow` in
 With horizontal-scroll-mode, bash 5.3 uses every column of the terminal for
 the row after the first resize, and one column less before it. rline keeps
 the row one column narrower than the terminal after a resize too, as bash
-keeps it on a dumb terminal (D126). Ken chose this on 2026-12-01 (D132).
-This departs from bash, not from the C.
+keeps it on a dumb terminal (D126). The maintainer chose this on 2026-12-01
+(D132). This departs from bash, not from the C.
 `resizeDumb` in `dumb.go` carries the comment, and
 `TestARowIsDrawnAgainOnAResize` holds it.
 
@@ -713,9 +713,9 @@ bash puts each line that it reads in its history at once, also a line that
 is not finished. So in the row after PS2, previous-history finds the line
 before the newline first, M-. takes its last word, and C-r finds it. rline
 puts a line in its history when `ReadLine` returns it, so the history keys
-in the row find only finished lines. Ken chose this on 2026-12-03 (D148).
-readline leaves it to the program to put a line in the history, so this
-departs from bash, the shell, and not from readline or the C.
+in the row find only finished lines. The maintainer chose this on 2026-12-03
+(D148). readline leaves it to the program to put a line in the history, so
+this departs from bash, the shell, and not from readline or the C.
 `TestTheRowIsTheLineAfterANewline` holds it.
 
 Without horizontal-scroll-mode, in a locale whose characters are one byte
@@ -726,8 +726,9 @@ left. Five C-b from the end of `café ok` wrote five backspaces, one for each
 byte of ` ok` and of é, and left the cursor on f. The next C-f wrote C3 alone
 over f, and the next wrote A9, and the screen showed `caé  ok`. rline goes
 back with a carriage return and writes the text again (D137), so its cursor
-stays on the text. Ken chose this on 2026-12-03 (D142). This departs from
-bash, not from the C, and `cursorTo` in `prompt.go` carries the comment.
+stays on the text. The maintainer chose this on 2026-12-03 (D142). This
+departs from bash, not from the C, and `cursorTo` in `prompt.go` carries the
+comment.
 
 In bash, an assignment to `HISTFILESIZE` cuts the history file at once.
 bash 5.3.20 read a file of four lines with `history -r` on 2026-12-03, and
@@ -1450,9 +1451,9 @@ the next save. Measured before it was believed — a file of fifty bytes became
 nineteen, and it happens on the next line the user types, because the edit
 loop saves after every read.
 
-The port did the same until Ken asked whether the file was being truncated.
-Two departures now, both stated here because they are behaviour and not a
-fault of the C's own logic.
+The port did the same until the maintainer asked whether the file was being
+truncated. Two departures now, both stated here because they are behaviour and
+not a fault of the C's own logic.
 
 Saving is refused when the file was not read in full, because the list held
 is then shorter than the file and writing it would destroy the rest. The
@@ -1525,10 +1526,10 @@ and the empty entry stayed in the history. `TestAddHistoryAtThePrompt` and
 
 ### What the C exposes and the port does not
 
-Found by Ken using the example and noticing that the up arrow brought back
-`\q` rather than the statement before it. Leaving is a line the user typed,
-so it is remembered like any other, and the newest entry in every session was
-the command that ended the one before it.
+Found by the maintainer using the example and noticing that the up arrow
+brought back `\q` rather than the statement before it. Leaving is a line the
+user typed, so it is remembered like any other, and the newest entry in every
+session was the command that ended the one before it.
 
 The C has an answer: `ic_history_remove_last`, public, documented as removing
 the line `ic_readline` just added. The port had `removeLast` inside and never
@@ -1544,7 +1545,8 @@ Four more of the C's public functions have no option behind them here, each
 with the state it would set already in place: `ic_enable_history_duplicates`,
 `ic_enable_completion_preview`, `ic_set_tty_esc_delay`, and the two prompt
 marker getters. None has been asked for, so none is built. They are listed
-so that the next person does not have to find out the same way Ken did.
+so that the next person does not have to find out the same way the maintainer
+did.
 
 ### common.c
 
@@ -1554,8 +1556,8 @@ so the line holds the byte itself. Two such bytes that happen to form a valid
 UTF-8 sequence therefore become one character in the line: nothing afterwards
 can tell them from a character that was typed, and `decodeFromLocale` drops
 them on the way back to a terminal that does not read UTF-8. Latin-1 "Ã©" is
-an example, being the UTF-8 for "é". Ken chose on 2026-11-30 to fix it,
-with option A of D111 in [PLAN.md](PLAN.md): on such a terminal each byte
+an example, being the UTF-8 for "é". The maintainer chose on 2026-11-30 to fix
+it, with option A of D111 in [PLAN.md](PLAN.md): on such a terminal each byte
 is one character, and the buffer keeps the bytes as they are.
 `TestEachByteIsACharacterWithoutUTF8` holds the fix.
 

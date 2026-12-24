@@ -584,9 +584,10 @@ runner.
 
 What is not in dispute is that the *architectures* add nothing: the value is in
 the 15 systems, not the 47 pairs. Whether to keep sweeping pairs, and whether
-per-commit or nightly, is Ken's.
+per-commit or nightly, is the maintainer's.
 
-Ken decided it in D60. The loop vets the 13 pairs in `tools/systems.txt`,
-one for each build tag, on every push. `TestEveryFileBuildsSomewhere` makes
-sure that every file of the module compiles in at least one of them, which
-is the fault that the hand-written list of ten systems hid.
+The maintainer decided it in D60. The loop vets the 13 pairs in
+`tools/systems.txt`, one for each build tag, on every push.
+`TestEveryFileBuildsSomewhere` makes sure that every file of the module
+compiles in at least one of them, which is the fault that the hand-written
+list of ten systems hid.

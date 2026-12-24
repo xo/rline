@@ -47,8 +47,8 @@ These came from backlog items 118, 139 and 142, on 2026-12-02.
     those of rline's, so the first row of rline's old draw stays on the
     screen, as D91 says. Two cases of
     `TestAResizeAtTheQuestionDrawsTheLineAsBash` show it, and that test
-    lists them. Ken chose on 2026-12-06 to leave this item open, in his
-    words: "Leave it". From: item 139.
+    lists them. The maintainer chose on 2026-12-06 to leave this item open, in
+    their words: "Leave it". From: item 139.
 
 ## Found while the uitest logs were blessed
 
@@ -64,8 +64,8 @@ These came from backlog item 75, on 2026-12-03.
     and foot keep the row. bash 5.3 in tmux leaves a row of its old draw on
     the screen at 40 columns instead. Item 145 and D91 describe the same
     kind of fault. The log of tmux is blessed, because its bytes are those
-    of the other terminals. Ken decided on 2026-12-03 to keep it blessed and
-    leave this item open. From: item 75.
+    of the other terminals. The maintainer decided on 2026-12-03 to keep it
+    blessed and leave this item open. From: item 75.
 
 ## Found while rline was tested in ghostty-web
 
@@ -80,8 +80,8 @@ These came from backlog item 74 and D151, on 2026-12-03, and from D155, on
     the row onto rows 2 and 3, and a cursor on a letter moves with the
     letter. A cursor after the end goes to row 3, column 12, after the text,
     in Ghostty, and to row 2, column 16, in ghostty-web. rline then draws
-    the line one row too high there. Ken chose to file no report for
-    ghostty-web, and rline does not work around it.
+    the line one row too high there. The maintainer chose to file no report
+    for ghostty-web, and rline does not work around it.
     `TestAResizeDrawsTheLineAtTheNewWidth` in `test/` puts the cursor on a
     letter for this reason. From: D155.
 
@@ -104,10 +104,10 @@ conhost and Windows Terminal, each with cmd.exe and with PowerShell. On
 2026-12-06 the logs of all 16 sessions are blessed in each of the two
 terminals of conhost. In each of the two of Windows Terminal, 14 are
 blessed. `resize-narrow` and `resize-multiline` are skipped there, because
-a resize of the window of Windows Terminal stops at 48 columns, as Ken
-chose on 2026-12-06. wezterm ran there on 2026-12-06 as `wezterm-cmd`, and
-the logs of all 16 sessions are blessed. Each of them is the same, byte for
-byte, as the log of conhost-cmd.
+a resize of the window of Windows Terminal stops at 48 columns, as the
+maintainer chose on 2026-12-06. wezterm ran there on 2026-12-06 as
+`wezterm-cmd`, and the logs of all 16 sessions are blessed. Each of them is
+the same, byte for byte, as the log of conhost-cmd.
 
 192. conhost draws the family 👨‍👩‍👧, a cluster joined with U+200D, as
      three glyphs side by side, wider than the 2 columns that rline gives
@@ -127,22 +127,22 @@ every session of `wezterm-cmd`, and winget uninstalled it.
      the pictures of `tall-text-rline` in wt-cmd on 2026-12-06 have 20
      columns. Only a resize by `resizeWindow` stops at 48 columns. So
      another way to resize the window could reach 40 and 45 columns, and
-     `resize-narrow` and `resize-multiline` could run there. Ken chose to
-     skip them on 2026-12-06, and this is recorded in case he wants to
-     look again. From: item 193.
+     `resize-narrow` and `resize-multiline` could run there. The maintainer
+     chose to skip them on 2026-12-06, and this is recorded in case they want
+     to look again. From: item 193.
 
 ## Found while the uitest pictures were made again
 
 These came from backlog items 20, 123, 137 and 140, on 2026-12-06 and
-2026-12-09. Ken looked at the pictures of the four items on 2026-12-09,
-found no fault in them, and the four items were closed. Item 205 came
-from the run of 2026-12-09: in tmux, `hscroll-rline` kept the start of
+2026-12-09. The maintainer looked at the pictures of the four items on
+2026-12-09, found no fault in them, and the four items were closed. Item 205
+came from the run of 2026-12-09: in tmux, `hscroll-rline` kept the start of
 its old row after a resize, and `hscroll-bash` did not. It was measured
 that day. The banner of the SQL example puts rline's row 4 rows lower
 than bash's, and tmux pushes another row into its history when it
 splits the row. bash with 4 rows printed first leaves the same row, so
-it is no fault. Ken closed it on 2026-12-09. The measurements are in
-`uitest/out/review/205/`. Items 210 and 212 came from item 208 on
+it is no fault. The maintainer closed it on 2026-12-09. The measurements are
+in `uitest/out/review/205/`. Items 210 and 212 came from item 208 on
 2026-12-09, when the resize of uitest on Linux learned to read the size
 back. The runs and the diffs of that day are in `uitest/out/review/208/`.
 
@@ -159,7 +159,7 @@ back. The runs and the diffs of that day are in `uitest/out/review/208/`.
      `resize-narrow` in gnome-terminal has those draws since item 208, and
      it is not blessed again. Its blessed log was made at 39 columns, where
      the session asks for 40. The sessions under 34 columns are skipped in
-     gnome-terminal since 2026-12-09, as Ken chose. From: item 208.
+     gnome-terminal since 2026-12-09, as the maintainer chose. From: item 208.
 
 213. The log of `wide-characters` in foot depends on timing. Its blessed
      log has a draw of `👨‍`, the man and the joiner U+200D, before the

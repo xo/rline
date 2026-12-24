@@ -950,8 +950,8 @@ func TestConsoleRunAtPromptWakesTheRead(t *testing.T) {
 
 // TestConsoleResizeEndsTheWait checks that a change of size ends a wait for
 // a key on a real console with no key, so that the edit loop draws the line
-// again at once, as SIGWINCH ends the wait on Unix. Ken chose on 2026-12-05
-// to draw at once on Windows too, where the C draws at the next key
+// again at once, as SIGWINCH ends the wait on Unix. The maintainer chose on
+// 2026-12-05 to draw at once on Windows too, where the C draws at the next key
 // (docs/PORT.md). The test puts the event that the console makes for a
 // change of size into its input, and a key typed after it still arrives.
 // TestAConsoleResizeEndsTheWait holds the same wait with a console of its
