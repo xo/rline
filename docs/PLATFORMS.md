@@ -451,8 +451,9 @@ Linux on amd64, Linux on arm64 and Windows on amd64.
 `macos.yml` runs only when a person starts it on the Actions page of the
 repository, because GitHub often has no free macOS runner (D166). So a green
 run of `test.yml` does not say that macOS passed. Before a release, start
-`macos.yml` and read its result. hail-macos, the macOS virtual machine that this document
-names, is gone since the host that it ran on crashed about 2026-12-20.
+`macos.yml` and read its result, or run the checks on the virtual machine
+`macos15`. It has macOS 15.8.3 on amd64, and every project shares it. It took
+the place of hail-macos, which this document names, on 2026-12-25.
 
 Two things about it are deliberate rather than convenient.
 

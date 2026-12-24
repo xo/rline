@@ -6271,9 +6271,9 @@ constantly. let's test on macos using the incus-t1 remote".
    only when a person starts it on the Actions page. `test.yml` runs on every
    push, on Linux and Windows. Both call `checks.yml`, which holds the steps.
    A green run of `test.yml` says nothing about macOS.
-3. No macOS virtual machine is there to run the tests on 2026-12-25.
-   hail-macos ran on the host that crashed about 2026-12-20, and the
-   incus host t1 has none. Where macOS runs next is open with the maintainer.
+3. hail-macos ran on the host that crashed about 2026-12-20. Since 2026-12-25
+   a new virtual machine, `macos15` on the incus host t1, takes its place. It
+   has macOS 15.8.3 on amd64, so only `macos.yml` tests arm64.
 
 ## Open questions for the maintainer
 
