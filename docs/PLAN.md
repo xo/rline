@@ -6252,8 +6252,11 @@ constantly. let's test on macos using the incus-t1 remote".
 1. The job macos-arm64 in `.github/workflows/test.yml` has
    `continue-on-error`. It still runs on every push, and its result does not
    change the result of the workflow. The other jobs still fail it.
-2. So a green workflow does not say that macOS passed. The tests run on the
-   macOS virtual machine of hail. Ask hail before you use it.
+2. So a green workflow does not say that macOS passed. Read the result of
+   the job macos-arm64 itself.
+3. No macOS virtual machine is there to run the tests on 2026-12-25.
+   hail-macos ran on the host that crashed about 2026-12-20, and the
+   incus host t1 has none. Where macOS runs next is open with Ken.
 
 ## Open questions for Ken
 

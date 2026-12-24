@@ -449,8 +449,8 @@ architectures.
 
 The job on macOS cannot fail the workflow, because GitHub often has no free
 macOS runner (D166). So a green run does not say that macOS passed. Read the
-result of that job, or run the tests on the macOS virtual machine of hail,
-and ask hail first.
+result of that job. hail-macos, the macOS virtual machine that this document
+names, is gone since the host that it ran on crashed about 2026-12-20.
 
 Two things about it are deliberate rather than convenient.
 
