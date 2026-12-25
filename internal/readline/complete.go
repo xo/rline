@@ -93,10 +93,10 @@ func (l *Line) candidates() []Candidate {
 
 // complete completes the word before the cursor. One completion goes in with
 // its suffix. Several put in what they all start with, and the bell rings.
-// When that adds nothing, a second complete straight after lists them.
-// show-all-if-ambiguous lists them at once, and show-all-if-unmodified lists
-// them at once when nothing went in. With disable-completion the key is typed
-// instead.
+// When they share nothing, the word stays as it is. When nothing went in, a
+// second complete straight after lists them. show-all-if-ambiguous lists them
+// at once, and show-all-if-unmodified lists them at once when nothing went
+// in. With disable-completion the key is typed instead.
 func complete(l *Line, c call) {
 	if l.vars.disableCompletion {
 		l.insertKey(c.key, c.count)
@@ -116,7 +116,10 @@ func complete(l *Line, c call) {
 		l.compChanged = true
 	default:
 		prefix, ok := l.sharedPrefix(cands)
-		modified := ok && prefix != string(l.buf[cands[0].Start:cands[0].End])
+		// When they share nothing, the word stays. bash 5.3 kept "c1 1"
+		// where the completions of 1 were alpha and beta, and put in alp
+		// where they were alpha and alpine.
+		modified := ok && prefix != "" && prefix != string(l.buf[cands[0].Start:cands[0].End])
 		if modified {
 			l.insertCandidate(cands[0], prefix, false)
 			l.compChanged = true

@@ -1167,6 +1167,59 @@ func TestCompletionList(t *testing.T) {
 	}
 }
 
+// TestTabKeepsTheWordWhenTheAnswersShareNothing checks Tab when a completer
+// gives answers that do not start with the word, as a completion function of
+// a shell can. Each want is what bash 5.3.20 did under a pseudo-terminal on
+// Linux amd64 on 2026-12-25, with INPUTRC=/dev/null, after
+//
+//	f() { COMPREPLY=(alpha beta); }; complete -F f c1
+//
+// with the words of the case in place of alpha and beta. The answers that
+// share a start put it in place of the word, also when it is shorter than the
+// word. The answers that share none leave the word, and the next Tab lists
+// them.
+func TestTabKeepsTheWordWhenTheAnswersShareNothing(t *testing.T) {
+	t.Parallel()
+	for _, tc := range []struct {
+		name, keys string
+		answers    []string
+		inputrc    []string
+		want       string
+		listed     bool
+	}{
+		{"nothing shared", "c1 1" + kTab, []string{"alpha", "beta"}, nil, "c1 1", false},
+		{"nothing shared, a second tab", "c1 1" + kTab + kTab, []string{"alpha", "beta"}, nil, "c1 1", true},
+		{"a difference of case", "c1 1" + kTab, []string{"Alpha", "alpine"}, nil, "c1 1", false},
+		{"half a character shared", "c1 1" + kTab, []string{"日", "旧"}, nil, "c1 1", false},
+		{"an empty word", "c1 " + kTab, []string{"alpha", "beta"}, nil, "c1 ", false},
+		{"the cursor in the word", "c1 12" + kCtrlB + kTab, []string{"alpha", "beta"}, nil, "c1 12", false},
+		{"show-all-if-ambiguous", "c1 1" + kTab, []string{"alpha", "beta"}, []string{"set show-all-if-ambiguous on"}, "c1 1", true},
+		{"show-all-if-unmodified", "c1 1" + kTab, []string{"alpha", "beta"}, []string{"set show-all-if-unmodified on"}, "c1 1", true},
+		{"a shared start", "c1 1" + kTab, []string{"alpha", "alpine"}, nil, "c1 alp", false},
+		{"a shared start shorter than the word", "c1 alphaXYZ" + kTab, []string{"alpha", "alpine"}, nil, "c1 alp", false},
+		{"one answer", "c1 1" + kTab, []string{"alpha"}, nil, "c1 alpha", false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			line, _, _, out := feedSession(t, tc.keys+kEnter, feedOpts{
+				Inputrc: tc.inputrc,
+				Completer: CompleterFunc(func(c *Completion, prefix string) {
+					word := prefix[strings.LastIndexByte(prefix, ' ')+1:]
+					for _, a := range tc.answers {
+						c.AddCandidate(Candidate{Replacement: a, DeleteBefore: len(word)})
+					}
+				}),
+			})
+			if line != tc.want {
+				t.Errorf("the line is %q, want %q", line, tc.want)
+			}
+			if drawn := stripEscapes(out); len(tc.answers) > 1 && strings.Contains(drawn, strings.Join(tc.answers, "  ")) != tc.listed {
+				t.Errorf("the answers were listed is %v, want %v\ndrawn: %q", !tc.listed, tc.listed, drawn)
+			}
+		})
+	}
+}
+
 // TestCompletionMenu checks isocline's completion menu, which
 // WithCompletionMenu binds to Tab (D51). The menu itself is checked against
 // the C in menu_test.go. This checks that the edit loop hands it the keys,
