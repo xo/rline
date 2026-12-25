@@ -1188,10 +1188,11 @@ func outputSizer(w io.Writer) sizer {
 // mode was on, and on the line when it was off, so that a shell can write
 // "exit" after the prompt (D74, D78).
 //
-// It returns ErrInterrupted when the user abandoned the line, which is Ctrl-C
-// or Ctrl-G. This is a deliberate departure: the C clears the line and hands
-// back an empty string, so a caller cannot tell an abandoned line from Enter
-// on an empty one, and a shell has to. See D13 in docs/PLAN.md.
+// It returns ErrInterrupted when the user abandoned the line with Ctrl-C.
+// This is a deliberate departure: the C clears the line and hands back an
+// empty string, so a caller cannot tell an abandoned line from Enter on an
+// empty one, and a shell has to. See D13 in docs/PLAN.md. Ctrl-G is
+// readline's abort: it rings the bell, and the line goes on (D45).
 func (s *Session) ReadLine(prompt string) (string, error) {
 	if s.closed {
 		return "", ErrClosed

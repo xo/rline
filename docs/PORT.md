@@ -365,12 +365,14 @@ in `internal/text` hold them, and `nextChar` in
 `internal/readline/line.go` carries the comment.
 
 One departure is over a behaviour rather than a fault, and is the only one.
-`ReadLine` answers `ErrInterrupted` when the user presses Ctrl-C or Ctrl-G,
+`ReadLine` answers `ErrInterrupted` when the user presses Ctrl-C,
 where the C clears the line and hands back an empty string that no caller can
 tell from Enter on an empty line. usql cannot work without that distinction.
 The maintainer decided for the program over the C. See "What rline offers
 usql" in USQL.md. rline departs further, and follows bash: the line stays on
 the screen with `^C` where the cursor is, where the C erases it (D122).
+Ctrl-G gives the line up in the C too. In rline it is readline's abort, which
+rings the bell and leaves the line (D45).
 
 The QUTF-8 decoder of the C refuses the byte pair `0xED 0x80`, which
 encodes U+D000 to U+D03F. Those are ordinary characters. The test of the C

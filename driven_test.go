@@ -1807,11 +1807,12 @@ func TestReadLineTellsAnInterruptFromAnEmptyLine(t *testing.T) {
 	}{
 		{"a line that was typed", "abc" + kEnter, "abc", nil},
 		{"enter on an empty line", kEnter, "", nil},
-		// The two keys the C treats alike, which both mean the line was
-		// given up rather than finished.
+		// Ctrl-C means that the line was given up rather than finished.
 		{"ctrl-c with something typed", "abc\x03", "", ErrInterrupted},
 		{"ctrl-c on an empty line", "\x03", "", ErrInterrupted},
-		{"ctrl-g", "abc\x07", "", ErrInterrupted},
+		// Ctrl-G is readline's abort, and the line goes on (D45). The C
+		// gives the line up here too.
+		{"ctrl-g leaves the line", "abc\x07" + kEnter, "abc", nil},
 		// Ctrl-D on an empty line is the input ending, which is a different
 		// answer and must not be folded into the one above.
 		{"ctrl-d on an empty line", kCtrlD, "", io.EOF},

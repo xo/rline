@@ -97,7 +97,8 @@ fidelity to the C and the needs of the program this port exists for pointed in
 opposite directions.
 
 The maintainer decided for the program. `ReadLine` answers `ErrInterrupted`
-for Ctrl-C and for Ctrl-G, which the C treats alike. Ctrl-D on an empty line
+for Ctrl-C. The C treats Ctrl-G alike, but in rline Ctrl-G is readline's
+abort, which rings the bell and leaves the line (D45). Ctrl-D on an empty line
 still answers `io.EOF`, and the two are deliberately not folded together: one
 says the line was given up, the other says there is no more input.
 
