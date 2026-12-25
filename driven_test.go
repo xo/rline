@@ -1576,6 +1576,38 @@ func TestHintIsOfferedAndTaken(t *testing.T) {
 	}
 }
 
+// TestAWakeWithNoKeyKeepsTheCompletionHint checks that Right still takes a
+// completion hint after the wait for a key ended with no key, as it does at a
+// signal. A zero byte in the keys is such a wait. The hint stays on the
+// screen, so Right has to take it.
+func TestAWakeWithNoKeyKeepsTheCompletionHint(t *testing.T) {
+	t.Parallel()
+	const right = "\x1b[C"
+	for _, tc := range []struct {
+		name, keys string
+		delay      time.Duration
+		want       string
+	}{
+		{"no wake", "con" + right + kEnter, 0, "connect"},
+		{"a wake", "con\x00" + right + kEnter, 0, "connect"},
+		{"three wakes", "con\x00\x00\x00" + right + kEnter, 0, "connect"},
+		{"wakes with a delay", "con\x00\x00\x00" + right + kEnter, time.Millisecond, "connect"},
+		// A key that does not take the hint still drops it.
+		{"a wake, and Enter", "con\x00" + kEnter, 0, "con"},
+		{"a wake, and a character that does not fit", "con\x00x" + right + kEnter, 0, "conx"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			ev, _ := feedEnv(t, tc.keys, feedOpts{Hints: true, Completer: manyWords("connect", "describe")})
+			ev.hintDelay = tc.delay
+			line, _, err := ev.readLine("")
+			if err != nil || line != tc.want {
+				t.Errorf("the line is %q with the error %v, want %q", line, err, tc.want)
+			}
+		})
+	}
+}
+
 // TestHintIsShown checks the suggestion is drawn after the cursor.
 func TestHintIsShown(t *testing.T) {
 	t.Parallel()

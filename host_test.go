@@ -1076,6 +1076,48 @@ func TestAResizeFindsTheLineWhereTheTerminalLeftIt(t *testing.T) {
 	}
 }
 
+// TestAResizeKeepsTheCompletionHint checks that Right takes a completion hint
+// after the terminal changed its size. The draw after the resize shows the
+// hint, so Right has to take it.
+func TestAResizeKeepsTheCompletionHint(t *testing.T) {
+	t.Parallel()
+	f := newFakeTerminal()
+	p, err := New(WithTerminal(f), WithPrompt("$ ", "> "), WithCompleter(manyWords("connect", "describe")),
+		WithHints(true), WithHintDelay(0))
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() {
+		_ = f.keys.Close()
+		_ = p.Close()
+	})
+	done := make(chan string, 1)
+	go func() {
+		line, _ := p.ReadLine("")
+		done <- line
+	}()
+	f.typed(t, "con")
+	drawn := len(f.settled(t))
+	f.mu.Lock()
+	f.cols = 40
+	f.mu.Unlock()
+	f.resized <- struct{}{}
+	deadline := time.Now().Add(5 * time.Second)
+	for len(f.output()) == drawn {
+		if time.Now().After(deadline) {
+			t.Fatal("nothing was drawn after the size changed")
+		}
+		time.Sleep(5 * time.Millisecond)
+	}
+	if after := stripEscapes(f.settled(t)[drawn:]); !strings.Contains(after, "connect") {
+		t.Errorf("the draw after the resize is %q, want the hint in it", after)
+	}
+	f.typed(t, "\x1b[C", "\r")
+	if line := <-done; line != "connect" {
+		t.Errorf("the line is %q, want connect", line)
+	}
+}
+
 // rowsUp returns how many rows a draw goes up after the carriage return that
 // starts it, or -1 when it does not start with one.
 func rowsUp(draw string) int {

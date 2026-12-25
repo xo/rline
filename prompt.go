@@ -1806,6 +1806,7 @@ func (ev *env) readKey(e *editor.Editor) key.Code {
 	}
 	if e.Hint.Len() > 0 {
 		ev.refresh(e)
+		ev.hintDrawn = true
 	}
 	return ev.keys.read()
 }
@@ -2074,6 +2075,7 @@ func (ev *env) runEditLoop(e *editor.Editor) key.Code {
 		// measures the rows the hint was drawn on. A hint of the hinter is
 		// kept for the command of the key to take (D157).
 		hadHint := e.Hint.Len() > 0
+		hint, hintHelp, hintDrawn := e.Hint.String(), e.HintHelp.String(), ev.hintDrawn
 		suggested := hadHint && ev.suggested
 		ev.suggestion = ""
 		if suggested {
@@ -2124,12 +2126,12 @@ func (ev *env) runEditLoop(e *editor.Editor) key.Code {
 		case c == key.EventStop:
 			return c
 		case c == key.None:
-			if suggested {
-				// No key came, and the hint of the hinter stays on the
-				// screen for the next one (D157).
-				e.Hint.WriteString(ev.suggestion)
-				ev.suggested, ev.hintDrawn = true, true
-			}
+			// No key came, as at a signal or a change of size, and the hint
+			// stays on the screen for the next one, with its help. The hint
+			// may be the hinter's (D157) or a completion.
+			e.Hint.WriteString(hint)
+			e.HintHelp.WriteString(hintHelp)
+			ev.suggested, ev.hintDrawn = suggested, hintDrawn
 			continue
 		case c == key.EventResize:
 			ev.resize(e)
