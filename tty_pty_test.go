@@ -919,3 +919,145 @@ func TestRawModeKeepsAChangeOfSettings(t *testing.T) {
 		t.Error("tostop, set between the lines, was taken away after the next line")
 	}
 }
+
+// passwordOnAPTY starts a Prompt on a pseudo-terminal for the tests of
+// Password, and returns the leader, what the terminal got, and the Prompt.
+func passwordOnAPTY(t *testing.T) (*os.File, *ptyOutput, *Prompt) {
+	t.Helper()
+	leader, follower, err := capture.OpenPTY()
+	if err != nil {
+		t.Skipf("no pseudo-terminal available, so a password was not checked: %v", err)
+	}
+	s, err := New(WithStdin(follower), WithStdout(follower))
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() {
+		_ = s.Close()
+		_ = leader.Close()
+		_ = follower.Close()
+	})
+	return leader, readPTY(leader), s
+}
+
+// answer is what a read of a line or a password gave.
+type answer struct {
+	text string
+	err  error
+}
+
+// waitAnswer returns the answer that comes on c.
+func waitAnswer(t *testing.T, c <-chan answer) answer {
+	t.Helper()
+	select {
+	case a := <-c:
+		return a
+	case <-time.After(5 * time.Second):
+		t.Fatal("the read did not return")
+		return answer{}
+	}
+}
+
+// TestPasswordWaitsAfterAWake checks that Password goes on waiting when the
+// wait for a byte ends with no byte, as it does at a change of size and at
+// RunAtPrompt. Password took that for the end of the input, and the password
+// that the user then typed went to the next prompt, on the screen and into
+// the history.
+func TestPasswordWaitsAfterAWake(t *testing.T) {
+	leader, out, s := passwordOnAPTY(t)
+	done := make(chan answer, 1)
+	go func() {
+		pw, err := s.Password("password: ")
+		done <- answer{pw, err}
+	}()
+	if !out.waitFor("password: ", 2*time.Second) {
+		t.Fatal("no prompt was drawn")
+	}
+	for i := range 5 {
+		if i%2 == 0 {
+			if err := unix.IoctlSetWinsize(int(leader.Fd()), unix.TIOCSWINSZ, &unix.Winsize{Col: uint16(60 + i), Row: 24}); err != nil {
+				t.Fatal(err)
+			}
+			if err := unix.Kill(unix.Getpid(), unix.SIGWINCH); err != nil {
+				t.Fatal(err)
+			}
+		} else {
+			s.RunAtPrompt(writeAtPrompt("ran\n", nil))
+		}
+		time.Sleep(50 * time.Millisecond)
+		select {
+		case a := <-done:
+			t.Fatalf("Password gave %q, %v before anything was typed", a.text, a.err)
+		default:
+		}
+	}
+	if _, err := leader.WriteString("secret\n"); err != nil {
+		t.Fatal(err)
+	}
+	if a := waitAnswer(t, done); a.err != nil || a.text != "secret" {
+		t.Errorf("Password gave %q, %v, want secret", a.text, a.err)
+	}
+	if strings.Contains(out.String(), "secret") {
+		t.Errorf("the password is on the screen: %q", out.String())
+	}
+}
+
+// TestTheEndOfAPasswordDoesNotEndTheNextRead checks that Ctrl-D at a password
+// gives io.EOF for that password alone. The terminal is open still, so a line
+// and a password that are read after it go on waiting after a wake.
+func TestTheEndOfAPasswordDoesNotEndTheNextRead(t *testing.T) {
+	leader, out, s := passwordOnAPTY(t)
+	password := func(c chan<- answer) {
+		pw, err := s.Password("password: ")
+		c <- answer{pw, err}
+	}
+	done := make(chan answer, 1)
+	go password(done)
+	if !out.waitFor("password: ", 2*time.Second) {
+		t.Fatal("no prompt was drawn")
+	}
+	if _, err := leader.WriteString("\x04"); err != nil {
+		t.Fatal(err)
+	}
+	if a := waitAnswer(t, done); !errors.Is(a.err, io.EOF) {
+		t.Fatalf("Password gave %q, %v at Ctrl-D, want io.EOF", a.text, a.err)
+	}
+	go func() {
+		line, err := s.ReadLine("$ ")
+		done <- answer{line, err}
+	}()
+	if !out.waitFor("$ ", 2*time.Second) {
+		t.Fatal("no prompt was drawn after the password")
+	}
+	time.Sleep(50 * time.Millisecond)
+	s.RunAtPrompt(writeAtPrompt("woken\n", nil))
+	if !out.waitFor("woken", 2*time.Second) {
+		t.Errorf("RunAtPrompt did not run, and the terminal got %q", out.String())
+	}
+	if _, err := leader.WriteString("x\r"); err != nil {
+		t.Fatal(err)
+	}
+	if a := waitAnswer(t, done); a.err != nil || a.text != "x" {
+		t.Errorf("ReadLine after the password gave %q, %v, want x", a.text, a.err)
+	}
+}
+
+// TestPasswordEndsWhenTheTerminalCloses checks that Password gives io.EOF
+// when the other side of the terminal closes, and does not wait for ever.
+func TestPasswordEndsWhenTheTerminalCloses(t *testing.T) {
+	leader, out, s := passwordOnAPTY(t)
+	done := make(chan answer, 1)
+	go func() {
+		pw, err := s.Password("password: ")
+		done <- answer{pw, err}
+	}()
+	if !out.waitFor("password: ", 2*time.Second) {
+		t.Fatal("no prompt was drawn")
+	}
+	if err := leader.Close(); err != nil {
+		t.Fatal(err)
+	}
+	if a := waitAnswer(t, done); !errors.Is(a.err, io.EOF) {
+		t.Errorf("Password gave %q, %v on a closed terminal, want io.EOF", a.text, a.err)
+	}
+}

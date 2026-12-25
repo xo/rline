@@ -691,8 +691,11 @@ func (ev *env) more(page *int) bool {
 		case key.CtrlC:
 			ev.moreInterrupted = true
 			return false
-		case 'q', 'Q', 'n', 'N', key.Rubout, key.Bell, key.None, key.EventStop:
+		case 'q', 'Q', 'n', 'N', key.Rubout, key.Bell, key.EventStop:
 			return false
+		case key.None:
+			// A wake or a change of size ended the wait, and no key came.
+			continue
 		}
 		ev.term.bell()
 	}

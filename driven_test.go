@@ -1593,6 +1593,12 @@ func TestCompletionWithManyAnswers(t *testing.T) {
 	if drawn := stripEscapes(out); !strings.Contains(drawn, sorted[33]) {
 		t.Errorf("space did not show the rest of the list\ndrawn: %q", drawn)
 	}
+	// A wait for a key that ends with no key, as at a change of size, is no
+	// answer either, and the list waits on. A zero byte is such a wait.
+	_, _, _, out = feedSession(t, "x"+kTab+kTab+"y"+"\x00\x00 "+kEnter, complete)
+	if drawn := stripEscapes(out); !strings.Contains(drawn, sorted[33]) {
+		t.Errorf("a wake at --More-- ended the list\ndrawn: %q", drawn)
+	}
 	// Another key is no answer, and the bell rings until one comes.
 	if line, _, _, _ := feedSession(t, "x"+kTab+kTab+"z"+"n"+kEnter, complete); line != "x" {
 		t.Errorf("the line is %q after a key that is no answer, want %q", line, "x")

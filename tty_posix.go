@@ -309,21 +309,39 @@ func (ty *tty) endRaw() {
 // decoder needs: it keeps the byte it already had and reads that as alt and
 // that character.
 func (ty *tty) readByte(timeout time.Duration) (byte, bool) {
-	ms := -1
-	if timeout >= 0 {
-		ms = max(int(timeout/time.Millisecond), 0)
-	}
+	start := time.Now()
 	fds := []unix.PollFd{{Fd: int32(ty.fd), Events: unix.POLLIN}}
 	if ty.hasWake {
 		fds = append(fds, unix.PollFd{Fd: int32(ty.wakeR), Events: unix.POLLIN})
 	}
-	n, err := unix.Poll(fds, ms)
-	if err != nil || n < 1 {
-		// An interrupted wait counts as nothing arriving. A resize signal
-		// interrupts it, and the edit loop looks for that separately.
-		return 0, false
+	for {
+		ms := -1
+		if timeout >= 0 {
+			// Rounded up, so that a wait is never shorter than it was asked
+			// to be.
+			left := timeout - time.Since(start) + time.Millisecond - 1
+			ms = max(int(left/time.Millisecond), 0)
+		}
+		n, err := unix.Poll(fds, ms)
+		if errors.Is(err, unix.EINTR) && ty.hasWake {
+			// A signal reached this thread, and the wait goes on for the
+			// rest of its time. The Go runtime sends SIGURG to its own
+			// threads whenever it wants a goroutine to stop for a moment,
+			// and that is no reason to end a wait. What has to end it, a
+			// change of size among them, writes to the wake pipe.
+			continue
+		}
+		if err != nil || n < 1 {
+			return 0, false
+		}
+		break
 	}
 	if len(fds) > 1 && fds[1].Revents != 0 {
+		if fds[1].Revents&unix.POLLNVAL != 0 {
+			// The Session was closed during the wait, and the pipe with it.
+			ty.ended.Store(true)
+			return 0, false
+		}
 		// A wake: what is in the pipe goes, and the read returns with no
 		// key unless one is there too (D87).
 		var buf [64]byte

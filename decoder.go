@@ -1032,12 +1032,12 @@ func (kd *keyDecoder) setPaste(on bool) bool {
 
 // readPaste reads the text of a paste, after keyPaste, up to pasteEnd. It
 // reads bytes and not keys, so that an escape sequence in the paste stays
-// text. It waits for as long as the paste takes, and returns what it has
-// when the input ends.
+// text. It waits for as long as the paste takes, through a wake or a change of
+// size as seqByte does, and returns what it has when the input ends.
 func (kd *keyDecoder) readPaste() string {
 	var buf []byte
 	for !bytes.HasSuffix(buf, []byte(pasteEnd)) {
-		b, ok := kd.readByte(-1)
+		b, ok := kd.seqByte(-1)
 		if !ok {
 			return string(buf)
 		}

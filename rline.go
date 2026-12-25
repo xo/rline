@@ -2276,6 +2276,7 @@ func (s *Session) password(prompt string) (string, error) {
 // editing the terminal driver does, which is what a password prompt looks like
 // from outside.
 type noEchoDevice interface {
+	ender
 	startNoEcho() error
 	endNoEcho()
 }
@@ -2296,6 +2297,10 @@ func (s *Session) readNoEcho(dev noEchoDevice) (string, error) {
 		// TestPasswordStaysOutOfTheLog covers this.
 		c, ok := s.env.keys.ctrl.readByte(-1)
 		switch {
+		case !ok && !dev.inputEnded():
+			// A wake or a change of size ended the wait, and the password is
+			// still to come. What RunAtPrompt asked for runs at the next
+			// ReadLine.
 		case !ok:
 			// The input ended, which is Ctrl-D on an empty line.
 			if sb.Len() == 0 {
@@ -2310,8 +2315,9 @@ func (s *Session) readNoEcho(dev noEchoDevice) (string, error) {
 			s.env.term.writeln("")
 			s.env.term.flush()
 			return sb.String(), nil
+		default:
+			sb.WriteByte(c)
 		}
-		sb.WriteByte(c)
 	}
 }
 
@@ -2341,6 +2347,8 @@ func (s *Session) readHidden() (string, error) {
 			}
 		case key.EventStop:
 			return "", io.EOF
+		case key.None:
+			// A wake or a change of size ended the wait, and no key came.
 		default:
 			if chr, ok := c.ASCIIChar(); ok {
 				sb.WriteByte(chr)

@@ -49,7 +49,13 @@ func (ty *tty) startNoEcho() error {
 }
 
 // endNoEcho puts the terminal back the way it was found.
+//
+// Ctrl-D on an empty line ends a read in canonical mode as a closed terminal
+// ends it, with no bytes. The end was that of the password alone, so it is
+// forgotten here. On a terminal that is closed, the next read finds the end
+// again.
 func (ty *tty) endNoEcho() {
+	ty.ended.Store(false)
 	ty.mu.Lock()
 	defer ty.mu.Unlock()
 	mode := ty.origMode

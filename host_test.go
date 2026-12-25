@@ -1118,6 +1118,63 @@ func TestAResizeKeepsTheCompletionHint(t *testing.T) {
 	}
 }
 
+// TestAWakeDoesNotChangeWhatIsRead checks a password and a paste on a
+// Terminal while the wait for the next byte ends with no byte, at RunAtPrompt
+// and at a change of size. A password got a zero byte for each such wait, and
+// a paste ended there, so that the rest of it was read as keys.
+func TestAWakeDoesNotChangeWhatIsRead(t *testing.T) {
+	t.Parallel()
+	for _, tc := range []struct {
+		name          string
+		read          func(p *Prompt) (string, error)
+		before, after string
+		want          string
+	}{
+		{"a password", func(p *Prompt) (string, error) { return p.Password("password: ") }, "sec", "ret\r", "secret"},
+		{"a paste", func(p *Prompt) (string, error) { return p.ReadLine("") }, "\x1b[200~ab", "\ncd\x1b[201~\r", "ab\ncd"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			f := newFakeTerminal()
+			p, err := New(WithTerminal(f), WithPrompt("$ ", "> "))
+			if err != nil {
+				t.Fatal(err)
+			}
+			t.Cleanup(func() {
+				_ = f.keys.Close()
+				_ = p.Close()
+			})
+			type result struct {
+				text string
+				err  error
+			}
+			done := make(chan result, 1)
+			go func() {
+				s, err := tc.read(p)
+				done <- result{s, err}
+			}()
+			f.typed(t, tc.before)
+			f.settled(t)
+			p.RunAtPrompt(func(io.Writer) error { return nil })
+			time.Sleep(50 * time.Millisecond)
+			f.mu.Lock()
+			f.cols = 60
+			f.mu.Unlock()
+			f.resized <- struct{}{}
+			time.Sleep(50 * time.Millisecond)
+			f.typed(t, tc.after)
+			select {
+			case r := <-done:
+				if r.err != nil || r.text != tc.want {
+					t.Errorf("the read gave %q, %v, want %q", r.text, r.err, tc.want)
+				}
+			case <-time.After(5 * time.Second):
+				t.Fatal("the read did not return")
+			}
+		})
+	}
+}
+
 // rowsUp returns how many rows a draw goes up after the carriage return that
 // starts it, or -1 when it does not start with one.
 func rowsUp(draw string) int {
