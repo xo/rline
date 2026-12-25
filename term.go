@@ -634,11 +634,21 @@ func escapeFor(on bool, yes, no string) string {
 // sequence that goes out names the nearest color it can show, so reading it
 // back would record the approximation. Storing the color that was asked for
 // instead stops the next call sending the same sequence again.
+//
+// On eight colors a bright color goes out as bold and the dim color, so
+// reading that back would record bold that nobody asked for, and a dim color
+// inside the bright one would be bold too. There t.attr takes what was asked
+// for, which is what ansi.SGR expects (D167).
 func (t *term) setAttr(a ansi.Attr) {
 	if !t.color {
 		return
 	}
-	t.write(ansi.SGR(t.attr, a, t.palette))
+	was := t.attr
+	t.write(ansi.SGR(was, a, t.palette))
+	if t.palette == ansi.PaletteANSI8 {
+		t.attr = was.Merge(a)
+		return
+	}
 	if t.palette < ansi.PaletteTrueColor {
 		if a.Fg != ansi.None && a.Fg.IsRGB() {
 			t.attr.Fg = a.Fg

@@ -299,12 +299,29 @@ func (w SpecWord) Style(a Attr) (Attr, bool) {
 // rline writes them on a terminal that says that it has no color (D150).
 //
 // The order is the color, the background, bold, underline, reverse and
-// italic, each in a sequence of its own, as rline writes them. On
-// PaletteANSI8 a color can turn bold on or off too, and a switch that comes
-// after it is compared with what the color left.
+// italic, each in a sequence of its own, as rline writes them.
+//
+// On PaletteANSI8 bold is what makes a text color bright, so [Format] turns
+// bold on for a bright color and off for a dim one. There bold stays on while
+// the text color is bright, also when to.Bold is FlagOff, because turning it
+// off makes the color dim. from.Bold and to.Bold say what was asked for, and
+// not what a bright color did to bold (D167).
 func SGR(from, to Attr, p Palette) string {
 	var b strings.Builder
-	cur := from
+	cur, bold := from, to.Bold
+	if p == PaletteANSI8 {
+		if isBright8(from.Fg) {
+			cur.Bold = FlagOn
+		}
+		// A color that goes out changes bold, so bold that to says nothing
+		// about has to be what it was.
+		if bold == FlagUnset {
+			bold = from.Bold
+		}
+		if isBright8(to.Fg) || to.Fg == None && isBright8(from.Fg) {
+			bold = FlagOn
+		}
+	}
 	write := func(seq string) {
 		b.WriteString(seq)
 		cur = cur.Merge(ParseEscapeSGR(seq))
@@ -324,7 +341,7 @@ func SGR(from, to Attr, p Palette) string {
 			write(CSI + off)
 		}
 	}
-	flag(to.Bold, cur.Bold, "1m", "22m")
+	flag(bold, cur.Bold, "1m", "22m")
 	flag(to.Underline, cur.Underline, "4m", "24m")
 	flag(to.Reverse, cur.Reverse, "7m", "27m")
 	flag(to.Italic, cur.Italic, "3m", "23m")

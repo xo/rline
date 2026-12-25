@@ -406,3 +406,63 @@ func TestAnApproximateColorGoesOutOnce(t *testing.T) {
 		}
 	}
 }
+
+// TestABrightColorGoesOutOnceOnEightColors checks that setAttr writes a
+// bright color on eight colors only once when the same attributes are set
+// again, and that bold goes off when the color does (D167).
+func TestABrightColorGoesOutOnceOnEightColors(t *testing.T) {
+	t.Parallel()
+	var sink bytes.Buffer
+	tm := newTerm(&sink, termOptions{Color: true, Quiet: true, Sizer: fixedSize{cols: 80, rows: 24}})
+	tm.color, tm.palette = true, ansi.PaletteANSI8
+	bright := ansi.DefaultAttr()
+	bright.Fg = ansi.Red
+	for i, step := range []struct {
+		attr ansi.Attr
+		want string
+	}{
+		{ansi.DefaultAttr(), ""},
+		{bright, "\x1b[1;31m"},
+		{bright, ""},
+		{ansi.DefaultAttr(), "\x1b[22;39m"},
+	} {
+		if i == 0 {
+			tm.attrReset()
+			tm.flush()
+			sink.Reset()
+		}
+		tm.setAttr(step.attr)
+		tm.flush()
+		if got := sink.String(); got != step.want {
+			t.Errorf("step %d wrote %q, want %q", i, got, step.want)
+		}
+		sink.Reset()
+	}
+}
+
+// TestAColorInsideABrightOneIsNotBold checks nested markup on eight colors.
+// The bold that makes the outer color bright must not reach the dim color
+// inside it, and bold that the markup asks for must (D167).
+func TestAColorInsideABrightOneIsNotBold(t *testing.T) {
+	t.Parallel()
+	for _, tc := range []struct{ markup, want string }{
+		{
+			"[ansi-red]a[ansi-maroon]b[/]c[/]d",
+			"\x1b[1;31ma\x1b[22;31mb\x1b[1;31mc\x1b[22;39md",
+		},
+		{
+			"[b][ansi-red]a[/][ansi-maroon]b[/]c[/]d",
+			"\x1b[1;31ma\x1b[22;31m\x1b[1mb\x1b[22;39m\x1b[1mc\x1b[22md",
+		},
+	} {
+		var sink bytes.Buffer
+		tm := newTerm(&sink, termOptions{Color: true, Quiet: true, Sizer: fixedSize{cols: 80, rows: 24}})
+		tm.color, tm.palette = true, ansi.PaletteANSI8
+		tm.attr = ansi.DefaultAttr()
+		newBBCode(tm).print(tc.markup)
+		tm.flush()
+		if got := sink.String(); got != tc.want {
+			t.Errorf("%q wrote %q, want %q", tc.markup, got, tc.want)
+		}
+	}
+}

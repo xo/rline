@@ -4,6 +4,7 @@ package ansi
 
 import (
 	"slices"
+	"strings"
 	"testing"
 )
 
@@ -38,12 +39,21 @@ func TestSpecSGRWritesTheStyle(t *testing.T) {
 		{"ansi-navy on ansi-maroon", PaletteANSI16, "\x1b[34m\x1b[41m"},
 		{"bold ansi-color=1", PaletteANSI16, "\x1b[31m\x1b[1m"},
 		{`color="#FF8800" BOLD`, PaletteTrueColor, "\x1b[38;2;255;136;0m\x1b[1m"},
-		// On eight colors a dim color turns bold off, and a bright one
-		// turns it on, so the switch after it goes out when the color left
-		// bold as the spec does not want it.
+		// On eight colors bold is what makes a text color bright. So a dim
+		// color turns bold off, a bright one turns it on, and bold stays on
+		// with a bright one, also when the spec says that it is off (D167).
 		{"ansi-color=1", PaletteANSI8, "\x1b[22;31m"},
-		{"ansi-color=9 bold=off", PaletteANSI8, "\x1b[1;31m\x1b[22m"},
+		{"ansi-color=9", PaletteANSI8, "\x1b[1;31m"},
+		{"ansi-color=9 bold", PaletteANSI8, "\x1b[1;31m"},
+		{"ansi-color=9 bold=off", PaletteANSI8, "\x1b[1;31m"},
+		{"color=#ff5555", PaletteANSI8, "\x1b[1;33m"},
 		{"ansi-color=1 bold", PaletteANSI8, "\x1b[22;31m\x1b[1m"},
+		// A dim background turns bold off after a bright text color, and a
+		// bright background turns it on after a dim one.
+		{"ansi-color=9 ansi-bgcolor=1", PaletteANSI8, "\x1b[1;31m\x1b[22;41m\x1b[1m"},
+		{"ansi-color=1 ansi-bgcolor=9", PaletteANSI8, "\x1b[22;31m\x1b[1;41m\x1b[22m"},
+		// On sixteen colors a bright color has a code of its own.
+		{"ansi-color=9 bold=off", PaletteANSI16, "\x1b[91m"},
 		// A word that names nothing is skipped.
 		{"keyword", PaletteANSI16, ""},
 		{"keyword bold", PaletteANSI16, "\x1b[1m"},
@@ -58,6 +68,48 @@ func TestSpecSGRWritesTheStyle(t *testing.T) {
 	} {
 		if got := SpecSGR(tc.spec, tc.palette); got != tc.want {
 			t.Errorf("SpecSGR(%q, %d) = %q, want %q", tc.spec, tc.palette, got, tc.want)
+		}
+	}
+}
+
+// TestSGRKeepsABrightColorOnEightColors checks each change between a default,
+// a dim and a bright text color, with bold and without, on eight colors
+// (D167). It follows what the bytes do to a terminal on which SGR 1 makes the
+// color bright, and wants bold on for a bright color or for bold, and off for
+// anything else.
+func TestSGRKeepsABrightColorOnEightColors(t *testing.T) {
+	t.Parallel()
+	attrs := make([]Attr, 0, 24)
+	for _, fg := range []Code{Default, Maroon, Red, RGB(255, 85, 85)} {
+		for _, bg := range []Code{Default, Navy, Blue} {
+			for _, bold := range []Flag{FlagOff, FlagOn} {
+				a := DefaultAttr()
+				a.Fg, a.Bg, a.Bold = fg, bg, bold
+				attrs = append(attrs, a)
+			}
+		}
+	}
+	bold := func(a Attr) Flag {
+		if a.Bold == FlagOn || a.Fg == Red || a.Fg.IsRGB() {
+			return FlagOn
+		}
+		return FlagOff
+	}
+	for _, from := range attrs {
+		for _, to := range attrs {
+			seq := SGR(from, to, PaletteANSI8)
+			got := bold(from)
+			for part := range strings.SplitSeq(seq, CSI) {
+				if b := ParseSGR(part).Bold; b != FlagUnset {
+					got = b
+				}
+			}
+			if want := bold(to); got != want {
+				t.Errorf("SGR(%+v, %+v) = %q, which leaves bold %d, want %d", from, to, seq, got, want)
+			}
+			if from == to && seq != "" {
+				t.Errorf("SGR(%+v, %+v) = %q, want nothing", from, to, seq)
+			}
 		}
 	}
 }

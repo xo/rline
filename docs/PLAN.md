@@ -182,7 +182,7 @@ that holds it.
 | [D146](#d146-with-withcontinue-the-function-of-the-program-decides-whether-a-line-continuation-character-goes-on-and-withmultilineeol-sets-the-character-decided-amends-d139) | With WithContinue, the function of the program decides whether a line continuation character goes on, and WithMultilineEOL sets the character | Decided. Amends D139 |
 | [D147](#d147-in-one-row-rline-draws-the-keys-that-came-at-once-before-each-key-that-does-not-type-a-character-as-bash-does-decided-amends-d119-and-d125-amended-by-d164) | In one row, rline draws the keys that came at once before each key that does not type a character, as bash does | Decided. Amends D119 and D125, amended by D164 |
 | [D148](#d148-rline-keeps-only-finished-lines-in-its-history-where-bash-also-keeps-the-rows-of-a-line-that-goes-on-decided) | rline keeps only finished lines in its history, where bash also keeps the rows of a line that goes on | Decided |
-| [D149](#d149-ansispecsgr-gives-the-escape-sequences-that-rline-writes-for-a-style-spec-and-the-words-of-a-spec-are-read-in-package-ansi-decided-amended-by-d150) | ansi.SpecSGR gives the escape sequences that rline writes for a style spec, and the words of a spec are read in package ansi | Decided. Amended by D150 |
+| [D149](#d149-ansispecsgr-gives-the-escape-sequences-that-rline-writes-for-a-style-spec-and-the-words-of-a-spec-are-read-in-package-ansi-decided-amended-by-d150-and-d167) | ansi.SpecSGR gives the escape sequences that rline writes for a style spec, and the words of a spec are read in package ansi | Decided. Amended by D150 and D167 |
 | [D150](#d150-on-palettemono-ansispecsgr-writes-bold-italic-underline-and-reverse-and-no-color-decided-amends-d140-and-d149) | On PaletteMono, ansi.SpecSGR writes bold, italic, underline and reverse, and no color | Decided. Amends D140 and D149 |
 | [D151](#d151-the-module-githubcomxorlinetest-drives-rline-in-ghostty-web-in-headless-chrome-with-chromedp-decided-amends-d7-amended-by-d152-d153-and-d154) | The module github.com/xo/rline/test drives rline in ghostty-web, in headless Chrome with chromedp | Decided. Amends D7, amended by D152, D153 and D154 |
 | [D152](#d152-rline-writes-a-carriage-return-in-front-of-each-newline-to-a-terminal-decided-amends-d151) | rline writes a carriage return in front of each newline to a Terminal | Decided. Amends D151 |
@@ -200,6 +200,7 @@ that holds it.
 | [D164](#d164-rline-draws-each-step-of-a-numeric-argument-as-bash-does-decided-amends-d125-and-d147) | rline draws each step of a numeric argument, as bash does | Decided. Amends D125 and D147 |
 | [D165](#d165-on-a-terminal-that-draws-rows-the-prompt-of-a-non-incremental-search-goes-after-the-prompt-of-the-row-of-the-cursor-decided-amends-d46) | On a terminal that draws rows, the prompt of a non-incremental search goes after the prompt of the row of the cursor | Decided. Amends D46 |
 | [D166](#d166-the-job-on-macos-cannot-fail-continuous-integration-decided-amends-d20) | The job on macOS cannot fail continuous integration | Decided. Amends D20 |
+| [D167](#d167-on-eight-colors-bold-stays-on-while-the-text-color-is-bright-decided-amends-d149) | On eight colors, bold stays on while the text color is bright | Decided. Amends D149 |
 
 ## Purpose
 
@@ -4737,7 +4738,7 @@ decided on 2026-12-03, in their words: "Keep only finished lines".
    case for the history held previous-history, and its cases for M-. and
    for a search are new.
 
-### D149. ansi.SpecSGR gives the escape sequences that rline writes for a style spec, and the words of a spec are read in package ansi. Decided. Amended by D150.
+### D149. ansi.SpecSGR gives the escape sequences that rline writes for a style spec, and the words of a spec are read in package ansi. Decided. Amended by D150 and D167.
 
 The usql session wrote on 2026-12-03 that usql writes the colors of `\p`
 itself, and parses for that the words of the specs that the config module
@@ -6274,6 +6275,40 @@ constantly. let's test on macos using the incus-t1 remote".
 3. hail-macos ran on the host that crashed about 2026-12-20. Since 2026-12-25
    a new virtual machine, `macos15` on the incus host t1, takes its place. It
    has macOS 15.8.3 on amd64, so only `macos.yml` tests arm64.
+
+### D167. On eight colors, bold stays on while the text color is bright. Decided. Amends D149.
+
+A terminal of eight colors has no codes for the bright ones. isocline and
+rline write a bright color there as bold and the dim color, so bright red is
+`ESC [1;31m`. A session of another project, hail, reported that a bright color
+can come out dim. The maintainer asked for the fix on 2026-12-25.
+
+`SpecSGR("ansi-color=9", PaletteANSI8)` gave `ESC [1;31m` and then
+`ESC [22m`, which turns bold off and makes the color dim. The style does not
+name bold, but it is laid over the default of the terminal, where bold is off,
+and point 3 of D149 compares bold with what the color left. So each bright
+color was dim on eight colors, unless its style was bold. A dim background
+after a bright text color turned bold off too. `term_set_attr` of the C does
+the same.
+
+1. `ansi.SGR` on `PaletteANSI8` leaves bold on when the text color is bright,
+   and turns it on again when the background turned it off.
+2. `bold=off` in a style with a bright color makes no difference there. An
+   Attr cannot say whether bold is off because the style says so or because
+   the default does. The color is what the style names, so the color wins.
+3. A bright color and the same color with bold look the same on eight colors,
+   as before.
+4. rline's term keeps the attributes that were asked for on eight colors, and
+   not what it reads back from the bytes. So the bold of a bright color does
+   not reach a dim color inside it.
+5. `ansi.Format` gives the bytes of the C as before. Nothing changes on the
+   other palettes.
+
+`SGR` and `isBright8` in `ansi`, and `setAttr` in `term.go`, carry the
+comments. `TestSpecSGRWritesTheStyle` and
+`TestSGRKeepsABrightColorOnEightColors` in `ansi`, and
+`TestABrightColorGoesOutOnceOnEightColors` and
+`TestAColorInsideABrightOneIsNotBold` in `term_test.go`, hold the bytes.
 
 ## Open questions for the maintainer
 

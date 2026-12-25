@@ -360,6 +360,12 @@ func toANSI8(c Code) int {
 	return n
 }
 
+// isBright8 reports whether c is a bright color on a terminal with eight
+// colors, which shows it with bold.
+func isBright8(c Code) bool {
+	return toANSI8(c) >= 90
+}
+
 // formatANSI8 returns the escape sequence for a terminal with eight colors.
 // A bright color becomes bold plus the matching dim code.
 func formatANSI8(c Code, bg bool) string {

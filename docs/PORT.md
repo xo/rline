@@ -374,6 +374,13 @@ the screen with `^C` where the cursor is, where the C erases it (D122).
 Ctrl-G gives the line up in the C too. In rline it is readline's abort, which
 rings the bell and leaves the line (D45).
 
+On a terminal of eight colors, rline keeps bold on while the text color is
+bright, where the C turns it off again and so makes the color dim (D167).
+`ansi.SGR` and `setAttr` in `term.go` carry the comments.
+`TestSGRKeepsABrightColorOnEightColors` in `ansi` and
+`TestAColorInsideABrightOneIsNotBold` hold it. No corpus of the C has a style
+with a bright color on eight colors, so none changes.
+
 The QUTF-8 decoder of the C refuses the byte pair `0xED 0x80`, which
 encodes U+D000 to U+D03F. Those are ordinary characters. The test of the C
 that refuses UTF-16 surrogate halves is one value too wide. rline reads
@@ -1250,7 +1257,15 @@ takes every letter.
 
 ### term.c
 
-Two faults and one thing that only looks like one.
+Three faults and one thing that only looks like one.
+
+`term_set_attr` loses bright colors on a terminal of eight colors.
+`fmt_color_ansi8` writes bright red as `ESC [1;31m`, because bold is what makes
+a color bright there. `term_append_esc` reads bold from it, and
+`term_set_attr` then sees that bold is on where the attributes say that it is
+off, and writes `ESC [22m`. That makes the color dim. Every style that rline
+draws starts from bold off, so every bright color was dim, unless its style was
+bold. The port kept this until D167.
 
 `term_is_interactive` passes its two arguments to `strstr` the wrong way round,
 so it asks whether `TERM` is part of the list rather than whether the list
