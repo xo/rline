@@ -233,11 +233,7 @@ func TestExampleRunsUnderATerminal(t *testing.T) {
 	if testing.Short() {
 		t.Skip("building the example takes a moment")
 	}
-	bin := exampleBinary(t)
-	build := exec.Command("go", "build", "-o", bin, "./_examples/sql")
-	if out, err := build.CombinedOutput(); err != nil {
-		t.Fatalf("building the example: %v\n%s", err, out)
-	}
+	bin := buildExample(t, "./_examples/sql")
 	if _, err := os.Stat(bin); err != nil {
 		t.Fatalf("the example was not built: %v", err)
 	}
@@ -465,11 +461,7 @@ func TestExampleWithPipedInput(t *testing.T) {
 	if testing.Short() {
 		t.Skip("building the example takes a moment")
 	}
-	bin := exampleBinary(t)
-	build := exec.Command("go", "build", "-o", bin, "./_examples/sql")
-	if out, err := build.CombinedOutput(); err != nil {
-		t.Fatalf("building the example: %v\n%s", err, out)
-	}
+	bin := buildExample(t, "./_examples/sql")
 	cmd := exec.Command(bin)
 	// The example keeps its history in the working directory, so it runs in
 	// a temporary one. A pipe takes the path with no editing, which saves
@@ -502,18 +494,33 @@ func TestExampleWithPipedInput(t *testing.T) {
 	}
 }
 
-// exampleBinary returns where to build the example for this system.
+// buildExample builds the example program pkg for this system, runs it once,
+// and returns its path.
 //
 // Windows needs the suffix. "go build -o" writes exactly the name it is given
 // and adds nothing, and Windows decides what is runnable by the extension, so
 // a name without one is refused however valid the bytes are.
-func exampleBinary(t *testing.T) string {
+//
+// macOS takes much longer to start a new program the first time. On a virtual
+// machine with macOS 15.8.3 that took 2.2 to 2.8 seconds on 2026-12-25, and
+// each later start 0.2. The tests start many new programs at once, and some
+// then did not answer in the 10 seconds that a recording waits. So the first
+// start is here, where no test waits for an answer. With -h the program
+// prints its flags and ends before it opens a terminal or a file.
+func buildExample(t *testing.T, pkg string) string {
 	t.Helper()
 	name := "example"
 	if runtime.GOOS == "windows" {
 		name += ".exe"
 	}
-	return filepath.Join(t.TempDir(), name)
+	bin := filepath.Join(t.TempDir(), name)
+	if out, err := exec.Command("go", "build", "-o", bin, pkg).CombinedOutput(); err != nil {
+		t.Fatalf("building the example: %v\n%s", err, out)
+	}
+	if out, err := exec.Command(bin, "-h").CombinedOutput(); err != nil {
+		t.Fatalf("running the example for the first time: %v\n%s", err, out)
+	}
+	return bin
 }
 
 // TestExampleHighlightsAndSpansLines drives the example through a statement
@@ -526,10 +533,7 @@ func TestExampleHighlightsAndSpansLines(t *testing.T) {
 	if testing.Short() {
 		t.Skip("building the example takes a moment")
 	}
-	bin := exampleBinary(t)
-	if out, err := exec.Command("go", "build", "-o", bin, "./_examples/sql").CombinedOutput(); err != nil {
-		t.Fatalf("building the example: %v\n%s", err, out)
-	}
+	bin := buildExample(t, "./_examples/sql")
 	tr, err := capture.Record(context.Background(), bin, capture.Session{
 		Name:  "sql",
 		About: "one statement over three reads, then one over three rows",
@@ -595,10 +599,7 @@ func TestExamplePromptFollowsTheStatement(t *testing.T) {
 	if testing.Short() {
 		t.Skip("building the example takes a moment")
 	}
-	bin := exampleBinary(t)
-	if out, err := exec.Command("go", "build", "-o", bin, "./_examples/sql").CombinedOutput(); err != nil {
-		t.Fatalf("building the example: %v\n%s", err, out)
-	}
+	bin := buildExample(t, "./_examples/sql")
 	for _, test := range []struct {
 		name          string
 		steps         []capture.Step
@@ -656,10 +657,7 @@ func TestExampleQuitsOnALine(t *testing.T) {
 	if testing.Short() {
 		t.Skip("building the example takes a moment")
 	}
-	bin := exampleBinary(t)
-	if out, err := exec.Command("go", "build", "-o", bin, "./_examples/sql").CombinedOutput(); err != nil {
-		t.Fatalf("building the example: %v\n%s", err, out)
-	}
+	bin := buildExample(t, "./_examples/sql")
 	for _, test := range []struct {
 		name  string
 		input string
@@ -727,10 +725,7 @@ func TestExampleUpBringsBackAStatement(t *testing.T) {
 	if testing.Short() {
 		t.Skip("building the example takes a moment")
 	}
-	bin := exampleBinary(t)
-	if out, err := exec.Command("go", "build", "-o", bin, "./_examples/sql").CombinedOutput(); err != nil {
-		t.Fatalf("building the example: %v\n%s", err, out)
-	}
+	bin := buildExample(t, "./_examples/sql")
 	tr, err := capture.Record(context.Background(), bin, capture.Session{
 		Name:  "arrows",
 		About: "up in an unfinished statement brings back the one before",
@@ -764,10 +759,7 @@ func TestExamplePasswordIsHidden(t *testing.T) {
 	if testing.Short() {
 		t.Skip("building the example takes a moment")
 	}
-	bin := exampleBinary(t)
-	if out, err := exec.Command("go", "build", "-o", bin, "./_examples/sql").CombinedOutput(); err != nil {
-		t.Fatalf("building the example: %v\n%s", err, out)
-	}
+	bin := buildExample(t, "./_examples/sql")
 	tr, err := capture.Record(context.Background(), bin, capture.Session{
 		Name:  "password",
 		About: "a password is read without being shown",
@@ -813,10 +805,7 @@ func TestExampleWalksTheHistory(t *testing.T) {
 	if testing.Short() {
 		t.Skip("building the example takes a moment")
 	}
-	bin := exampleBinary(t)
-	if out, err := exec.Command("go", "build", "-o", bin, "./_examples/sql").CombinedOutput(); err != nil {
-		t.Fatalf("building the example: %v\n%s", err, out)
-	}
+	bin := buildExample(t, "./_examples/sql")
 	tr, err := capture.Record(context.Background(), bin, capture.Session{
 		Name:  "history",
 		About: "walking back and forward through the history",
@@ -858,10 +847,7 @@ func TestExampleSearchesTheHistory(t *testing.T) {
 	if testing.Short() {
 		t.Skip("building the example takes a moment")
 	}
-	bin := exampleBinary(t)
-	if out, err := exec.Command("go", "build", "-o", bin, "./_examples/sql").CombinedOutput(); err != nil {
-		t.Fatalf("building the example: %v\n%s", err, out)
-	}
+	bin := buildExample(t, "./_examples/sql")
 	tr, err := capture.Record(context.Background(), bin, capture.Session{
 		Name:  "history search",
 		About: "finding an older entry by typing part of it",
@@ -906,10 +892,7 @@ func TestExampleOpensTheCompletionMenu(t *testing.T) {
 	if testing.Short() {
 		t.Skip("building the example takes a moment")
 	}
-	bin := exampleBinary(t)
-	if out, err := exec.Command("go", "build", "-o", bin, "./_examples/sql").CombinedOutput(); err != nil {
-		t.Fatalf("building the example: %v\n%s", err, out)
-	}
+	bin := buildExample(t, "./_examples/sql")
 	// The example answers every step, so each step waits for its answer
 	// before the next is sent, however slow the machine is. A wait of a
 	// fixed length can race on a slow runner: Escape followed too soon by 0
@@ -1008,10 +991,7 @@ func TestExampleNoHintInsideAWord(t *testing.T) {
 	if testing.Short() {
 		t.Skip("building the example takes a moment")
 	}
-	bin := exampleBinary(t)
-	if out, err := exec.Command("go", "build", "-o", bin, "./_examples/sql").CombinedOutput(); err != nil {
-		t.Fatalf("building the example: %v\n%s", err, out)
-	}
+	bin := buildExample(t, "./_examples/sql")
 	tr, err := capture.Record(context.Background(), bin, capture.Session{
 		Name:  "hint inside a word",
 		About: "typing into the middle of a word suggests nothing",
@@ -1866,10 +1846,7 @@ func TestHistorySaveIsAtomic(t *testing.T) {
 // is behind it. Expecting one press was this test's own first mistake.
 func TestExampleRemembersBetweenRuns(t *testing.T) {
 	t.Parallel()
-	bin := exampleBinary(t)
-	if out, err := exec.Command("go", "build", "-o", bin, "./_examples/sql").CombinedOutput(); err != nil {
-		t.Fatalf("building the example: %v\n%s", err, out)
-	}
+	bin := buildExample(t, "./_examples/sql")
 	dir := t.TempDir()
 
 	first, err := capture.Record(context.Background(), bin, capture.Session{
@@ -1945,10 +1922,7 @@ func TestExampleRemembersBetweenRuns(t *testing.T) {
 // can, and now does.
 func TestExampleCarriesOnAfterAnInterrupt(t *testing.T) {
 	t.Parallel()
-	bin := exampleBinary(t)
-	if out, err := exec.Command("go", "build", "-o", bin, "./_examples/sql").CombinedOutput(); err != nil {
-		t.Fatalf("building the example: %v\n%s", err, out)
-	}
+	bin := buildExample(t, "./_examples/sql")
 	tr, err := capture.Record(context.Background(), bin, capture.Session{
 		Name: "interrupt",
 		Term: "xterm-256color",
@@ -2103,10 +2077,7 @@ func TestSizeWithoutATerminal(t *testing.T) {
 // are drawn in color.
 func TestBashExampleEchoesAndRemembers(t *testing.T) {
 	t.Parallel()
-	bin := exampleBinary(t)
-	if out, err := exec.Command("go", "build", "-o", bin, "./_examples/bash").CombinedOutput(); err != nil {
-		t.Fatalf("building the example: %v\n%s", err, out)
-	}
+	bin := buildExample(t, "./_examples/bash")
 	dir := t.TempDir()
 	// An empty inputrc in the home of the recording, so that the user's file
 	// search stops there and never reaches /etc/inputrc.
@@ -2174,10 +2145,7 @@ func TestBashExampleEchoesAndRemembers(t *testing.T) {
 // line of the inputrc that cannot be parsed is printed (D50, D108).
 func TestBashExampleKeys(t *testing.T) {
 	t.Parallel()
-	bin := exampleBinary(t)
-	if out, err := exec.Command("go", "build", "-o", bin, "./_examples/bash").CombinedOutput(); err != nil {
-		t.Fatalf("building the example: %v\n%s", err, out)
-	}
+	bin := buildExample(t, "./_examples/bash")
 	for _, test := range []struct {
 		name, inputrc, keys, want, notice string
 	}{

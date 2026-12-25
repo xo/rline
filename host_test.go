@@ -67,6 +67,25 @@ func (f *fakeTerminal) output() string {
 	return f.out.String()
 }
 
+// settled returns the output when nothing was written for 100 ms. A pause of
+// a fixed length after the keys is too short on a busy machine, where the
+// editor can still be drawing the last of them.
+func (f *fakeTerminal) settled(t *testing.T) string {
+	t.Helper()
+	deadline := time.Now().Add(10 * time.Second)
+	out, since := f.output(), time.Now()
+	for time.Since(since) < 100*time.Millisecond {
+		if time.Now().After(deadline) {
+			t.Fatal("the output did not stop changing")
+		}
+		time.Sleep(5 * time.Millisecond)
+		if now := f.output(); now != out {
+			out, since = now, time.Now()
+		}
+	}
+	return out
+}
+
 // typed sends each part as one read, as keys arrive from a host one message
 // at a time. A part that starts with a tab comes at once, without the pause
 // that comes before the others, so that one escape sequence can arrive in two
@@ -1025,7 +1044,7 @@ func TestAResizeFindsTheLineWhereTheTerminalLeftIt(t *testing.T) {
 					_, _ = p.ReadLine("")
 				}()
 				f.typed(t, tc.keys)
-				drawn := len(f.output())
+				drawn := len(f.settled(t))
 				f.mu.Lock()
 				f.cols = 20
 				f.mu.Unlock()
@@ -1037,8 +1056,7 @@ func TestAResizeFindsTheLineWhereTheTerminalLeftIt(t *testing.T) {
 					}
 					time.Sleep(10 * time.Millisecond)
 				}
-				time.Sleep(20 * time.Millisecond)
-				after := f.output()[drawn:]
+				after := f.settled(t)[drawn:]
 				up := tc.up
 				if term.reflows {
 					up = tc.upReflow

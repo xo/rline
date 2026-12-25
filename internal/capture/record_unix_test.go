@@ -265,6 +265,14 @@ func TestExampleFollowsTheCOnAResize(t *testing.T) {
 		if out, err := build.CombinedOutput(); err != nil {
 			t.Fatalf("building rline's example: %v\n%s", err, out)
 		}
+		// The first start of a new program is slow on macOS, as buildExample
+		// in rline_test.go says, so it is not the one that is recorded. The
+		// input is empty, and the example leaves at its end.
+		first := exec.Command(bin)
+		first.Dir = t.TempDir()
+		if out, err := first.CombinedOutput(); err != nil {
+			t.Fatalf("running rline's example for the first time: %v\n%s", err, out)
+		}
 	}
 	departs := departuresBySession(runtime.GOOS)
 	for _, session := range sessions {
