@@ -5,7 +5,7 @@ go 1.25.0
 require (
 	github.com/chromedp/cdproto v0.162.7
 	github.com/chromedp/chromedp v0.24.8
-	github.com/xo/rline v0.19.0
+	github.com/xo/rline v0.19.1
 )
 
 require (
