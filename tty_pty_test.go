@@ -484,6 +484,10 @@ func TestSignalsReachTheProgram(t *testing.T) {
 		{name: "in raw mode", sig: unix.SIGTERM},
 		// Or reaches the program's handler, when it has one.
 		{name: "in raw mode with a handler"},
+		// While a password is read, rline puts the echo back first, and
+		// takes it away again when the program goes on (D168).
+		{name: "in a password", sig: unix.SIGTERM},
+		{name: "in a password with a handler"},
 		// While another program has the terminal, the keys that raise a
 		// signal are that program's.
 		{name: "during release"},
@@ -607,6 +611,32 @@ func TestSignalChild(t *testing.T) {
 		raise(unix.SIGINT)
 		handled(ch)
 		// The terminal is checked by the parent, after the exit.
+	case "in a password":
+		go func() { _, _ = s.Password("") }()
+		time.Sleep(200 * time.Millisecond)
+		raise(unix.SIGTERM)
+	case "in a password with a handler":
+		ch := handle()
+		go func() { _, _ = s.Password("") }()
+		time.Sleep(200 * time.Millisecond)
+		raise(unix.SIGINT)
+		handled(ch)
+		// The password is still read, so nothing that is typed may show.
+		mode, err := unix.IoctlGetTermios(int(tty.Fd()), termiosGet)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if mode.Lflag&unix.ECHO != 0 {
+			t.Fatal("the echo is on while the password is still read")
+		}
+		// A second signal takes the same way.
+		raise(unix.SIGINT)
+		handled(ch)
+		dev, ok := s.env.keys.ctrl.(noEchoDevice)
+		if !ok {
+			t.Fatal("the terminal cannot turn off echo")
+		}
+		dev.endNoEcho()
 	case "during release":
 		err := s.Release(func(*os.File) error {
 			raise(unix.SIGINT)
@@ -1059,5 +1089,68 @@ func TestPasswordEndsWhenTheTerminalCloses(t *testing.T) {
 	}
 	if a := waitAnswer(t, done); !errors.Is(a.err, io.EOF) {
 		t.Errorf("Password gave %q, %v on a closed terminal, want io.EOF", a.text, a.err)
+	}
+}
+
+// TestCtrlCAtAPasswordInterruptsIt checks that Ctrl-C at a password gives
+// ErrInterrupted, as in ReadLine, with the terminal put back, and that the
+// next read is not changed by it (D168). A signal ended the program there,
+// and left the terminal with no echo.
+func TestCtrlCAtAPasswordInterruptsIt(t *testing.T) {
+	leader, out, s := passwordOnAPTY(t)
+	dev, ok := s.env.keys.ctrl.(*tty)
+	if !ok {
+		t.Fatal("the Prompt did not open the terminal")
+	}
+	mode := func() unix.Termios {
+		t.Helper()
+		m, err := unix.IoctlGetTermios(dev.fd, termiosGet)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return *m
+	}
+	before := mode()
+	for _, tc := range []struct {
+		name, keys, want string
+		err              error
+	}{
+		{"on an empty line", "\x03", "", ErrInterrupted},
+		{"after some text", "sec\x03", "", ErrInterrupted},
+		{"a password after it", "secret\r", "secret", nil},
+		// The driver still edits the line.
+		{"Backspace and Ctrl-U", "bad\x15secretx\x7f\r", "secret", nil},
+		{"Ctrl-D on an empty line", "\x04", "", io.EOF},
+	} {
+		n := len(out.String())
+		done := make(chan answer, 1)
+		go func() {
+			pw, err := s.Password("password: ")
+			done <- answer{pw, err}
+		}()
+		if !waitForMore(out, n, 2*time.Second) {
+			t.Fatalf("%s: no prompt was drawn", tc.name)
+		}
+		// The prompt goes out before the echo is turned off.
+		for end := time.Now().Add(2 * time.Second); mode().Lflag&unix.ECHO != 0; time.Sleep(time.Millisecond) {
+			if time.Now().After(end) {
+				t.Fatalf("%s: the echo was not turned off", tc.name)
+			}
+		}
+		if mode().Lflag&unix.ICANON == 0 {
+			t.Errorf("%s: canonical mode is off, so a terminal shows no lock", tc.name)
+		}
+		if _, err := leader.WriteString(tc.keys); err != nil {
+			t.Fatal(err)
+		}
+		if a := waitAnswer(t, done); a.text != tc.want || !errors.Is(a.err, tc.err) {
+			t.Errorf("%s: Password gave %q, %v, want %q, %v", tc.name, a.text, a.err, tc.want, tc.err)
+		}
+		if after := mode(); after.Lflag != before.Lflag || after.Iflag != before.Iflag || after.Cc != before.Cc {
+			t.Errorf("%s: Password left the terminal changed", tc.name)
+		}
+	}
+	if strings.Contains(out.String(), "sec") {
+		t.Errorf("a password is on the screen: %q", out.String())
 	}
 }

@@ -11,9 +11,12 @@ import (
 	"fmt"
 	"io/fs"
 	"os"
+	"os/signal"
 	"time"
 
 	"golang.org/x/sys/unix"
+
+	"github.com/xo/rline/key"
 )
 
 // --------------------------------------------------------------------------
@@ -31,21 +34,71 @@ import (
 // getpass has always done and what golang.org/x/term does.
 //
 // The cost is that the terminal driver does the editing rather than this
-// package: backspace and kill-line work because the driver honors them, and
-// Ctrl-C raises an interrupt rather than coming back as a key.
+// package: backspace and kill-line work because the driver honors them. In
+// canonical mode the driver holds the line until its end, so Ctrl-C is made a
+// second end of the line, and the reader gets it at once (D168). No key
+// raises a signal meanwhile.
+
+// passwordSignals are the signals of stopSignals that end a program. While a
+// password is read, the echo goes back on before one of them does. The ones
+// that stop a program are left out, because the shell sets the terminal for
+// itself then.
+var passwordSignals = []os.Signal{unix.SIGTERM, unix.SIGINT, unix.SIGQUIT, unix.SIGHUP}
+
+// signalPause is how long a program has to end after a signal that came while
+// a password was read, before the echo goes off again.
+const signalPause = 100 * time.Millisecond
 
 // startNoEcho turns off echo while leaving canonical mode on.
 func (ty *tty) startNoEcho() error {
 	ty.mu.Lock()
 	defer ty.mu.Unlock()
+	if err := ty.setNoEcho(); err != nil {
+		return err
+	}
+	ty.noEcho = true
+	return nil
+}
+
+// setNoEcho turns off echo, and watches for the signals that end the program.
+// The caller holds mu.
+func (ty *tty) setNoEcho() error {
 	mode := ty.origMode
-	mode.Lflag &^= unix.ECHO
-	mode.Lflag |= unix.ICANON | unix.ISIG
+	mode.Lflag &^= unix.ECHO | unix.ISIG
+	mode.Lflag |= unix.ICANON
 	mode.Iflag |= unix.ICRNL
+	mode.Cc[unix.VEOL] = byte(key.CtrlC)
 	if err := unix.IoctlSetTermios(ty.fd, termiosSetDrain, &mode); err != nil {
 		return fmt.Errorf("turning off echo: %w", err)
 	}
+	if ty.watching.Load() {
+		signal.Notify(ty.stopCh, passwordSignals...)
+	}
 	return nil
+}
+
+// pauseNoEcho puts the terminal back while a password is read, and gives the
+// signals back to the program. It reports whether a password is read.
+func (ty *tty) pauseNoEcho() bool {
+	ty.mu.Lock()
+	defer ty.mu.Unlock()
+	if !ty.noEcho {
+		return false
+	}
+	signal.Stop(ty.stopCh)
+	mode := ty.origMode
+	_ = unix.IoctlSetTermios(ty.fd, termiosSetDrain, &mode)
+	return true
+}
+
+// resumeNoEcho turns the echo off again after pauseNoEcho, unless the
+// password was finished meanwhile.
+func (ty *tty) resumeNoEcho() {
+	ty.mu.Lock()
+	defer ty.mu.Unlock()
+	if ty.noEcho {
+		_ = ty.setNoEcho()
+	}
 }
 
 // endNoEcho puts the terminal back the way it was found.
@@ -58,6 +111,10 @@ func (ty *tty) endNoEcho() {
 	ty.ended.Store(false)
 	ty.mu.Lock()
 	defer ty.mu.Unlock()
+	if ty.noEcho && ty.watching.Load() {
+		signal.Stop(ty.stopCh)
+	}
+	ty.noEcho = false
 	mode := ty.origMode
 	_ = unix.IoctlSetTermios(ty.fd, termiosSetDrain, &mode)
 }

@@ -45,7 +45,7 @@ that holds it.
 | [D9](#d9-the-port-writes-escape-sequences-to-the-windows-console-and-carries-none-of-the-console-emulation-in-termc-decided-amended-by-d62) | The port writes escape sequences to the Windows console and carries none of the console emulation in term.c | Decided. Amended by D62 |
 | [D10](#d10-the-history-file-mode-is-left-to-the-umask-decided-amended-by-d21) | The history file mode is left to the umask | Decided. Amended by D21 |
 | [D11](#d11-a-program-makes-its-own-session-and-sets-it-up-with-options-decided) | A program makes its own Session, and sets it up with options | Decided |
-| [D12](#d12-password-turns-echo-off-and-leaves-line-editing-to-the-terminal-decided) | Password turns echo off and leaves line editing to the terminal | Decided |
+| [D12](#d12-password-turns-echo-off-and-leaves-line-editing-to-the-terminal-decided-amended-by-d168) | Password turns echo off and leaves line editing to the terminal | Decided. Amended by D168 |
 | [D13](#d13-ctrl-c-answers-errinterrupted-and-setcompleter-replaces-the-completer-decided-amended-by-d45) | Ctrl-C answers ErrInterrupted, and SetCompleter replaces the completer | Decided. Amended by D45 |
 | [D14](#d14-a-session-reads-lines-a-markupwriter-writes-markup-and-a-prompt-holds-both-decided) | A Session reads lines, a MarkupWriter writes markup, and a Prompt holds both | Decided |
 | [D15](#d15-files-are-grouped-by-what-a-reader-looks-for-and-there-are-fewer-of-them-decided) | Files are grouped by what a reader looks for, and there are fewer of them | Decided |
@@ -201,6 +201,7 @@ that holds it.
 | [D165](#d165-on-a-terminal-that-draws-rows-the-prompt-of-a-non-incremental-search-goes-after-the-prompt-of-the-row-of-the-cursor-decided-amends-d46) | On a terminal that draws rows, the prompt of a non-incremental search goes after the prompt of the row of the cursor | Decided. Amends D46 |
 | [D166](#d166-the-job-on-macos-cannot-fail-continuous-integration-decided-amends-d20) | The job on macOS cannot fail continuous integration | Decided. Amends D20 |
 | [D167](#d167-on-eight-colors-bold-stays-on-while-the-text-color-is-bright-decided-amends-d149) | On eight colors, bold stays on while the text color is bright | Decided. Amends D149 |
+| [D168](#d168-ctrl-c-at-a-password-gives-errinterrupted-decided-amends-d12) | Ctrl-C at a password gives ErrInterrupted | Decided. Amends D12 |
 
 ## Purpose
 
@@ -462,7 +463,7 @@ terminal the program cannot choose.
 
 The maintainer accepted the decision on 2026-10-30.
 
-### D12. Password turns echo off and leaves line editing to the terminal. Decided.
+### D12. Password turns echo off and leaves line editing to the terminal. Decided. Amended by D168.
 
 Commits: `1800cfb` (2026-09-19), `6158f9a` (2026-09-19).
 
@@ -6309,6 +6310,36 @@ comments. `TestSpecSGRWritesTheStyle` and
 `TestSGRKeepsABrightColorOnEightColors` in `ansi`, and
 `TestABrightColorGoesOutOnceOnEightColors` and
 `TestAColorInsideABrightOneIsNotBold` in `term_test.go`, hold the bytes.
+
+### D168. Ctrl-C at a password gives ErrInterrupted. Decided. Amends D12.
+
+D12 left Ctrl-C at a password to the terminal driver, which raises SIGINT.
+The comment on `Password` said since then that Ctrl-C gives `ErrInterrupted`,
+and on Unix it did not. The usql session wrote on 2026-12-25 that Ctrl-C at
+a password prompt ended usql, and left the terminal with no echo, where
+usql v0.21.6 and psql 18 go back to their prompt. The maintainer decided on
+2026-12-25, in their words: "make Ctrl-C return ErrInterrupted".
+
+1. While `Password` reads on Unix, ISIG is off and VEOL is Ctrl-C, so the
+   driver gives the line to the reader at Ctrl-C. Echo stays off and
+   canonical mode stays on, as D12 says. On a pseudo-terminal on Linux amd64
+   and on macOS 15.8.3 amd64 on 2026-12-25, Ctrl-C reached the reader at once,
+   with text before it and without, and Backspace, Ctrl-U, Ctrl-D and Enter
+   worked as before. Nobody looked at the lock of a terminal for this.
+2. `Password` then gives `ErrInterrupted` and no text, with the terminal put
+   back, as `ReadLine` does (D13).
+3. Ctrl-Z and Ctrl-\ raise no signal while a password is read. They go into
+   the password, as any other character. A handler of the program for SIGINT
+   does not see Ctrl-C there.
+4. SIGTERM, SIGINT, SIGQUIT and SIGHUP from another program put the echo back
+   before they end the program. When the program goes on, because it handles
+   the signal, the echo goes off again after 100 ms. The program gets the
+   signal twice, as it does in raw mode (D48).
+
+`startNoEcho`, `pauseNoEcho` and `resumeNoEcho` in `sys_unix.go`, and
+`readNoEcho` in `rline.go`, carry the comments.
+`TestCtrlCAtAPasswordInterruptsIt` and two cases of
+`TestSignalsReachTheProgram` hold them.
 
 ## Open questions for the maintainer
 

@@ -2222,7 +2222,9 @@ func (t logReader) readByte(timeout time.Duration) (byte, bool) {
 //
 // It answers io.EOF when the user ends the input with Ctrl-D on an empty line,
 // and ErrInterrupted when the user presses Ctrl-C, which a caller usually
-// treats as "do not ask again" rather than as a failure.
+// treats as "do not ask again" rather than as a failure. The terminal is as it
+// was before in each case. While the password is read, no key raises a signal,
+// so Ctrl-Z does not stop the program (D168).
 //
 // When there is no terminal to read from, the line is read plainly from the
 // input, which is what a program driven by a script needs. Nothing is hidden
@@ -2309,6 +2311,12 @@ func (s *Session) readNoEcho(dev noEchoDevice) (string, error) {
 				return "", io.EOF
 			}
 			return sb.String(), nil
+		case c == byte(key.CtrlC):
+			// The driver ends the line at Ctrl-C (D168), and what was typed
+			// is given up, as in ReadLine.
+			s.env.term.writeln("")
+			s.env.term.flush()
+			return "", ErrInterrupted
 		case c == '\n' || c == '\r':
 			// The newline was not echoed either, so the cursor has to be moved
 			// on by hand.

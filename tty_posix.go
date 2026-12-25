@@ -36,6 +36,8 @@ type tty struct {
 	// the signal watcher restores them from its own goroutine.
 	mu         sync.Mutex
 	rawEnabled bool
+	// noEcho says that a password is read, with the echo off.
+	noEcho bool
 	// paste turns on bracketed paste mode while the terminal is in raw
 	// mode, and pasting says that it is on.
 	paste, pasting bool
@@ -190,8 +192,15 @@ func (ty *tty) watchSignals() {
 			// set up for it, or takes the default action when there is none.
 			// A program with a handler gets the signal twice.
 			ty.endRaw()
+			password := ty.pauseNoEcho()
 			if s, ok := sig.(syscall.Signal); ok {
 				_ = unix.Kill(unix.Getpid(), s)
+			}
+			if password {
+				// A program that goes on still reads the password, so the
+				// echo goes off again once the signal has gone by.
+				time.Sleep(signalPause)
+				ty.resumeNoEcho()
 			}
 		}
 	}()
