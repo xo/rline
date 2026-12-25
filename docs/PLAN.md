@@ -199,9 +199,10 @@ that holds it.
 | [D163](#d163-the-hint-of-a-hinter-shows-after-any-key-that-leaves-the-cursor-at-the-end-of-the-line-as-fish-shows-its-suggestion-decided-amends-d159) | The hint of a hinter shows after any key that leaves the cursor at the end of the line, as fish shows its suggestion | Decided. Amends D159 |
 | [D164](#d164-rline-draws-each-step-of-a-numeric-argument-as-bash-does-decided-amends-d125-and-d147) | rline draws each step of a numeric argument, as bash does | Decided. Amends D125 and D147 |
 | [D165](#d165-on-a-terminal-that-draws-rows-the-prompt-of-a-non-incremental-search-goes-after-the-prompt-of-the-row-of-the-cursor-decided-amends-d46) | On a terminal that draws rows, the prompt of a non-incremental search goes after the prompt of the row of the cursor | Decided. Amends D46 |
-| [D166](#d166-the-job-on-macos-cannot-fail-continuous-integration-decided-amends-d20) | The job on macOS cannot fail continuous integration | Decided. Amends D20 |
+| [D166](#d166-the-job-on-macos-cannot-fail-continuous-integration-decided-amends-d20-amended-by-d169) | The job on macOS cannot fail continuous integration | Decided. Amends D20, amended by D169 |
 | [D167](#d167-on-eight-colors-bold-stays-on-while-the-text-color-is-bright-decided-amends-d149) | On eight colors, bold stays on while the text color is bright | Decided. Amends D149 |
 | [D168](#d168-ctrl-c-at-a-password-gives-errinterrupted-decided-amends-d12) | Ctrl-C at a password gives ErrInterrupted | Decided. Amends D12 |
+| [D169](#d169-the-workflow-for-macos-runs-on-an-intel-runner-decided-amends-d166) | The workflow for macOS runs on an Intel runner | Decided. Amends D166 |
 
 ## Purpose
 
@@ -6258,7 +6259,7 @@ and the row that it finds, the prompt of the first row, the style of the
 prompt and the draw at Ctrl-C in six ways on 2026-12-06, and a test failed
 each time.
 
-### D166. The job on macOS cannot fail continuous integration. Decided. Amends D20.
+### D166. The job on macOS cannot fail continuous integration. Decided. Amends D20, amended by D169.
 
 On 2026-12-25, the job macos-arm64 of commit `6f41074` ended after 15 minutes
 without a start, because GitHub had no free runner. The other five jobs
@@ -6340,6 +6341,18 @@ usql v0.21.6 and psql 18 go back to their prompt. The maintainer decided on
 `readNoEcho` in `rline.go`, carry the comments.
 `TestCtrlCAtAPasswordInterruptsIt` and two cases of
 `TestSignalsReachTheProgram` hold them.
+
+### D169. The workflow for macOS runs on an Intel runner. Decided. Amends D166.
+
+GitHub is short of arm64 macOS runners all the time, and `macos-latest` is
+one. The maintainer decided on 2026-12-26 that every workflow that uses an
+arm64 macOS runner changes to `macos-15-intel`.
+
+1. `macos.yml` runs on `macos-15-intel`, and its job is named macos-amd64. A
+   person still starts it, and it still cannot fail CI (D166).
+2. Nothing runs the tests on macOS on arm64 any more. The virtual machine
+   `macos15` is amd64 too. `go vet` for `darwin/arm64` stays in
+   `tools/systems.txt`, and it builds the code and runs nothing.
 
 ## Open questions for the maintainer
 

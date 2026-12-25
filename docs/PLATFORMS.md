@@ -445,7 +445,7 @@ never edited by hand.
 
 `.github/workflows/test.yml` runs the checks below on three hosted runners:
 Linux on amd64, Linux on arm64 and Windows on amd64.
-`.github/workflows/macos.yml` runs them on macOS on arm64. Both call
+`.github/workflows/macos.yml` runs them on macOS on amd64. Both call
 `.github/workflows/checks.yml`, which holds the steps.
 
 `macos.yml` runs only when a person starts it on the Actions page of the
@@ -454,6 +454,10 @@ run of `test.yml` does not say that macOS passed. Before a release, start
 `macos.yml` and read its result, or run the checks on the virtual machine
 `macos15`. It has macOS 15.8.3 on amd64, and every project shares it. It took
 the place of hail-macos, which this document names, on 2026-12-25.
+
+Nothing runs the tests on macOS on arm64, which is Apple silicon (D169).
+Only `go vet` checks it, for `darwin/arm64` in `tools/systems.txt`, and that
+builds the code and does not run it.
 
 Two things about it are deliberate rather than convenient.
 
