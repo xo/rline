@@ -13,7 +13,7 @@ require (
 	github.com/go-json-experiment/json v0.0.0-20260213210345-44df1a37e875 // indirect
 	github.com/mattn/go-runewidth v0.0.34 // indirect
 	github.com/xo/inputrc v0.11.6 // indirect
-	github.com/xo/terminfo v1.3.1 // indirect
+	github.com/xo/terminfo v1.5.0 // indirect
 	golang.org/x/sys v0.47.0 // indirect
 )
 

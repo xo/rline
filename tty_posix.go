@@ -41,6 +41,9 @@ type tty struct {
 	// paste turns on bracketed paste mode while the terminal is in raw
 	// mode, and pasting says that it is on.
 	paste, pasting bool
+	// handled says which signals the program handles, so that they are not
+	// caught. nil is none.
+	handled func(sig os.Signal) bool
 
 	// resized is set when the window changes size, and read and cleared by
 	// resizeEvent.
@@ -190,7 +193,9 @@ func (ty *tty) watchSignals() {
 			// stops the watch first, so the second signal does what it would
 			// have done without rline: it reaches the handler the program
 			// set up for it, or takes the default action when there is none.
-			// A program with a handler gets the signal twice.
+			// A program with a handler gets the signal twice, unless
+			// WithHandledSignals names the signal, and then it does not come
+			// here.
 			ty.endRaw()
 			password := ty.pauseNoEcho()
 			if s, ok := sig.(syscall.Signal); ok {
@@ -206,6 +211,25 @@ func (ty *tty) watchSignals() {
 	}()
 
 	ty.watching.Store(true)
+}
+
+// setHandledSignals says which signals the program handles.
+func (ty *tty) setHandledSignals(handled func(sig os.Signal) bool) {
+	ty.mu.Lock()
+	defer ty.mu.Unlock()
+	ty.handled = handled
+}
+
+// catch catches each signal of sigs that the program does not handle. The
+// caller holds mu.
+func (ty *tty) catch(sigs []os.Signal) {
+	for _, sig := range sigs {
+		// Notify adds one signal at a time, because with no signal at all it
+		// catches every one.
+		if ty.handled == nil || !ty.handled(sig) {
+			signal.Notify(ty.stopCh, sig)
+		}
+	}
 }
 
 // close puts the terminal back and stops watching for signals.
@@ -276,7 +300,7 @@ func (ty *tty) startRaw() error {
 		ty.pasting = true
 	}
 	if ty.watching.Load() {
-		signal.Notify(ty.stopCh, stopSignals...)
+		ty.catch(stopSignals)
 	}
 	return nil
 }

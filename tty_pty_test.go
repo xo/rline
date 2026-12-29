@@ -488,6 +488,16 @@ func TestSignalsReachTheProgram(t *testing.T) {
 		// takes it away again when the program goes on (D168).
 		{name: "in a password", sig: unix.SIGTERM},
 		{name: "in a password with a handler"},
+		// A signal that WithHandledSignals names comes once, and the read
+		// goes on (D170). One that it does not name still ends the program
+		// with the terminal put back.
+		{name: "handled in raw mode"},
+		{name: "handled in a password"},
+		{name: "not handled in raw mode", sig: unix.SIGTERM},
+		{name: "not handled in a password", sig: unix.SIGTERM},
+		{name: "every signal handled"},
+		{name: "handled in the first line alone"},
+		{name: "ignored by the program"},
 		// While another program has the terminal, the keys that raise a
 		// signal are that program's.
 		{name: "during release"},
@@ -550,7 +560,21 @@ func TestSignalChild(t *testing.T) {
 		t.Skip("run only as the child process of TestSignalsReachTheProgram")
 	}
 	tty := os.NewFile(3, "terminal")
-	s, err := New(WithStdin(tty), WithStdout(tty))
+	opts := []Option{WithStdin(tty), WithStdout(tty)}
+	// programHandles is the answer of WithHandledSignals in the cases that
+	// give the option.
+	var programHandles func(os.Signal) bool
+	switch name {
+	case "handled in raw mode", "handled in a password", "not handled in raw mode",
+		"not handled in a password", "handled in the first line alone":
+		programHandles = func(sig os.Signal) bool { return sig == unix.SIGINT }
+	case "every signal handled", "ignored by the program":
+		programHandles = func(os.Signal) bool { return true }
+	}
+	if programHandles != nil {
+		opts = append(opts, WithHandledSignals(func(sig os.Signal) bool { return programHandles(sig) }))
+	}
+	s, err := New(opts...)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -584,7 +608,92 @@ func TestSignalChild(t *testing.T) {
 		// Long enough for rline's watcher to act, if it is going to.
 		time.Sleep(300 * time.Millisecond)
 	}
+	startRaw := func() {
+		if err := s.env.keys.startRaw(); err != nil {
+			t.Fatal(err)
+		}
+	}
+	// count is how many times the program got a signal since the last count.
+	count := func(ch chan os.Signal) int {
+		n := 0
+		for {
+			select {
+			case <-ch:
+				n++
+			default:
+				return n
+			}
+		}
+	}
+	settings := func() *unix.Termios {
+		mode, err := unix.IoctlGetTermios(int(tty.Fd()), termiosGet)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return mode
+	}
 	switch name {
+	case "handled in raw mode", "every signal handled":
+		// SIGUSR1 is no signal of rline. It would come twice too, if rline
+		// caught every signal.
+		ch := make(chan os.Signal, 4)
+		signal.Notify(ch, unix.SIGINT, unix.SIGUSR1)
+		startRaw()
+		for _, sig := range []syscall.Signal{unix.SIGINT, unix.SIGUSR1, unix.SIGINT} {
+			raise(sig)
+			if n := count(ch); n != 1 {
+				t.Fatalf("the program got %v %d times, want once", sig, n)
+			}
+			if settings().Lflag&unix.ICANON != 0 {
+				t.Fatalf("the terminal left raw mode at %v", sig)
+			}
+		}
+		s.env.keys.endRaw()
+	case "handled in the first line alone":
+		ch := handle()
+		startRaw()
+		raise(unix.SIGINT)
+		if n := count(ch); n != 1 {
+			t.Fatalf("the program got the signal %d times, want once", n)
+		}
+		s.env.keys.endRaw()
+		programHandles = func(os.Signal) bool { return false }
+		startRaw()
+		raise(unix.SIGINT)
+		if n := count(ch); n != 2 {
+			t.Fatalf("the program got the signal %d times in the second line, want twice", n)
+		}
+	case "ignored by the program":
+		signal.Ignore(unix.SIGTTIN, unix.SIGTTOU)
+		read()
+		for _, sig := range []syscall.Signal{unix.SIGTTIN, unix.SIGTTOU} {
+			if !signal.Ignored(sig) {
+				t.Fatalf("%v is not ignored after a read", sig)
+			}
+		}
+	case "not handled in raw mode":
+		startRaw()
+		raise(unix.SIGTERM)
+	case "handled in a password":
+		ch := handle()
+		go func() { _, _ = s.Password("") }()
+		time.Sleep(200 * time.Millisecond)
+		raise(unix.SIGINT)
+		if n := count(ch); n != 1 {
+			t.Fatalf("the program got the signal %d times, want once", n)
+		}
+		if settings().Lflag&unix.ECHO != 0 {
+			t.Fatal("the echo is on while the password is still read")
+		}
+		dev, ok := s.env.keys.ctrl.(noEchoDevice)
+		if !ok {
+			t.Fatal("the terminal cannot turn off echo")
+		}
+		dev.endNoEcho()
+	case "not handled in a password":
+		go func() { _, _ = s.Password("") }()
+		time.Sleep(200 * time.Millisecond)
+		raise(unix.SIGTERM)
 	case "between reads with a handler":
 		read()
 		ch := handle()

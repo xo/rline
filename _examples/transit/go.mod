@@ -19,7 +19,7 @@ require (
 	github.com/clipperhouse/uax29/v2 v2.7.0 // indirect
 	github.com/mattn/go-runewidth v0.0.34 // indirect
 	github.com/xo/inputrc v0.11.6 // indirect
-	github.com/xo/terminfo v1.3.1 // indirect
+	github.com/xo/terminfo v1.5.0 // indirect
 	golang.org/x/sys v0.49.0 // indirect
 )
 

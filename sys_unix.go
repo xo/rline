@@ -72,7 +72,7 @@ func (ty *tty) setNoEcho() error {
 		return fmt.Errorf("turning off echo: %w", err)
 	}
 	if ty.watching.Load() {
-		signal.Notify(ty.stopCh, passwordSignals...)
+		ty.catch(passwordSignals)
 	}
 	return nil
 }

@@ -211,6 +211,19 @@ that a shell can write the output of its SIGINT trap first, as bash does.
 With this option, the program must write the newline itself after
 `ErrInterrupted`.
 
+While a line is read, `rline` catches the signals that end or stop a program,
+puts the terminal back, and sends the signal again. A program with a handler
+of its own gets such a signal twice. `WithHandledSignals` names the signals
+that the program handles, and `rline` leaves those alone. A program that ends
+on one of them must call `Close` first, because `rline` does not put the
+terminal back then:
+
+```go
+p, err := rline.New(rline.WithHandledSignals(func(sig os.Signal) bool {
+    return sig == os.Interrupt
+}))
+```
+
 ## Keys
 
 The keys are GNU readline's, and the commands behave as readline 8.3's

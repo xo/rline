@@ -2481,6 +2481,7 @@ func everyOption() map[string]Option {
 		"WithMultilineIndent":        WithMultilineIndent(false),
 		"WithKeepInterrupted":        WithKeepInterrupted(true),
 		"WithManualInterruptNewline": WithManualInterruptNewline(true),
+		"WithHandledSignals":         WithHandledSignals(func(os.Signal) bool { return true }),
 		"WithCompletionMenu":         WithCompletionMenu(true),
 		"WithAutoTab":                WithAutoTab(true),
 		"WithHintDelay":              WithHintDelay(time.Second),

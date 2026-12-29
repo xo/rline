@@ -81,7 +81,7 @@ that holds it.
 | [D45](#d45-readlines-keys-commands-completion-and-search-are-checked-against-gnu-readline-and-rlines-renderer-and-features-stay-decided-amends-d13-and-d44-amended-by-d51) | readline's keys, commands, completion and search are checked against GNU readline, and rline's renderer and features stay | Decided. Amends D13 and D44, amended by D51 |
 | [D46](#d46-the-readline-work-records-against-readline-83-treats-esc-as-a-prefix-and-starts-with-the-whole-emacs-command-set-decided-amends-d43-amended-by-d143-d159-and-d165) | The readline work records against readline 8.3, treats Esc as a prefix, and starts with the whole emacs command set | Decided. Amends D43, amended by D143, D159 and D165 |
 | [D47](#d47-the-readline-commands-are-written-from-readlines-manual-and-recordings-never-from-its-c-decided) | The readline commands are written from readline's manual and recordings, never from its C | Decided |
-| [D48](#d48-a-session-gives-the-terminal-to-another-program-with-release-and-watches-the-stop-signals-only-in-raw-mode-decided) | A Session gives the terminal to another program with Release, and watches the stop signals only in raw mode | Decided |
+| [D48](#d48-a-session-gives-the-terminal-to-another-program-with-release-and-watches-the-stop-signals-only-in-raw-mode-decided-amended-by-d170) | A Session gives the terminal to another program with Release, and watches the stop signals only in raw mode | Decided. Amended by D170 |
 | [D49](#d49-the-style-names-start-with-rline--and-not-with-ic--decided) | The style names start with rline- and not with ic- | Decided |
 | [D50](#d50-a-program-asks-for-the-users-inputrc-with-withuserinputrc-and-notices-lists-what-rline-does-not-support-decided-amended-by-d104) | A program asks for the user's inputrc with WithUserInputrc, and Notices lists what rline does not support | Decided. Amended by D104 |
 | [D51](#d51-isoclines-completion-menu-comes-back-as-the-command-rline-menu-complete-and-withcompletionmenu-binds-tab-to-it-decided-amends-d45-amended-by-d130) | isocline's completion menu comes back as the command rline-menu-complete, and WithCompletionMenu binds Tab to it | Decided. Amends D45, amended by D130 |
@@ -201,8 +201,9 @@ that holds it.
 | [D165](#d165-on-a-terminal-that-draws-rows-the-prompt-of-a-non-incremental-search-goes-after-the-prompt-of-the-row-of-the-cursor-decided-amends-d46) | On a terminal that draws rows, the prompt of a non-incremental search goes after the prompt of the row of the cursor | Decided. Amends D46 |
 | [D166](#d166-the-job-on-macos-cannot-fail-continuous-integration-decided-amends-d20-amended-by-d169) | The job on macOS cannot fail continuous integration | Decided. Amends D20, amended by D169 |
 | [D167](#d167-on-eight-colors-bold-stays-on-while-the-text-color-is-bright-decided-amends-d149) | On eight colors, bold stays on while the text color is bright | Decided. Amends D149 |
-| [D168](#d168-ctrl-c-at-a-password-gives-errinterrupted-decided-amends-d12) | Ctrl-C at a password gives ErrInterrupted | Decided. Amends D12 |
+| [D168](#d168-ctrl-c-at-a-password-gives-errinterrupted-decided-amends-d12-amended-by-d170) | Ctrl-C at a password gives ErrInterrupted | Decided. Amends D12, amended by D170 |
 | [D169](#d169-the-workflow-for-macos-runs-on-an-intel-runner-decided-amends-d166) | The workflow for macOS runs on an Intel runner | Decided. Amends D166 |
+| [D170](#d170-withhandledsignals-leaves-the-signals-that-a-program-handles-alone-decided-amends-d48-and-d168) | WithHandledSignals leaves the signals that a program handles alone | Decided. Amends D48 and D168 |
 
 ## Purpose
 
@@ -1112,7 +1113,7 @@ The rule came up while the first phase was written, on 2026-10-14, and the
 maintainer confirmed it the same day: readline's code is only read, never
 copied or translated here. The status changed from Proposed to Decided then.
 
-### D48. A Session gives the terminal to another program with Release, and watches the stop signals only in raw mode. Decided.
+### D48. A Session gives the terminal to another program with Release, and watches the stop signals only in raw mode. Decided. Amended by D170.
 
 usql moves its pager into a package of its own, usql/pager. The pager holds
 the output of a command until it is taller or wider than the terminal. Then
@@ -6312,7 +6313,7 @@ comments. `TestSpecSGRWritesTheStyle` and
 `TestABrightColorGoesOutOnceOnEightColors` and
 `TestAColorInsideABrightOneIsNotBold` in `term_test.go`, hold the bytes.
 
-### D168. Ctrl-C at a password gives ErrInterrupted. Decided. Amends D12.
+### D168. Ctrl-C at a password gives ErrInterrupted. Decided. Amends D12, amended by D170.
 
 D12 left Ctrl-C at a password to the terminal driver, which raises SIGINT.
 The comment on `Password` said since then that Ctrl-C gives `ErrInterrupted`,
@@ -6353,6 +6354,34 @@ arm64 macOS runner changes to `macos-15-intel`.
 2. Nothing runs the tests on macOS on arm64 any more. The virtual machine
    `macos15` is amd64 too. `go vet` for `darwin/arm64` stays in
    `tools/systems.txt`, and it builds the code and runs nothing.
+
+### D170. WithHandledSignals leaves the signals that a program handles alone. Decided. Amends D48 and D168.
+
+By D48 and D168, a program with a handler of its own gets a signal twice when
+the signal comes while rline reads. The hail session wrote on 2026-12-27 that
+the traps of its shell ran twice for 80 of 100 SIGINT from another process,
+where bash runs a trap once. Two more things went wrong in hail. The terminal
+stayed out of raw mode until the end of the line, also after a SIGTERM that
+hail ignores. And SIGTTIN and SIGTTOU were no longer ignored after the first
+line, because rline had caught them. The maintainer agreed to the option on
+2026-12-29.
+
+1. `WithHandledSignals(handled func(sig os.Signal) bool)` names the signals
+   that the program handles. rline does not catch a signal for which `handled`
+   returns true, and nothing changes for the others. Without the option,
+   nothing changes at all.
+2. rline asks `handled` each time that raw mode or the read of a password
+   starts, so the answer can change between two lines, as `trap` changes it.
+3. The program gets such a signal once, and rline goes on with the read. A
+   signal that the program ignores stays ignored.
+4. rline does not put the terminal back for such a signal. A program that ends
+   on one must call `Close` first.
+5. The option does nothing on Windows and with `WithTerminal`, because rline
+   catches no signal there.
+
+`catch` in `tty_posix.go` holds the rule. It gives `signal.Notify` one signal
+at a time, because `signal.Notify` with no signal catches every signal. Seven
+cases of `TestSignalsReachTheProgram` hold the points.
 
 ## Open questions for the maintainer
 

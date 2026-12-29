@@ -243,6 +243,11 @@ such as `xterm-kitty` on a host without that entry. rline edits with escape
 sequences there (D123). An entry is often missing over SSH, and escape
 sequences work in nearly every terminal.
 
+FreeBSD and NetBSD have no directory of compiled entries. From terminfo
+v1.5.0, rline reads their text files, `/usr/share/misc/termcap` and
+`/usr/share/misc/terminfo`. So the standout of the active region and the
+visible bell come from the entry of the terminal there too.
+
 ## Windows
 
 The port does not carry the console emulation in `term.c`. About 400 lines

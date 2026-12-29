@@ -360,6 +360,9 @@ type config struct {
 	// manualInterruptNewline leaves the newline after a line that Ctrl-C
 	// gave up to the program (D121).
 	manualInterruptNewline bool
+	// handledSignals says which signals the program handles, so that rline
+	// does not catch them. nil is none.
+	handledSignals func(sig os.Signal) bool
 
 	hintDelay time.Duration
 
@@ -840,6 +843,30 @@ func WithManualInterruptNewline(manualInterruptNewline bool) Option {
 	return option("WithManualInterruptNewline", func(c *config) { c.manualInterruptNewline = manualInterruptNewline })
 }
 
+// WithHandledSignals says which signals the program handles for itself, so
+// that rline does not catch them (D170). A shell with traps is such a program.
+//
+// Without it, rline catches SIGHUP, SIGINT, SIGQUIT, SIGTERM, SIGTSTP, SIGTTIN
+// and SIGTTOU while it reads a line, and the first four while Password reads.
+// It puts the terminal back and sends the signal again, so a program with a
+// handler of its own gets the signal twice.
+//
+// rline calls handled with each of those signals each time that a read
+// starts, so the answer can change from one line to the next. rline leaves
+// alone a signal for which handled returns true: the program gets it once, a
+// signal that the program ignores stays ignored, and the read goes on. handled
+// must not call a method of the Session.
+//
+// rline does not put the terminal back for such a signal. A program that ends
+// or stops itself on one must call Close first, or the terminal stays in raw
+// mode or without echo.
+//
+// It does nothing on Windows and with WithTerminal, where rline catches no
+// signal.
+func WithHandledSignals(handled func(sig os.Signal) bool) Option {
+	return option("WithHandledSignals", func(c *config) { c.handledSignals = handled })
+}
+
 // WithCompletionMenu binds Tab to rline-menu-complete, which completes as
 // isocline does: Tab fills in what the completions share, and then opens a
 // numbered menu of them below the line. The arrow keys, Tab and Shift-Tab
@@ -1014,6 +1041,7 @@ func New(opts ...Option) (*Prompt, error) {
 	isUTF8 := true
 	if ttyErr == nil {
 		isUTF8 = t.isUTF8
+		t.setHandledSignals(c.handledSignals)
 	}
 	// The log sits between the session and the terminal. The size and the
 	// question of whether the output is a terminal are still asked of the real

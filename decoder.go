@@ -8,6 +8,7 @@ package rline
 import (
 	"bytes"
 	"fmt"
+	"os"
 	"runtime"
 	"slices"
 	"strings"
@@ -1028,6 +1029,20 @@ func (kd *keyDecoder) setPaste(on bool) bool {
 	}
 	p.setPaste(on)
 	return on
+}
+
+// signalCatcher is a terminalController that catches signals while a line is
+// read.
+type signalCatcher interface {
+	setHandledSignals(handled func(sig os.Signal) bool)
+}
+
+// setHandledSignals says which signals the program handles, so that the
+// terminal does not catch them (D170).
+func (kd *keyDecoder) setHandledSignals(handled func(sig os.Signal) bool) {
+	if c, ok := kd.ctrl.(signalCatcher); ok {
+		c.setHandledSignals(handled)
+	}
 }
 
 // readPaste reads the text of a paste, after keyPaste, up to pasteEnd. It
